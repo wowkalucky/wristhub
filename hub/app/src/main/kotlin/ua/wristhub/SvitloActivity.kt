@@ -142,6 +142,26 @@ class SvitloActivity : Activity() {
             setTextColor(ui.text); setHintTextColor(ui.muted); background = ui.round(ui.field, 12)
             setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
         }
+        val formHint = ui.label("", 13f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0); visibility = android.view.View.GONE }
+        val save = ui.pill("Зберегти", true) {
+            val s = SvitloSettings.fromInput(mode, input.text.toString()) ?: return@pill
+            if (s != settings.get()) data.clear()
+            settings.set(s); found.setTextColor(ui.muted); found.text = "Перевіряю…"
+            refreshing = true; refreshStartedAt = System.currentTimeMillis(); sync(); show()
+        }
+        // Save stays disabled until the input is valid for the chosen mode.
+        fun validate() {
+            val text = input.text.toString().trim()
+            val ok = SvitloSettings.fromInput(mode, text) != null
+            save.isEnabled = ok; save.alpha = if (ok) 1f else 0.4f
+            formHint.text = if (mode == "account") "Потрібно рівно 8 цифр" else "Формат черги: 6.2"
+            formHint.visibility = if (!ok && text.isNotEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+        }
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) = validate()
+        })
         fun applyMode() {
             seg.removeAllViews()
             seg.addView(ui.pill("Рахунок", mode == "account") { mode = "account"; applyMode() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) })
@@ -154,9 +174,10 @@ class SvitloActivity : Activity() {
                 input.hint = "Черга, напр. 6.2"; input.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
                 input.setText(if (s?.mode == "queue") s.queue else "")
             }
+            validate()
         }
         applyMode()
-        sv.addView(seg); sv.addView(input)
+        sv.addView(seg); sv.addView(input); sv.addView(formHint)
         found = ui.label("", 14f, ui.ok).apply { setPadding(0, ui.dp(8), 0, 0) }
         sv.addView(found)
 
@@ -182,29 +203,18 @@ class SvitloActivity : Activity() {
         sv.addView(ui.label("Подія для кожного відключення в календарі «Світло» — видно у віджеті календаря на годиннику.", 12f, ui.muted))
         sv.addView(ui.label("Нагадати за", 14f, ui.muted).apply { setPadding(0, ui.dp(12), 0, ui.dp(6)) })
         val remRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf(0, 15, 30, 60).forEachIndexed { i, m ->
-            remRow.addView(ui.pill(if (m == 0) "без" else "$m хв", cal.reminderMin == m, 14f) {
-                if (cal.reminderMin != m) { cal.reminderMin = m; sync(rebuild = true); build() }
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i < 3) rightMargin = ui.dp(6) })
+        fun renderReminders() {
+            remRow.removeAllViews()
+            listOf(0, 15, 30, 60).forEachIndexed { i, m ->
+                remRow.addView(ui.pill(if (m == 0) "без" else "$m хв", cal.reminderMin == m, 14f) {
+                    if (cal.reminderMin != m) { cal.reminderMin = m; sync(rebuild = true); renderReminders() }
+                }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i < 3) rightMargin = ui.dp(6) })
+            }
         }
+        renderReminders()
         sv.addView(remRow)
 
-        sv.addView(ui.pill("Зберегти", true) {
-            val v = input.text.toString().trim()
-            val s = if (mode == "account") {
-                if (SvitloSettings.isValidAccount(v)) SvitloSettings("account", null, v) else null
-            } else {
-                if (Regex("^\\d{1,2}\\.\\d$").matches(v)) SvitloSettings("queue", v, null) else null
-            }
-            if (s == null) {
-                found.setTextColor(ui.warn)
-                found.text = if (mode == "account") "Потрібно рівно 8 цифр" else "Формат черги: 6.2"
-            } else {
-                if (s != settings.get()) data.clear()
-                settings.set(s); found.setTextColor(ui.muted); found.text = "Перевіряю…"
-                refreshing = true; refreshStartedAt = System.currentTimeMillis(); sync(); show()
-            }
-        }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(14) } })
+        sv.addView(save.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(14) } })
         return sv
     }
 

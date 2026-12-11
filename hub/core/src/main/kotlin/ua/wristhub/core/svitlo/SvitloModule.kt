@@ -22,6 +22,17 @@ data class SvitloSettings(val mode: String, val queue: String?, val account: Str
 
     companion object {
         fun isValidAccount(s: String) = Regex("^\\d{8}$").matches(s)
+        fun isValidQueue(s: String) = Regex("^\\d{1,2}\\.\\d$").matches(s)
+
+        /** Settings from the phone form, or null while the input is not valid for the chosen mode. */
+        fun fromInput(mode: String, raw: String): SvitloSettings? {
+            val v = raw.trim()
+            return when (mode) {
+                "account" -> if (isValidAccount(v)) SvitloSettings("account", null, v) else null
+                "queue" -> if (isValidQueue(v)) SvitloSettings("queue", v, null) else null
+                else -> null
+            }
+        }
     }
 }
 
