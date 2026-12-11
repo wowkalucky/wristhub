@@ -55,6 +55,15 @@ android {
 
 kotlin { jvmToolchain(17) }
 
+// CHANGELOG.md ships inside the APK: «Що нового» after an update works offline.
+val changelogAssets = layout.buildDirectory.dir("generated/changelog")
+val copyChangelog by tasks.registering(Copy::class) {
+    from(rootProject.file("../CHANGELOG.md"))
+    into(changelogAssets)
+}
+android.sourceSets["main"].assets.srcDir(changelogAssets)
+tasks.named("preBuild") { dependsOn(copyChangelog) }
+
 dependencies {
     implementation(project(":core"))
     implementation("com.huawei.hms:wearengine:5.0.3.302")

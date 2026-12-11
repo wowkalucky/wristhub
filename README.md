@@ -89,7 +89,7 @@ Watch app: open `watch/` in DevEco Studio, set up signing (File → Project Stru
 
 ### Releases and updates
 
-`./release.sh 0.3.0 "What changed"` runs the tests, builds the signed release APK locally, bumps `hub/version.properties`, tags `v0.3.0`, pushes and creates a GitHub Release with `wristhub-0.3.0.apk`.
+Add a `## 0.3.0` section to [`CHANGELOG.md`](CHANGELOG.md), commit, then `./release.sh 0.3.0`: it runs the tests, builds the signed release APK locally, bumps `hub/version.properties`, tags `v0.3.0`, pushes and creates a GitHub Release with `wristhub-0.3.0.apk` and that changelog section as the notes. The update card shows the notes before installing, and after an update WristHub shows «Оновлено до 0.3.0» with what changed (the changelog ships inside the APK).
 
 Installed phones check the latest GitHub Release once a day and show a notification; the main screen has «Перевірити / Оновити». The APK is downloaded only from `github.com`, checked to be `ua.wristhub` with a higher version code, and installed through the system installer (Android always asks the user to confirm; the first time it also asks to allow installs from WristHub). Updates work only between APKs signed with the same key. [Obtainium](https://github.com/ImranR98/Obtainium) pointed at this repository works as well.
 
