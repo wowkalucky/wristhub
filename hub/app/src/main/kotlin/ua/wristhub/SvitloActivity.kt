@@ -122,9 +122,12 @@ class SvitloActivity : Activity() {
                 tomorrow.addView(ui.label("$head · без світла ${DayPlan.hours(rows.sumOf { it.offMinutes })} год", 14f, ui.muted))
                 rows.forEach { r ->
                     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0) }
-                    row.addView(ui.label("${PowerState.hhmm(r.outage.from)} – ${PowerState.hhmm(r.outage.to)}", 18f, ui.accent, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-                    row.addView(column(hoursLabel(R.drawable.ic_bulb_off, DayPlan.hours(r.offMinutes), Color.parseColor("#FF5A4F"))))
-                    row.addView(column(if (r.lightMinutes > 0) hoursLabel(R.drawable.ic_bulb_on, DayPlan.hours(r.lightMinutes) + if (r.openEnded) "+" else "", ui.ok) else null))
+                    row.addView(ui.label("${PowerState.hhmm(r.outage.from)} – ${PowerState.hhmm(r.outage.to)}", 18f, ui.accent, bold = true).apply {
+                        maxLines = 1; setAutoSizeTextTypeUniformWithConfiguration(12, 18, 1, android.util.TypedValue.COMPLEX_UNIT_SP) // narrow phones: shrink, never wrap
+                    }, LinearLayout.LayoutParams(0, ui.dp(26), 1f))
+                    row.addView(hoursCell(R.drawable.ic_bulb_off, DayPlan.hours(r.offMinutes), Color.parseColor("#FF5A4F"), plusSlot = false, plus = false))
+                    row.addView(if (r.lightMinutes > 0) hoursCell(R.drawable.ic_bulb_on, DayPlan.hours(r.lightMinutes), ui.ok, plusSlot = true, plus = r.openEnded)
+                        else hoursCell(null, "", ui.ok, plusSlot = true, plus = false))
                     tomorrow.addView(row)
                 }
             }
@@ -134,14 +137,18 @@ class SvitloActivity : Activity() {
         refreshFound()
     }
 
-    /** Fixed-width, right-aligned cell so the hour columns line up across rows. */
-    private fun column(v: android.view.View?) = LinearLayout(this).apply {
-        gravity = Gravity.END or Gravity.CENTER_VERTICAL; layoutParams = LinearLayout.LayoutParams(ui.dp(76), -2)
-        v?.let { addView(it) }
-    }
-
-    private fun hoursLabel(icon: Int, text: String, color: Int) = ui.label(text, 16f, color, bold = true).apply {
-        setCompoundDrawablesWithIntrinsicBounds(icon, 0, 0, 0); compoundDrawablePadding = ui.dp(4); gravity = Gravity.CENTER_VERTICAL
+    /**
+     * Fixed-width cell: bulb + hours, right-aligned with tabular digits so columns line up for any value
+     * ("2.0", "13.5"). The power column keeps a slot for "+" in every row, so the digits never shift.
+     */
+    private fun hoursCell(icon: Int?, text: String, color: Int, plusSlot: Boolean, plus: Boolean) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        layoutParams = LinearLayout.LayoutParams(ui.dp(if (plusSlot) 84 else 72), -2)
+        if (icon != null) addView(android.widget.ImageView(this@SvitloActivity).apply { setImageResource(icon) },
+            LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)).apply { rightMargin = ui.dp(4) })
+        addView(ui.label(text, 16f, color, bold = true).apply { fontFeatureSettings = "tnum"; maxLines = 1 })
+        if (plusSlot) addView(ui.label(if (plus) "+" else "", 16f, color, bold = true).apply { gravity = Gravity.START },
+            LinearLayout.LayoutParams(ui.dp(12), -2))
     }
 
     private fun refresh(force: Boolean) {
