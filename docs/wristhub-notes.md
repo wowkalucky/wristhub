@@ -1,0 +1,25 @@
+# WristHub — operational notes
+
+## Identities
+- Hub (Android): package `ua.wristhub`, AGC app id `120206005`, signing `signing/wristhub.jks`.
+  SHA-256 (watch-side `PEER_FINGERPRINT`): `C994E44137D3BBA579BA75F529DE662FA22B80D06358ED85F9467B34B4439559`.
+- Svitlo (watch): bundle `ua.wristhub.svitlo`, debug cert `signing/svitlo-debug.cer`, profile `signing/wristhub-svitlo-debugDebug.p7b`.
+  Hub-side fingerprint: `ua.wristhub.svitlo_<base64 of the 65-byte EC public key of the leaf cert>` =
+  `ua.wristhub.svitlo_BK2enD4kqdDburQOEFvfqEUk1zM53BW8lA8NlziLOHPJZUXwL+Ap232YgR6rCFDlK06uy31tW3C5WbJDU490tbY=`
+  (`openssl x509 -in leaf.pem -noout -pubkey | openssl pkey -pubin -outform DER | tail -c 65 | base64`).
+
+## Build
+- Watch: `cd watch && DEVECO_SDK_HOME=/Applications/DevEco-Studio.app/Contents/sdk /Applications/DevEco-Studio.app/Contents/tools/node/bin/node /Applications/DevEco-Studio.app/Contents/tools/hvigor/bin/hvigorw.js --mode module -p product=default clean assembleHap --no-daemon`
+- Hub: `cd hub && JAVA_HOME=$(/usr/libexec/java_home -v 17) ./gradlew :core:test :app:assembleDebug`
+
+## Install
+- Hub: `adb install -r hub/app/build/outputs/apk/debug/app-debug.apk`. OnePlus blocks it until on the phone: ⋮ → Start deep scan → «continue installation» → tick «I am aware of the risks» → Install anyway → owner's lock pattern. (The green «Install» on that screen is an ad for another app.)
+- Watch JS: NO RegExp (lite engine lacks it → install error 34).
+- Watch has no Bluetooth JS module (probed 2026-12-10: system.bluetooth, ohos.bluetooth[.ble|Manager|.access] all undefined; system.fetch/file/wearengine/sensor present) — no BLE side channel; Wear Engine is the only data path.
+- Watch pages: never name a method `render` or `styleSheet` (the loader overwrites them → TypeError, blank page).
+- Watch: push HAP to `/sdcard/haps/`, DevEco Assistant → Apps → Install. Success = logcat `DevecoAssistant ... progress100` + `AppManagerReceiver errorCode :0`. The result dialog text is invisible (white on white) — read it with `uiautomator dump`. Watch JS logs appear in phone logcat tag `jslog` while Assistant → Logs is started.
+
+## Wear Engine status
+- 2026-12-09: permission application submitted (Basic device information).
+- 2026-12-10: before approval — `requestPermission` and `bondedDevices` both fail with `Scope unauthorized`; Health-side handshake (verifyAppIdentity, API level 13↔14) succeeds.
+- Message size limit: not measured yet (needs approval).

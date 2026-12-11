@@ -1,0 +1,51 @@
+package ua.wristhub
+
+import android.app.Activity
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import android.view.WindowInsets
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+
+/** Shared look of the hub screens (programmatic, no XML). */
+class Ui(private val a: Activity) {
+    val bg = Color.parseColor("#14161A")
+    val card = Color.parseColor("#1E2126")
+    val text = Color.parseColor("#F2F4F7")
+    val muted = Color.parseColor("#9AA4AF")
+    val accent = Color.parseColor("#FF7A1A")
+    val ok = Color.parseColor("#4CC38A")
+    val warn = Color.parseColor("#FF9A52")
+    val field = Color.parseColor("#2A2E35")
+
+    fun dp(v: Int) = (v * a.resources.displayMetrics.density).toInt()
+    fun round(color: Int, r: Int = 16) = GradientDrawable().apply { setColor(color); cornerRadius = dp(r).toFloat() }
+    fun label(s: String, size: Float = 15f, color: Int = text, bold: Boolean = false) = TextView(a).apply {
+        this.text = s; textSize = size; setTextColor(color); if (bold) typeface = Typeface.DEFAULT_BOLD
+    }
+    fun cardBox() = LinearLayout(a).apply {
+        orientation = LinearLayout.VERTICAL; background = round(card); setPadding(dp(16), dp(14), dp(16), dp(16))
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
+    }
+    fun pill(s: String, filled: Boolean, size: Float = 15f, onClick: () -> Unit) = Button(a).apply {
+        this.text = s; isAllCaps = false; textSize = size; maxLines = 1
+        setTextColor(if (filled) Color.BLACK else this@Ui.text)
+        minHeight = dp(44); minimumHeight = dp(44); minWidth = 0; minimumWidth = 0
+        setPadding(dp(14), dp(8), dp(14), dp(8))
+        stateListAnimator = null
+        background = round(if (filled) accent else field, 22); setOnClickListener { onClick() }
+    }
+
+    /** Scrollable dark page; targetSdk 35 is edge-to-edge, so keep content clear of system bars. */
+    fun page(root: View): ScrollView = ScrollView(a).apply {
+        setBackgroundColor(bg); addView(root)
+        setOnApplyWindowInsetsListener { v, insets ->
+            val b = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            v.setPadding(b.left, b.top, b.right, b.bottom); insets
+        }
+    }
+}

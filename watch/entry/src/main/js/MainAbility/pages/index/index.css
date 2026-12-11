@@ -1,0 +1,16 @@
+.root { width: 408px; height: 480px; background-color: #000000; }
+.ring { left: 0px; top: 8px; width: 408px; height: 360px; }
+.tick { width: 40px; height: 24px; font-size: 17px; color: #8B95A1; text-align: center; }
+.tick-top { left: 184px; top: 62px; }
+.tick-right { left: 298px; top: 176px; }
+.tick-bottom { left: 184px; top: 290px; }
+.tick-left { left: 70px; top: 176px; }
+.bulb { left: 134px; top: 106px; width: 140px; height: 140px; }
+.state { left: 74px; top: 248px; width: 260px; height: 30px; font-size: 21px; text-align: center; }
+.state-on { color: #FFC940; }
+.state-off { color: #FF9A52; }
+.state-neutral { color: #C9D1DA; }
+.line1 { left: 16px; top: 380px; width: 376px; height: 32px; font-size: 23px; color: #FFFFFF; text-align: center; }
+.line2 { left: 16px; top: 416px; width: 376px; height: 28px; font-size: 18px; text-align: center; }
+.line2-muted { color: #9AA4AF; }
+.line2-warn { color: #FF9A52; }

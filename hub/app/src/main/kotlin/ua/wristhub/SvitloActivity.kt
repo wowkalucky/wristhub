@@ -1,0 +1,241 @@
+package ua.wristhub
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.Color
+import android.graphics.drawable.Icon
+import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.Switch
+import android.widget.TextView
+import ua.wristhub.core.svitlo.OutageCalendar
+import ua.wristhub.core.svitlo.PowerState
+import ua.wristhub.core.svitlo.ScreenModel
+import ua.wristhub.core.svitlo.SvitloSettings
+import java.time.ZonedDateTime
+
+/** Phone screen of the Svitlo micro-app: the watch ring for a quick glance, tomorrow, and the settings. */
+class SvitloActivity : Activity() {
+    private lateinit var ui: Ui
+    private lateinit var settings: PrefsSettingsStore
+    private lateinit var data: SvitloStore
+    private lateinit var cal: CalendarPrefs
+    private lateinit var ring: RingView
+    private lateinit var line1: TextView
+    private lateinit var line2: TextView
+    private lateinit var tomorrow: LinearLayout
+    private lateinit var found: TextView
+    private var mode = "account"
+    private var refreshing = false
+    private var refreshStartedAt = 0L
+
+    private val past = Color.parseColor("#7A4A2A")
+    private val grey = Color.parseColor("#3A4048")
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        ui = Ui(this); window.statusBarColor = ui.bg
+        settings = PrefsSettingsStore(this); data = SvitloStore(this); cal = CalendarPrefs(this)
+        mode = settings.get()?.mode ?: "account"
+        build()
+    }
+
+    private fun build() {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            if (intent?.action == null) addView(ui.label("←", 26f).apply {
+                setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() }
+            })
+            addView(android.widget.ImageView(this@SvitloActivity).apply { setImageResource(R.mipmap.ic_svitlo) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { rightMargin = ui.dp(10) })
+            addView(ui.label("Світло", 26f, bold = true))
+        })
+
+        val now = ui.cardBox()
+        ring = RingView(this)
+        now.addView(ring, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = ui.dp(24); rightMargin = ui.dp(24) })
+        line1 = ui.label("", 20f, bold = true).apply { gravity = Gravity.CENTER }
+        line2 = ui.label("", 15f, ui.muted).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(4), 0, 0) }
+        now.addView(line1, LinearLayout.LayoutParams(-1, -2)); now.addView(line2, LinearLayout.LayoutParams(-1, -2))
+        root.addView(now)
+
+        val tm = ui.cardBox()
+        tm.addView(ui.label("Завтра", 17f, bold = true))
+        tomorrow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(6), 0, 0) }
+        tm.addView(tomorrow); root.addView(tm)
+
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(12), 0, 0) }
+        actions.addView(ui.pill("Оновити", false) { refresh(force = true) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) })
+        val sm = getSystemService(ShortcutManager::class.java)
+        if (sm != null && sm.isRequestPinShortcutSupported) {
+            actions.addView(ui.pill("На робочий стіл", false) { pin(sm) }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        root.addView(actions)
+
+        root.addView(settingsCard())
+        setContentView(ui.page(root))
+        show()
+    }
+
+    private fun pin(sm: ShortcutManager) {
+        val info = ShortcutInfo.Builder(this, "svitlo-pin")
+            .setShortLabel("Світло").setIcon(Icon.createWithResource(this, R.mipmap.ic_svitlo))
+            .setIntent(Intent(this, SvitloActivity::class.java).setAction(ACTION).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            .build()
+        sm.requestPinShortcut(info, null)
+    }
+
+    /** Draws the stored schedule against the current time (ScreenModel mirrors the watch's view.js). */
+    private fun show() {
+        val now = ZonedDateTime.now(OutageCalendar.KYIV)
+        val stored = data.load()
+        val queue = stored?.first ?: data.resolved ?: settings.get()?.queue ?: ""
+        val st = PowerState.compute(stored?.second, now.toLocalDate(), now.hour * 60 + now.minute, System.currentTimeMillis(), stored?.third)
+        val sc = ScreenModel.build(settings.get() != null, queue, stored?.second, stored?.third, now, refreshing, data.error)
+        ring.screen = sc
+        line1.text = sc.line1
+        line2.text = sc.line2; line2.setTextColor(if (sc.line2Warn) ui.warn else ui.muted)
+        SvitloWidget.updateAll(this)
+
+        tomorrow.removeAllViews()
+        val date = now.toLocalDate().plusDays(1)
+        val day = stored?.second?.firstOrNull { it.date == date.toString() }
+        val head = "%02d.%02d".format(date.dayOfMonth, date.monthValue)
+        when {
+            day == null -> tomorrow.addView(ui.label("$head · розкладу ще немає", 15f, ui.muted))
+            day.outages.isEmpty() -> tomorrow.addView(ui.label("$head · відключень не заплановано", 15f, ui.ok))
+            else -> {
+                tomorrow.addView(ui.label("$head · відключень: ${day.outages.size}", 14f, ui.muted))
+                day.outages.forEach { o ->
+                    tomorrow.addView(ui.label("⚡ ${PowerState.hhmm(o.from)} – ${PowerState.hhmm(o.to)}", 18f, ui.accent).apply { setPadding(0, ui.dp(6), 0, 0) })
+                }
+            }
+        }
+        if (stored != null && st.reason == "stale" && day != null) tomorrow.addView(ui.label("дані застарілі — може змінитися", 13f, ui.warn).apply { setPadding(0, ui.dp(6), 0, 0) })
+
+        refreshFound()
+    }
+
+    private fun refresh(force: Boolean) {
+        if (settings.get() == null) return
+        val stored = data.load()
+        if (!force && stored != null && System.currentTimeMillis() - stored.third < FRESH_MS) return
+        refreshing = true; refreshStartedAt = System.currentTimeMillis(); show()
+        startForegroundService(Intent(this, HubService::class.java).setAction(HubService.ACTION_SYNC).putExtra(HubService.EXTRA_REBUILD, false))
+    }
+
+    private fun sync(rebuild: Boolean = false) = startForegroundService(
+        Intent(this, HubService::class.java).setAction(HubService.ACTION_SYNC).putExtra(HubService.EXTRA_REBUILD, rebuild),
+    )
+
+    private fun settingsCard(): LinearLayout {
+        val sv = ui.cardBox()
+        sv.addView(ui.label("Налаштування", 17f, bold = true))
+        val seg = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(10), 0, ui.dp(10)) }
+        val input = EditText(this).apply {
+            setTextColor(ui.text); setHintTextColor(ui.muted); background = ui.round(ui.field, 12)
+            setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10))
+        }
+        fun applyMode() {
+            seg.removeAllViews()
+            seg.addView(ui.pill("Рахунок", mode == "account") { mode = "account"; applyMode() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) })
+            seg.addView(ui.pill("Черга", mode == "queue") { mode = "queue"; applyMode() }, LinearLayout.LayoutParams(0, -2, 1f))
+            val s = settings.get()
+            if (mode == "account") {
+                input.hint = "Номер рахунку (8 цифр)"; input.inputType = InputType.TYPE_CLASS_NUMBER
+                input.setText(if (s?.mode == "account") s.account else "")
+            } else {
+                input.hint = "Черга, напр. 6.2"; input.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+                input.setText(if (s?.mode == "queue") s.queue else "")
+            }
+        }
+        applyMode()
+        sv.addView(seg); sv.addView(input)
+        found = ui.label("", 14f, ui.ok).apply { setPadding(0, ui.dp(8), 0, 0) }
+        sv.addView(found)
+
+        val calRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, 0) }
+        calRow.addView(ui.label("Відключення в календарі", 15f), LinearLayout.LayoutParams(0, -2, 1f))
+        val calState = ui.label("", 13f, ui.muted).apply { setPadding(0, 0, ui.dp(8), 0) }
+        fun showCal(on: Boolean) { calState.text = if (on) "увімкнено" else "вимкнено"; calState.setTextColor(if (on) ui.accent else ui.muted) }
+        showCal(cal.enabled)
+        calRow.addView(calState)
+        calRow.addView(Switch(this).apply {
+            // Default dark theme makes on/off look alike: orange when on, grey when off.
+            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+            thumbTintList = android.content.res.ColorStateList(states, intArrayOf(ui.accent, ui.muted))
+            trackTintList = android.content.res.ColorStateList(states, intArrayOf(past, grey))
+            isChecked = cal.enabled
+            setOnCheckedChangeListener { _, on ->
+                cal.enabled = on; showCal(on)
+                if (on) requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR), 1)
+                sync()
+            }
+        })
+        sv.addView(calRow)
+        sv.addView(ui.label("Подія для кожного відключення в календарі «Світло» — видно у віджеті календаря на годиннику.", 12f, ui.muted))
+        sv.addView(ui.label("Нагадати за", 14f, ui.muted).apply { setPadding(0, ui.dp(12), 0, ui.dp(6)) })
+        val remRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(0, 15, 30, 60).forEachIndexed { i, m ->
+            remRow.addView(ui.pill(if (m == 0) "без" else "$m хв", cal.reminderMin == m, 14f) {
+                if (cal.reminderMin != m) { cal.reminderMin = m; sync(rebuild = true); build() }
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i < 3) rightMargin = ui.dp(6) })
+        }
+        sv.addView(remRow)
+
+        sv.addView(ui.pill("Зберегти", true) {
+            val v = input.text.toString().trim()
+            val s = if (mode == "account") {
+                if (SvitloSettings.isValidAccount(v)) SvitloSettings("account", null, v) else null
+            } else {
+                if (Regex("^\\d{1,2}\\.\\d$").matches(v)) SvitloSettings("queue", v, null) else null
+            }
+            if (s == null) {
+                found.setTextColor(ui.warn)
+                found.text = if (mode == "account") "Потрібно рівно 8 цифр" else "Формат черги: 6.2"
+            } else {
+                if (s != settings.get()) data.clear()
+                settings.set(s); found.setTextColor(ui.muted); found.text = "Перевіряю…"
+                refreshing = true; refreshStartedAt = System.currentTimeMillis(); sync(); show()
+            }
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(14) } })
+        return sv
+    }
+
+    private fun refreshFound() {
+        if (settings.get() == null || found.currentTextColor == ui.warn) return
+        val resolved = data.resolved
+        val err = ScreenModel.errorText(data.error)
+        when {
+            resolved != null -> { found.setTextColor(ui.ok); found.text = "Знайдено: черга $resolved" }
+            err != null -> { found.setTextColor(ui.muted); found.text = err }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        HubLog.listener = { runOnUiThread { if (data.ranAt >= refreshStartedAt) refreshing = false; show() } }
+        show()
+        refresh(force = false)
+    }
+
+    override fun onPause() {
+        HubLog.listener = null
+        super.onPause()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (CalendarSync(this).hasPermission()) sync()
+    }
+
+    companion object {
+        const val ACTION = "ua.wristhub.SVITLO"
+        private const val FRESH_MS = 15 * 60 * 1000L
+    }
+}

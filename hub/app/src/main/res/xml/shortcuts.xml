@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="svitlo" android:enabled="true" android:icon="@mipmap/ic_svitlo"
+        android:shortcutShortLabel="@string/svitlo_label" android:shortcutLongLabel="@string/svitlo_label">
+        <intent android:action="ua.wristhub.SVITLO" android:targetPackage="ua.wristhub"
+            android:targetClass="ua.wristhub.SvitloActivity" />
+    </shortcut>
+</shortcuts>

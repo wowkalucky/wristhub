@@ -1,0 +1,70 @@
+package ua.wristhub.core.svitlo
+
+import java.time.ZonedDateTime
+
+data class Arc(val from: Int, val to: Int, val color: String)
+
+/** Everything the phone screen and the widget draw (port of the watch's view.js). */
+data class Screen(
+    val bulb: String, // on | off | unknown
+    val stateText: String,
+    val stateColor: String,
+    val track: String,
+    val arcs: List<Arc>,
+    val nowMin: Int?,
+    val line1: String,
+    val line2: String,
+    val line2Warn: Boolean,
+    val short: String, // one-line summary for the widget
+    val minutesToChange: Int?, // until the next on/off switch, when known
+)
+
+object ScreenModel {
+    const val OUTAGE = "#FF7A1A"; const val PAST = "#7A4A2A"; const val GREY = "#3A4048"
+    const val TRACK = "#1E2A22"; const val TRACK_DIM = "#22262B"
+    const val ON = "#FFC940"; const val OFF = "#FF9A52"; const val NEUTRAL = "#C9D1DA"
+
+    fun errorText(err: String?) = when (err) {
+        "not-found" -> "Рахунок не знайдено — перевір номер"
+        "network" -> "Немає мережі — спробую пізніше"
+        "http", "parse" -> "Сервер недоступний — спробую пізніше"
+        "nodata" -> "Розклад для черги не опубліковано"
+        else -> null
+    }
+
+    private fun placeholder(state: String, line1: String, short: String) =
+        Screen("unknown", state, NEUTRAL, TRACK_DIM, emptyList(), null, line1, "", false, short, null)
+
+    fun build(hasSettings: Boolean, queue: String, days: List<Day>?, fetchedAt: Long?, now: ZonedDateTime, refreshing: Boolean, error: String?): Screen {
+        if (!hasSettings) return placeholder("немає налаштувань", "Вкажи чергу або рахунок нижче", "налаштуй у WristHub")
+        if (days == null) return placeholder(if (refreshing) "оновлюю…" else "немає даних",
+            errorText(error) ?: if (queue.isEmpty()) "" else "Черга $queue", "немає даних")
+
+        val nowMin = now.hour * 60 + now.minute
+        val st = PowerState.compute(days, now.toLocalDate(), nowMin, now.toInstant().toEpochMilli(), fetchedAt)
+        val updated = PowerState.updatedLine(fetchedAt, now) + if (refreshing) " · оновлюю…" else ""
+        val line1 = PowerState.statusLine(queue, st)
+        if (st.kind == "unknown") {
+            val stale = st.reason == "stale"
+            return Screen("unknown", "стан невідомий", NEUTRAL, TRACK_DIM,
+                st.today?.outages?.map { Arc(it.from, it.to, GREY) } ?: emptyList(), null,
+                line1, updated + if (stale) " · дані застарілі" else "", stale,
+                if (stale) "дані застарілі" else "немає даних", null)
+        }
+        val arcs = st.today!!.outages.flatMap { o ->
+            when {
+                o.to <= nowMin -> listOf(Arc(o.from, o.to, PAST))
+                o.from < nowMin -> listOf(Arc(o.from, nowMin, PAST), Arc(nowMin, o.to, OUTAGE))
+                else -> listOf(Arc(o.from, o.to, OUTAGE))
+            }
+        }
+        val n = st.next
+        val short = when {
+            n == null -> if (st.reason == "empty") "без відключень" else "світло є"
+            else -> (if (n.toOn) "увімкнуть " else "наступне ") + (if (n.dayOffset == 1) "завтра " else "") + PowerState.hhmm(n.atMin)
+        }
+        val on = st.kind == "on"
+        return Screen(st.kind, if (on) "світло є" else "немає світла", if (on) ON else OFF, TRACK, arcs, nowMin,
+            line1, updated, false, short, n?.let { it.dayOffset * 1440 + it.atMin - nowMin })
+    }
+}

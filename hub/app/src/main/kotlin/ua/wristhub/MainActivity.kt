@@ -1,0 +1,104 @@
+package ua.wristhub
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/** WristHub main screen: the watch link and the list of micro-apps (each opens its own phone screen). */
+class MainActivity : Activity() {
+    private lateinit var ui: Ui
+    private lateinit var log: TextView
+    private lateinit var status: TextView
+    private lateinit var svitloLine: TextView
+    private lateinit var cal: CalendarPrefs
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        ui = Ui(this); window.statusBarColor = ui.bg
+        cal = CalendarPrefs(this)
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR), 1)
+        build()
+        startForegroundService(Intent(this, HubService::class.java))
+    }
+
+    private fun build() {
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(24), ui.dp(16), ui.dp(24)) }
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(android.widget.ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { rightMargin = ui.dp(10) })
+            addView(ui.label("WristHub", 26f, bold = true))
+        })
+
+        val st = ui.cardBox()
+        st.addView(ui.label("HUAWEI WATCH FIT 4 Pro", 17f, bold = true))
+        status = ui.label("", 14f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) }
+        st.addView(status)
+        st.addView(ui.pill("Дозволити Wear Engine", false) { WearLink(this) { _, _, _ -> }.requestAuth { ok ->
+            // The service's link was started before approval: rebuild it now.
+            if (ok) startForegroundService(Intent(this, HubService::class.java).setAction(HubService.ACTION_RELINK))
+        } }.apply { layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(10) } })
+        root.addView(st)
+
+        val apps = ui.cardBox()
+        apps.addView(ui.label("Мікро-застосунки", 17f, bold = true))
+        WatchApps.all.forEach { a ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
+                isClickable = true; isFocusable = true
+                background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
+            }
+            if (a.app == "svitlo") {
+                row.addView(android.widget.ImageView(this).apply { setImageResource(R.mipmap.ic_svitlo) }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { rightMargin = ui.dp(12) })
+                val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                col.addView(ui.label("Світло", 16f, bold = true))
+                svitloLine = ui.label("", 13f, ui.muted); col.addView(svitloLine)
+                row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+                row.setOnClickListener { startActivity(Intent(this, SvitloActivity::class.java)) }
+            } else row.addView(ui.label(a.app, 15f), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(ui.label("›", 26f, ui.muted))
+            apps.addView(row)
+        }
+        root.addView(apps)
+
+        log = ui.label("", 11f, ui.muted).apply { setTextIsSelectable(true); setPadding(0, ui.dp(16), 0, 0); visibility = View.GONE }
+        root.addView(ui.label("Журнал ▾", 13f, ui.muted).apply {
+            setPadding(0, ui.dp(16), 0, 0); setOnClickListener { log.visibility = if (log.visibility == View.GONE) View.VISIBLE else View.GONE }
+        })
+        root.addView(log)
+        setContentView(ui.page(root))
+        refreshStatus()
+    }
+
+    private fun refreshStatus() {
+        val calLine = if (!CalendarSync(this).hasPermission()) "Календар: немає дозволу" else cal.lastStatus.ifEmpty { "Календар: ще не оновлювався" }
+        status.text = "Хаб працює у фоні\n$calLine"
+        val store = SvitloStore(this)
+        svitloLine.text = when {
+            PrefsSettingsStore(this).get() == null -> "не налаштовано"
+            store.resolved != null -> "черга ${store.resolved}"
+            else -> "активний"
+        }
+        log.text = HubLog.text()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        HubLog.listener = { runOnUiThread { refreshStatus() } }
+        refreshStatus()
+    }
+
+    override fun onPause() {
+        HubLog.listener = null
+        super.onPause()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (CalendarSync(this).hasPermission()) startForegroundService(Intent(this, HubService::class.java).setAction(HubService.ACTION_SYNC))
+        refreshStatus()
+    }
+}

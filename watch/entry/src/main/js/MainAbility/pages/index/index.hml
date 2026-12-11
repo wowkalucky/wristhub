@@ -1,0 +1,14 @@
+<stack class="root" onswipe="onSwipe">
+    <canvas ref="ring" class="ring"></canvas>
+    <text class="tick tick-top">00</text>
+    <text class="tick tick-right">06</text>
+    <text class="tick tick-bottom">12</text>
+    <text class="tick tick-left">18</text>
+    <image if="{{showBulb}}" src="{{bulbSrc}}" class="bulb"></image>
+    <text if="{{stateTone === 'on'}}" class="state state-on">{{stateText}}</text>
+    <text if="{{stateTone === 'off'}}" class="state state-off">{{stateText}}</text>
+    <text if="{{stateTone === 'neutral'}}" class="state state-neutral">{{stateText}}</text>
+    <text class="line1">{{line1}}</text>
+    <text if="{{line2Warn}}" class="line2 line2-warn">{{line2}}</text>
+    <text if="{{!line2Warn}}" class="line2 line2-muted">{{line2}}</text>
+</stack>

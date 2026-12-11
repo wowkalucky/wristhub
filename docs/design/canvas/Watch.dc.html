@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Світло — екран годинника</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 408px; height: 480px; box-sizing: border-box; background: #000000; border-radius: 64px; overflow: hidden; position: relative; font-family: Inter, 'Helvetica Neue', Arial, sans-serif; color: #FFFFFF">
+<svg width="408" height="360" viewBox="0 0 408 360" style="position: absolute; left: 0; top: 8px" role="img" aria-label="{{ringLabel}}">
+<circle cx="204" cy="180" r="148" fill="none" stroke="{{trackColor}}" stroke-width="22"></circle>
+<sc-for list="{{arcs}}" as="a" hint-placeholder-count="2">
+<path d="{{a.d}}" fill="none" stroke="{{a.color}}" stroke-width="22" stroke-linecap="butt"></path>
+</sc-for>
+<sc-for list="{{ticks}}" as="t" hint-placeholder-count="4">
+<text x="{{t.x}}" y="{{t.y}}" fill="#8B95A1" font-size="17" font-weight="500" text-anchor="middle" dominant-baseline="middle">{{t.label}}</text>
+</sc-for>
+<sc-if value="{{showNow}}" hint-placeholder-val="{{true}}">
+<circle cx="{{nowX}}" cy="{{nowY}}" r="15" fill="#000000"></circle>
+<circle cx="{{nowX}}" cy="{{nowY}}" r="10" fill="#FFFFFF"></circle>
+</sc-if>
+<sc-if value="{{bulbOn}}" hint-placeholder-val="{{true}}">
+<circle cx="204" cy="160" r="70" fill="#FFC940" opacity="0.14"></circle>
+<path d="M204 112 C178 112 160 131 160 155 C160 171 169 181 177 190 C182 196 185 201 185 208 L223 208 C223 201 226 196 231 190 C239 181 248 171 248 155 C248 131 230 112 204 112 Z" fill="#FFC940"></path>
+<rect x="186" y="214" width="36" height="8" rx="4" fill="#FFC940"></rect>
+<rect x="190" y="226" width="28" height="8" rx="4" fill="#FFC940"></rect>
+</sc-if>
+<sc-if value="{{bulbOff}}" hint-placeholder-val="{{false}}">
+<path d="M204 112 C178 112 160 131 160 155 C160 171 169 181 177 190 C182 196 185 201 185 208 L223 208 C223 201 226 196 231 190 C239 181 248 171 248 155 C248 131 230 112 204 112 Z" fill="none" stroke="#6B7684" stroke-width="5"></path>
+<rect x="186" y="214" width="36" height="8" rx="4" fill="#6B7684"></rect>
+<rect x="190" y="226" width="28" height="8" rx="4" fill="#6B7684"></rect>
+<line x1="166" y1="236" x2="244" y2="118" stroke="#6B7684" stroke-width="5" stroke-linecap="round"></line>
+</sc-if>
+<sc-if value="{{bulbUnknown}}" hint-placeholder-val="{{false}}">
+<path d="M204 112 C178 112 160 131 160 155 C160 171 169 181 177 190 C182 196 185 201 185 208 L223 208 C223 201 226 196 231 190 C239 181 248 171 248 155 C248 131 230 112 204 112 Z" fill="#2A2F36"></path>
+<rect x="186" y="214" width="36" height="8" rx="4" fill="#4A525C"></rect>
+<rect x="190" y="226" width="28" height="8" rx="4" fill="#4A525C"></rect>
+<text x="204" y="162" fill="#C9D1DA" font-size="52" font-weight="700" text-anchor="middle" dominant-baseline="middle">?</text>
+</sc-if>
+<text x="204" y="262" fill="{{stateColor}}" font-size="21" font-weight="600" text-anchor="middle">{{stateText}}</text>
+</svg>
+<div style="position: absolute; left: 24px; right: 24px; top: 380px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center">
+<div style="font-size: 23px; font-weight: 600; line-height: 30px; color: #FFFFFF">{{line1}}</div>
+<div style="font-size: 18px; font-weight: 500; line-height: 24px; color: {{line2Color}}">{{line2}}</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"variant":{"editor":"enum","options":["on","off","stale","tomorrow","setup"],"default":"on"},"$preview":{"width":408,"height":480}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var v = this.props.variant || 'on';
+    var R = 148, CX = 204, CY = 180;
+    function pt(min, r) {
+      var a = (min / 1440) * 2 * Math.PI - Math.PI / 2;
+      return { x: Math.round((CX + r * Math.cos(a)) * 10) / 10, y: Math.round((CY + r * Math.sin(a)) * 10) / 10 };
+    }
+    function arc(from, to, color) {
+      var p1 = pt(from, R), p2 = pt(to, R);
+      var large = (to - from) > 720 ? 1 : 0;
+      return { d: 'M ' + p1.x + ' ' + p1.y + ' A ' + R + ' ' + R + ' 0 ' + large + ' 1 ' + p2.x + ' ' + p2.y, color: color };
+    }
+    var ORANGE = '#FF7A1A', DIM = '#7A4A2A', GREY = '#3A4048';
+    var today = [[480, 630], [990, 1200]];
+    var cfg = {
+      on:       { now: 680, outages: today, past: true, bulb: 'on', state: 'світло є', stateColor: '#FFC940', l1: 'Черга 6.2 · наступне: 16:30', l2: 'оновлено 11:05', l2c: '#9AA4AF', track: '#1E2A22' },
+      off:      { now: 1060, outages: today, past: true, bulb: 'off', state: 'немає світла', stateColor: '#FF9A52', l1: 'Черга 6.2 · увімкнуть: 20:00', l2: 'оновлено 17:31', l2c: '#9AA4AF', track: '#1E2A22' },
+      stale:    { now: 900, outages: today, past: false, bulb: 'unknown', state: 'стан невідомий', stateColor: '#C9D1DA', l1: 'Черга 6.2', l2: 'оновлено 02.12 09:46 · немає зв’язку', l2c: '#FF9A52', track: '#22262B', grey: true },
+      tomorrow: { now: null, outages: [[0, 150], [720, 960]], past: false, bulb: 'none', state: 'завтра', stateColor: '#C9D1DA', l1: 'Черга 6.2 · завтра 3.12', l2: 'перше: 00:00–02:30', l2c: '#9AA4AF', track: '#1E2A22' },
+      setup:    { now: null, outages: [], past: false, bulb: 'unknown', state: 'немає налаштувань', stateColor: '#C9D1DA', l1: 'Налаштуй у WristHub', l2: 'на телефоні: черга або рахунок', l2c: '#9AA4AF', track: '#22262B' }
+    }[v] || {};
+    var arcs = [];
+    (cfg.outages || []).forEach(function (o) {
+      if (cfg.grey) { arcs.push(arc(o[0], o[1], GREY)); return; }
+      if (cfg.past && cfg.now !== null && o[1] <= cfg.now) { arcs.push(arc(o[0], o[1], DIM)); return; }
+      if (cfg.past && cfg.now !== null && o[0] < cfg.now) { arcs.push(arc(o[0], cfg.now, DIM)); arcs.push(arc(cfg.now, o[1], ORANGE)); return; }
+      arcs.push(arc(o[0], o[1], ORANGE));
+    });
+    var ticks = [['00', 0], ['06', 360], ['12', 720], ['18', 1080]].map(function (t) {
+      var p = pt(t[1], R - 34);
+      return { label: t[0], x: p.x, y: p.y };
+    });
+    var np = cfg.now !== null && cfg.now !== undefined ? pt(cfg.now, R) : { x: 0, y: 0 };
+    return {
+      arcs: arcs, ticks: ticks,
+      showNow: cfg.now !== null && cfg.now !== undefined && !cfg.grey,
+      nowX: np.x, nowY: np.y,
+      bulbOn: cfg.bulb === 'on', bulbOff: cfg.bulb === 'off', bulbUnknown: cfg.bulb === 'unknown',
+      stateText: cfg.state, stateColor: cfg.stateColor,
+      line1: cfg.l1, line2: cfg.l2, line2Color: cfg.l2c, trackColor: cfg.track,
+      ringLabel: 'Кільце доби: відключення ' + (cfg.outages || []).map(function (o) { return Math.floor(o[0] / 60) + '–' + Math.floor(o[1] / 60); }).join(', ')
+    };
+  }
+}
+</script>
+</body>
+</html>

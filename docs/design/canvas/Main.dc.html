@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Світло — стани екрана годинника</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 2328px; height: 700px; box-sizing: border-box; padding: 48px; background: #14161A; font-family: Inter, 'Helvetica Neue', Arial, sans-serif; display: flex; gap: 48px; align-items: flex-start">
+<div style="display: flex; flex-direction: column; gap: 20px; width: 408px">
+<dc-import name="Watch" variant="on" hint-size="408px,480px"></dc-import>
+<div style="font-size: 22px; font-weight: 600; color: #FFFFFF">Світло є</div>
+<div style="font-size: 16px; line-height: 22px; color: #A3ACB6">Зараз 11:20. Минулі відключення притушені, наступне — яскраве.</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 20px; width: 408px">
+<dc-import name="Watch" variant="off" hint-size="408px,480px"></dc-import>
+<div style="font-size: 22px; font-weight: 600; color: #FFFFFF">Світла немає</div>
+<div style="font-size: 16px; line-height: 22px; color: #A3ACB6">Зараз 17:40, у середині відключення. Видно, до котрої.</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 20px; width: 408px">
+<dc-import name="Watch" variant="stale" hint-size="408px,480px"></dc-import>
+<div style="font-size: 22px; font-weight: 600; color: #FFFFFF">Дані застарілі</div>
+<div style="font-size: 16px; line-height: 22px; color: #A3ACB6">Понад 2 год без оновлення: сіре кільце і «?» замість впевненого стану.</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 20px; width: 408px">
+<dc-import name="Watch" variant="tomorrow" hint-size="408px,480px"></dc-import>
+<div style="font-size: 22px; font-weight: 600; color: #FFFFFF">Завтра (свайп)</div>
+<div style="font-size: 16px; line-height: 22px; color: #A3ACB6">Без точки «зараз»; лампочки немає, бо це не поточний стан.</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 20px; width: 408px">
+<dc-import name="Watch" variant="setup" hint-size="408px,480px"></dc-import>
+<div style="font-size: 22px; font-weight: 600; color: #FFFFFF">Перший запуск</div>
+<div style="font-size: 16px; line-height: 22px; color: #A3ACB6">Налаштування живуть на телефоні — годинник лише підказує, де їх задати.</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":2328,"height":700}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

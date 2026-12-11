@@ -1,0 +1,14 @@
+.superpowers/
+node_modules/
+spike/
+build/
+.hvigor/
+.idea/
+*.hap
+signing/
+*.p12
+*.csr
+*.cer
+*.p7b
+watch/build.log
+.DS_Store

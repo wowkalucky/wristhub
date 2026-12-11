@@ -1,0 +1,61 @@
+<!doctype html><html><head><meta charset="utf-8"><title>WristHub Wear Engine UX</title>
+<style>
+body{margin:0;background:#fff;font-family:-apple-system,"Helvetica Neue",Arial,sans-serif;color:#15181D}
+.page{width:1800px;padding:40px 48px;box-sizing:border-box}
+h1{margin:0 0 6px;font-size:30px}.sub{color:#4D5866;font-size:17px;margin-bottom:28px}
+.row{display:flex;align-items:flex-start;gap:22px}
+.col{display:flex;flex-direction:column;align-items:center;gap:12px}
+.cap{font-size:16px;font-weight:700;text-align:center}.note{font-size:14px;color:#4D5866;text-align:center;max-width:300px;line-height:1.4}
+.phone{width:340px;height:700px;border-radius:40px;background:#14161A;border:10px solid #2B2F36;box-sizing:border-box;padding:34px 14px;color:#F2F4F7;font-size:13px;overflow:hidden}
+.card{background:#1E2126;border-radius:14px;padding:12px 14px;margin-top:10px}
+.pill{display:inline-block;border-radius:18px;background:#2A2E35;padding:7px 12px;margin-top:8px}
+.fill{background:#FF7A1A;color:#000;text-align:center;display:block}
+.muted{color:#9AA4AF}.ok{color:#4CC38A}.hl{outline:3px solid #2F80ED;outline-offset:2px}
+.watch{width:280px;height:333px;border-radius:52px;background:#000;border:10px solid #2B2F36}
+.arrow{display:flex;flex-direction:column;justify-content:center;gap:14px;width:250px;padding-top:150px}
+.msg{border:2px solid #2F80ED;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.45;background:#F3F8FF}
+.msg b{color:#2F80ED}.ar{font-size:30px;text-align:center;color:#2F80ED;line-height:1}
+.steps{margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:10px 40px;font-size:15px;line-height:1.45}
+.box{border:1px solid #D5DAE1;border-radius:12px;padding:14px 18px}
+.box h3{margin:0 0 6px;font-size:16px}
+</style></head><body><div class="page">
+<h1>WristHub (ua.wristhub, APP ID 120206005) — Wear Engine usage scenario</h1>
+<div class="sub">Phone hub app + lite-wearable app «Світло» (power-outage schedule) on HUAWEI WATCH FIT 4 Pro. The watch has no internet; the phone app fetches the public outage schedule and passes it to the watch over Wear Engine P2P messaging.</div>
+<div class="row">
+ <div class="col"><img src="phone.jpg" style="height:720px;border-radius:32px;border:8px solid #2B2F36" alt="WristHub screenshot"><div class="cap">① Phone: WristHub (real screenshot)</div><div class="note">User authorizes Wear Engine (HUAWEI Health auth page) and enters the electricity account number or outage queue (here: queue 6.2). Settings stay on the phone.</div></div>
+
+ <div class="arrow">
+  <div class="msg"><b>Watch → Phone</b> (Wear Engine P2P, <code>sendMsg</code>)<br>{"app":"svitlo","type":"svitlo.refresh"}<br>when the user opens the watch app</div>
+  <div class="ar">⟵ ⟶</div>
+  <div class="msg"><b>Phone</b> fetches the public schedule over HTTPS (Ukrainian energy company API) by the queue</div>
+  <div class="msg"><b>Phone → Watch</b> (Wear Engine P2P, <code>subscribeMsg</code> on watch)<br>{"queue":"6.2","days":[{"date":…,"outages":[[480,630],[990,1200]]}]} · ≈1–2 KB</div>
+ </div>
+
+ <div class="col"><div class="watch"><svg id="w1" viewBox="0 0 408 480" width="260" height="313"></svg></div><div class="cap">② Watch: target state (design)</div><div class="note">After Wear Engine is approved. 24-hour ring: past outages dimmed, upcoming ones bright, white dot = now. «Черга 6.2 · наступне: 16:30».</div></div>
+ <div class="col"><img src="watch-nolink.png" style="width:280px"><div class="cap">③ Watch: today (real screenshot)</div><div class="note">Without Wear Engine permission the watch app cannot reach the phone: «немає зв’язку — open WristHub on the phone».</div></div>
+ <div class="col"><img src="watch-apps.png" style="width:280px"><div class="cap">④ Watch app list (real screenshot)</div><div class="note">«Світло» installed on the watch (bulb icon, bottom-left).</div></div>
+</div>
+<div class="steps">
+ <div class="box"><h3>Scenario</h3>1. Install WristHub on the phone and «Світло» on the watch.<br>2. In WristHub tap «Дозволити Wear Engine» → authorize.<br>3. Enter account number or queue → Save.<br>4. Open «Світло» on the watch (or bottom-button shortcut) → it requests data from the phone via P2P and draws the day’s outage ring.</div>
+ <div class="box"><h3>Permissions & data</h3>Requested (individual developer): <b>Basic device capabilities</b> only: querying wearable device information + app-to-app message communications. No template-based notifications, no wearable user status, no sensors, no device identifier.<br>Data sent to the watch: the public outage schedule only. Nothing leaves the phone/watch except the schedule request to the public energy API.<br><b>Usage period (demo app, not on AppGallery, personal use): 2026-12-15 – 2027-12-14.</b></div>
+</div>
+</div>
+<script>
+function draw(id,now,state,l1,l2,bulbOn,outs){var s=document.getElementById(id),R=148,CX=204,CY=188,h='';
+function pt(m,r){var a=m/1440*2*Math.PI-Math.PI/2;return[CX+r*Math.cos(a),CY+r*Math.sin(a)]}
+function arc(f,t,c){var a=pt(f,R),b=pt(t,R);return '<path d="M'+a+' A'+R+' '+R+' 0 '+(t-f>720?1:0)+' 1 '+b+'" fill="none" stroke="'+c+'" stroke-width="22"/>'}
+h+='<circle cx="204" cy="188" r="148" fill="none" stroke="#1E2A22" stroke-width="22"/>';
+outs.forEach(function(o){if(o[1]<=now)h+=arc(o[0],o[1],'#7A4A2A');else if(o[0]<now){h+=arc(o[0],now,'#7A4A2A');h+=arc(now,o[1],'#FF7A1A')}else h+=arc(o[0],o[1],'#FF7A1A')});
+[['00',0],['06',360],['12',720],['18',1080]].forEach(function(t){var p=pt(t[1],114);h+='<text x="'+p[0]+'" y="'+p[1]+'" fill="#8B95A1" font-size="17" text-anchor="middle" dominant-baseline="middle">'+t[0]+'</text>'});
+var n=pt(now,R);h+='<circle cx="'+n[0]+'" cy="'+n[1]+'" r="15"/><circle cx="'+n[0]+'" cy="'+n[1]+'" r="10" fill="#fff"/>';
+var c=bulbOn?'#FFC940':'none',st=bulbOn?'':' stroke="#6B7684" stroke-width="5"';
+h+='<path d="M204 120 C178 120 160 139 160 163 C160 179 169 189 177 198 C182 204 185 209 185 216 L223 216 C223 209 226 204 231 198 C239 189 248 179 248 163 C248 139 230 120 204 120 Z" fill="'+c+'"'+st+'/>';
+h+='<rect x="186" y="222" width="36" height="8" rx="4" fill="'+(bulbOn?'#FFC940':'#6B7684')+'"/>';
+if(!bulbOn)h+='<line x1="166" y1="244" x2="244" y2="126" stroke="#6B7684" stroke-width="5" stroke-linecap="round"/>';
+h+='<text x="204" y="270" fill="'+(bulbOn?'#FFC940':'#FF9A52')+'" font-size="21" font-weight="600" text-anchor="middle">'+state+'</text>';
+h+='<text x="204" y="408" fill="#fff" font-size="22" font-weight="600" text-anchor="middle">'+l1+'</text><text x="204" y="440" fill="#9AA4AF" font-size="18" text-anchor="middle">'+l2+'</text>';
+s.innerHTML=h}
+var T=[[480,630],[990,1200]];
+draw('w1',680,'світло є','Черга 6.2 · наступне: 16:30','оновлено 11:05',true,T);
+
+</script></body></html>
