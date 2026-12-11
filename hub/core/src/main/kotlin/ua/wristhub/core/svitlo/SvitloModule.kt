@@ -12,12 +12,22 @@ import ua.wristhub.core.errorPayload
 import ua.wristhub.core.toJson
 import java.net.URLEncoder
 
-/** mode = "queue" (queue like "6.2") or "account" (8-digit account; queue resolved on the watch). */
-data class SvitloSettings(val mode: String, val queue: String?, val account: String?) {
+object Operators {
+    const val PE = "pe" // Прикарпаттяобленерго
+    const val POE = "poe" // Полтаваобленерго (beta)
+    val all = listOf(PE to "Прикарпаттяобленерго", POE to "Полтаваобленерго β")
+}
+
+/**
+ * mode = "queue" (queue like "6.2") or "account" (8-digit account; queue resolved on the watch).
+ * [operator] = Operators.PE (default) or Operators.POE (queue only).
+ */
+data class SvitloSettings(val mode: String, val queue: String?, val account: String?, val operator: String = Operators.PE) {
     fun toJson(): JsonObject = buildJsonObject {
         put("mode", JsonPrimitive(mode))
         put("queue", queue?.let { JsonPrimitive(it) } ?: JsonNull)
         if (mode == "account") put("account", JsonPrimitive(account))
+        if (operator != Operators.PE) put("operator", JsonPrimitive(operator))
     }
 
     companion object {
@@ -25,11 +35,11 @@ data class SvitloSettings(val mode: String, val queue: String?, val account: Str
         fun isValidQueue(s: String) = Regex("^\\d{1,2}\\.\\d$").matches(s)
 
         /** Settings from the phone form, or null while the input is not valid for the chosen mode. */
-        fun fromInput(mode: String, raw: String): SvitloSettings? {
+        fun fromInput(mode: String, raw: String, operator: String = Operators.PE): SvitloSettings? {
             val v = raw.trim()
             return when (mode) {
-                "account" -> if (isValidAccount(v)) SvitloSettings("account", null, v) else null
-                "queue" -> if (isValidQueue(v)) SvitloSettings("queue", v, null) else null
+                "account" -> if (operator == Operators.PE && isValidAccount(v)) SvitloSettings("account", null, v) else null
+                "queue" -> if (isValidQueue(v)) SvitloSettings("queue", v, null, operator) else null
                 else -> null
             }
         }
@@ -58,6 +68,11 @@ class SvitloModule(private val settings: SettingsStore) : HubModule {
         val s = settings.get()
         if (s == null) {
             reply(buildJsonObject { put("settings", JsonNull) })
+            return
+        }
+        // The watch parses the operator's raw answer itself and cannot parse Poltava's HTML (no RegExp there).
+        if (s.operator != Operators.PE) {
+            reply(errorPayload("unsupported-operator"))
             return
         }
         val res = ctx.relay.execute(app, allowedHosts, request(s))

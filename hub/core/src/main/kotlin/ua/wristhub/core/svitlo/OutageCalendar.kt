@@ -17,7 +17,8 @@ object OutageCalendar {
         val midnight = LocalDate.parse(d.date).atStartOfDay()
         fun at(min: Int) = midnight.plusMinutes(min.toLong()).atZone(zone).toInstant().toEpochMilli()
         d.outages.map { o ->
-            CalEvent("svitlo:$queue:${d.date}:${o.from}-${o.to}", "⚡ Відключення · черга $queue", at(o.from), at(o.to))
+            val end = d.tailEnd(o) // a switching tail («може не бути») belongs to the outage
+            CalEvent("svitlo:$queue:${d.date}:${o.from}-$end", "⚡ Відключення · черга $queue", at(o.from), at(end))
         }
     }
 
