@@ -112,14 +112,15 @@ class SvitloActivity : Activity() {
             day == null -> tomorrow.addView(ui.label("$head · розкладу ще немає", 15f, ui.muted))
             day.outages.isEmpty() -> tomorrow.addView(ui.label("$head · відключень не заплановано", 15f, ui.ok))
             else -> {
-                // Power windows between outages: when to charge, how long batteries must last.
-                val plan = DayPlan.of(day.outages)
-                tomorrow.addView(ui.label("$head · без світла ${DayPlan.duration(plan.offMinutes)} · відключень: ${day.outages.size}", 14f, ui.muted))
-                plan.segments.forEach { seg ->
-                    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(6), 0, 0) }
-                    val color = if (seg.power) ui.ok else ui.accent
-                    row.addView(ui.label((if (seg.power) "🔌 " else "⚡ ") + "${PowerState.hhmm(seg.from)} – ${PowerState.hhmm(seg.to)}", 17f, color, bold = !seg.power), LinearLayout.LayoutParams(0, -2, 1f))
-                    row.addView(ui.label((if (seg.power) "світло " else "") + DayPlan.duration(seg.minutes), 15f, if (seg.power) ui.muted else ui.accent))
+                // Per outage: its hours (empty red bulb) and the hours of power until the next one (lit green bulb).
+                val rows = DayPlan.rows(day.outages)
+                tomorrow.addView(ui.label("$head · без світла ${DayPlan.hours(rows.sumOf { it.offMinutes })} год", 14f, ui.muted))
+                rows.forEach { r ->
+                    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0) }
+                    row.addView(ui.label("${PowerState.hhmm(r.outage.from)} – ${PowerState.hhmm(r.outage.to)}", 18f, ui.accent, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+                    row.addView(hoursLabel(R.drawable.ic_bulb_off, DayPlan.hours(r.offMinutes), Color.parseColor("#FF5A4F")))
+                    if (r.lightMinutes > 0) row.addView(hoursLabel(R.drawable.ic_bulb_on, DayPlan.hours(r.lightMinutes) + if (r.openEnded) "+" else "", ui.ok)
+                        .apply { setPadding(ui.dp(14), 0, 0, 0) })
                     tomorrow.addView(row)
                 }
             }
@@ -127,6 +128,10 @@ class SvitloActivity : Activity() {
         if (stored != null && st.reason == "stale" && day != null) tomorrow.addView(ui.label("дані застарілі — може змінитися", 13f, ui.warn).apply { setPadding(0, ui.dp(6), 0, 0) })
 
         refreshFound()
+    }
+
+    private fun hoursLabel(icon: Int, text: String, color: Int) = ui.label(text, 16f, color, bold = true).apply {
+        setCompoundDrawablesWithIntrinsicBounds(icon, 0, 0, 0); compoundDrawablePadding = ui.dp(4); gravity = Gravity.CENTER_VERTICAL
     }
 
     private fun refresh(force: Boolean) {

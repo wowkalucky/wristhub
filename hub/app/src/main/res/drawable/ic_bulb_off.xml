@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Empty bulb: hours without power. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp" android:height="18dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FF5A4F" android:strokeWidth="1.8" android:strokeLineJoin="round"
+        android:pathData="M12,2.5C8.4,2.5 5.8,5.2 5.8,8.6C5.8,10.8 7,12.2 8.1,13.4C8.8,14.2 9.2,14.9 9.2,15.9L14.8,15.9C14.8,14.9 15.2,14.2 15.9,13.4C17,12.2 18.2,10.8 18.2,8.6C18.2,5.2 15.6,2.5 12,2.5Z" />
+    <path android:strokeColor="#FF5A4F" android:strokeWidth="1.8" android:strokeLineCap="round" android:pathData="M9.6,18.6L14.4,18.6M10.4,21.2L13.6,21.2" />
+</vector>
