@@ -16,6 +16,9 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var svitloLine: TextView
     private lateinit var cal: CalendarPrefs
+    private lateinit var updateLine: TextView
+    private lateinit var updateButton: android.widget.Button
+    private var updateBusy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,6 +27,7 @@ class MainActivity : Activity() {
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR), 1)
         build()
         startForegroundService(Intent(this, HubService::class.java))
+        Updater.schedule(this)
     }
 
     private fun build() {
@@ -65,6 +69,15 @@ class MainActivity : Activity() {
         }
         root.addView(apps)
 
+        val up = ui.cardBox()
+        val upRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        updateLine = ui.label("", 14f, ui.muted)
+        upRow.addView(updateLine, LinearLayout.LayoutParams(0, -2, 1f))
+        updateButton = ui.pill("Перевірити", false, 14f) { onUpdateClick() }
+        upRow.addView(updateButton)
+        up.addView(upRow)
+        root.addView(up)
+
         log = ui.label("", 11f, ui.muted).apply { setTextIsSelectable(true); setPadding(0, ui.dp(16), 0, 0); visibility = View.GONE }
         root.addView(ui.label("Журнал ▾", 13f, ui.muted).apply {
             setPadding(0, ui.dp(16), 0, 0); setOnClickListener { log.visibility = if (log.visibility == View.GONE) View.VISIBLE else View.GONE }
@@ -84,6 +97,29 @@ class MainActivity : Activity() {
             else -> "активний"
         }
         log.text = HubLog.text()
+        showUpdate()
+    }
+
+    private fun showUpdate(msg: String? = null) {
+        val r = Updater.available(this)
+        updateLine.text = msg ?: if (r != null) "Доступна версія ${r.version}" else "WristHub ${BuildConfig.VERSION_NAME}"
+        updateLine.setTextColor(if (r != null && msg == null) ui.accent else ui.muted)
+        updateButton.text = if (r != null) "Оновити" else "Перевірити"
+        updateButton.isEnabled = !updateBusy
+    }
+
+    private fun onUpdateClick() {
+        if (updateBusy) return
+        val r = Updater.available(this)
+        if (r != null && Updater.needsInstallPermission(this)) { showUpdate("Дозволь встановлення й натисни ще раз"); return }
+        updateBusy = true; showUpdate(if (r != null) "Завантажую ${r.version}…" else "Перевіряю…")
+        Thread {
+            val msg = try {
+                if (r != null) Updater.downloadAndInstall(this, r)?.let { "Не вдалося: $it" }
+                else if (Updater.check(this, notify = false) == null) "Встановлено останню версію ${BuildConfig.VERSION_NAME}" else null
+            } catch (e: Exception) { "Не вдалося: ${e.javaClass.simpleName}" }
+            runOnUiThread { updateBusy = false; showUpdate(msg) }
+        }.start()
     }
 
     override fun onResume() {

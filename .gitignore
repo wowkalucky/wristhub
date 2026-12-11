@@ -12,3 +12,4 @@ signing/
 *.p7b
 watch/build.log
 .DS_Store
+dist/
