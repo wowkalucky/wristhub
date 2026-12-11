@@ -46,3 +46,8 @@ test('updatedLine', () => {
   assert.equal(updatedLine(t, new Date(2026, 11, 3, 8, 0)), 'оновлено 02.12 09:46');
   assert.equal(updatedLine(null, new Date(2026, 11, 2, 10, 0)), 'немає даних');
 });
+
+test('power returns at midnight reads 00:00, not 24:00', () => {
+  const line = statusLine('6.2', { kind: 'off', reason: null, next: { atMin: 1440, dayOffset: 0, toOn: true } });
+  assert.equal(line, 'Черга 6.2 · увімкнуть: 00:00');
+});

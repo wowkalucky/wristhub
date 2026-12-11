@@ -61,7 +61,7 @@ object ScreenModel {
         val n = st.next
         val short = when {
             n == null -> if (st.reason == "empty") "без відключень" else "світло є"
-            else -> (if (n.toOn) "увімкнуть " else "наступне ") + (if (n.dayOffset == 1) "завтра " else "") + PowerState.hhmm(n.atMin)
+            else -> (if (n.toOn) "увімкнуть " else "наступне ") + (if (n.dayOffset == 1) "завтра " else "") + PowerState.hhmm(n.atMin % 1440)
         }
         val on = st.kind == "on"
         return Screen(st.kind, if (on) "світло є" else "немає світла", if (on) ON else OFF, TRACK, arcs, nowMin,

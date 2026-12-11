@@ -61,4 +61,11 @@ class PowerStateTest {
         assertNull(DaysCodec.decode("nope"))
         assertNull(DaysCodec.decode(null))
     }
+
+    @Test fun midnightReadsAsZeroHundred() {
+        val late = listOf(Day("2026-12-02", listOf(Outage(1320, 1440))), Day("2026-12-03", listOf(Outage(480, 600))))
+        val s = PowerState.compute(late, d, 1381, ms(23, 1), ms(23, 1))
+        assertEquals("Черга 6.2 · увімкнуть: 00:00", PowerState.statusLine("6.2", s))
+        assertEquals("увімкнуть 00:00", ScreenModel.build(true, "6.2", late, ms(23, 1), ZonedDateTime.of(2026, 12, 2, 23, 1, 0, 0, OutageCalendar.KYIV), false, null).short)
+    }
 }

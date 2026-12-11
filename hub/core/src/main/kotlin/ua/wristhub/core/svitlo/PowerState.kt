@@ -44,7 +44,7 @@ object PowerState {
         if (s.reason == "nodata" || s.reason == "no-today") return "немає даних"
         if (s.reason == "empty") return "відключень не заплановано"
         val n = s.next ?: return "Черга $queue"
-        return "Черга $queue" + (if (n.toOn) " · увімкнуть: " else " · наступне: ") + (if (n.dayOffset == 1) "завтра " else "") + hhmm(n.atMin)
+        return "Черга $queue" + (if (n.toOn) " · увімкнуть: " else " · наступне: ") + (if (n.dayOffset == 1) "завтра " else "") + hhmm(n.atMin % DAY_MIN) // 24:00 reads as 00:00
     }
 
     fun updatedLine(fetchedAt: Long?, now: ZonedDateTime): String {

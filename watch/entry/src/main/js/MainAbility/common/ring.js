@@ -29,7 +29,7 @@ export function statusLine(queue, state) {
   if (state.reason === 'empty') return 'відключень не заплановано';
   var line = 'Черга ' + queue;
   if (state.next) {
-    line += (state.next.toOn ? ' · увімкнуть: ' : ' · наступне: ') + (state.next.dayOffset === 1 ? 'завтра ' : '') + hhmm(state.next.atMin);
+    line += (state.next.toOn ? ' · увімкнуть: ' : ' · наступне: ') + (state.next.dayOffset === 1 ? 'завтра ' : '') + hhmm(state.next.atMin % DAY_MIN); // 24:00 reads as 00:00
   }
   return line;
 }
