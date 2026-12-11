@@ -87,6 +87,12 @@ The hub build signs with a keystore described by `signing/wristhub.properties` (
 
 Watch app: open `watch/` in DevEco Studio, set up signing (File → Project Structure → Signing Configs) with your own certificate and profile, then build the HAP (or use the hvigor command in [`docs/wristhub-notes.md`](docs/wristhub-notes.md)). Keep your local `build-profile.json5` out of commits with `git update-index --skip-worktree watch/build-profile.json5`.
 
+### Releases and updates
+
+`./release.sh 0.3.0 "What changed"` runs the tests, builds the signed release APK locally, bumps `hub/version.properties`, tags `v0.3.0`, pushes and creates a GitHub Release with `wristhub-0.3.0.apk`.
+
+Installed phones check the latest GitHub Release once a day and show a notification; the main screen has «Перевірити / Оновити». The APK is downloaded only from `github.com`, checked to be `ua.wristhub` with a higher version code, and installed through the system installer (Android always asks the user to confirm; the first time it also asks to allow installs from WristHub). Updates work only between APKs signed with the same key. [Obtainium](https://github.com/ImranR98/Obtainium) pointed at this repository works as well.
+
 ### Running it with your own watch
 
 1. Register an Android app in AppGallery Connect, put its app ID into `hub/app/src/main/AndroidManifest.xml` (`com.huawei.hms.client.appid`) and apply for the **Wear Engine** service (*Basic device information* is enough).

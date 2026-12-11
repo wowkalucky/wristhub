@@ -10,6 +10,8 @@ val signingProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+val versionProps = Properties().apply { rootProject.file("version.properties").inputStream().use { load(it) } }
+
 // agconnect-services.json lives in git-ignored ../signing; copy it next to the module for the build.
 val agc = rootProject.file("../signing/agconnect-services.json")
 if (agc.exists()) agc.copyTo(file("agconnect-services.json"), overwrite = true)
@@ -22,8 +24,8 @@ android {
         applicationId = "ua.wristhub"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = versionProps.getProperty("versionCode").toInt()
+        versionName = versionProps.getProperty("versionName")
     }
 
     signingConfigs {
@@ -42,6 +44,8 @@ android {
             isMinifyEnabled = false
         }
     }
+
+    buildFeatures { buildConfig = true }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
