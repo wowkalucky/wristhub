@@ -30,6 +30,7 @@ class SvitloActivity : Activity() {
     private lateinit var ring: RingView
     private lateinit var line1: TextView
     private lateinit var line2: TextView
+    private lateinit var elapsed: TextView
     private lateinit var tomorrow: LinearLayout
     private lateinit var found: TextView
     private lateinit var refreshIcon: android.widget.ImageView
@@ -71,7 +72,8 @@ class SvitloActivity : Activity() {
         now.addView(ring, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = ui.dp(24); rightMargin = ui.dp(24) })
         line1 = ui.label("", 20f, bold = true).apply { gravity = Gravity.CENTER }
         line2 = ui.label("", 15f, ui.muted).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(4), 0, 0) }
-        now.addView(line1, LinearLayout.LayoutParams(-1, -2)); now.addView(line2, LinearLayout.LayoutParams(-1, -2))
+        elapsed = ui.label("", 16f).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, 0) }
+        now.addView(line1, LinearLayout.LayoutParams(-1, -2)); now.addView(elapsed, LinearLayout.LayoutParams(-1, -2)); now.addView(line2, LinearLayout.LayoutParams(-1, -2))
         root.addView(now)
 
         val tm = ui.cardBox()
@@ -107,6 +109,8 @@ class SvitloActivity : Activity() {
         }) else if (!refreshing) refreshIcon.clearAnimation()
         line1.text = sc.line1
         line2.text = sc.line2; line2.setTextColor(if (sc.line2Warn) ui.warn else ui.muted)
+        elapsed.text = sc.elapsed ?: ""; elapsed.setTextColor(Color.parseColor(sc.stateColor))
+        elapsed.visibility = if (sc.elapsed == null) android.view.View.GONE else android.view.View.VISIBLE
         SvitloWidget.updateAll(this)
 
         tomorrow.removeAllViews()

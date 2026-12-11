@@ -17,6 +17,7 @@ data class Screen(
     val line2Warn: Boolean,
     val short: String, // one-line summary for the widget
     val minutesToChange: Int?, // until the next on/off switch, when known
+    val elapsed: String? = null, // «без світла 1 год 10 хв · увімкнуть через 2 год 20 хв»
 )
 
 object ScreenModel {
@@ -64,7 +65,33 @@ object ScreenModel {
             else -> (if (n.toOn) "увімкнуть " else "наступне ") + (if (n.dayOffset == 1) "завтра " else "") + PowerState.hhmm(n.atMin % 1440)
         }
         val on = st.kind == "on"
+        val remaining = n?.let { it.dayOffset * 1440 + it.atMin - nowMin }
+        val since = since(days, now.toLocalDate().toString(), now.toLocalDate().minusDays(1).toString(), nowMin, on)
+        val elapsed = listOfNotNull(
+            since?.let { (if (on) "світло є " else "без світла ") + duration(it) },
+            remaining?.let { (if (on) "вимкнуть через " else "увімкнуть через ") + duration(it) },
+        ).joinToString(" · ").ifEmpty { null }
         return Screen(st.kind, if (on) "світло є" else "немає світла", if (on) ON else OFF, TRACK, arcs, nowMin,
-            line1, updated, false, short, n?.let { it.dayOffset * 1440 + it.atMin - nowMin })
+            line1, updated, false, short, remaining, elapsed)
+    }
+
+    /** Minutes the current state has lasted, looking into yesterday when it started there; null when unknown. */
+    private fun since(days: List<Day>, today: String, yesterday: String, nowMin: Int, on: Boolean): Int? {
+        val t = days.firstOrNull { it.date == today }?.outages ?: return null
+        val y = days.firstOrNull { it.date == yesterday }?.outages
+        if (!on) {
+            val o = t.firstOrNull { nowMin >= it.from && nowMin < it.to } ?: return null
+            val last = y?.lastOrNull()
+            val start = if (o.from == 0 && last != null && last.to == 1440) last.from - 1440 else o.from
+            return nowMin - start
+        }
+        t.lastOrNull { it.to <= nowMin }?.let { return nowMin - it.to }
+        val last = y?.lastOrNull() ?: return null // no data for yesterday (or no outages there): start unknown
+        return nowMin + (1440 - last.to)
+    }
+
+    fun duration(min: Int): String {
+        val h = min / 60; val m = min % 60
+        return when { h == 0 -> "$m хв"; m == 0 -> "$h год"; else -> "$h год $m хв" }
     }
 }
