@@ -18,6 +18,7 @@ import ua.wristhub.core.svitlo.DayPlan
 import ua.wristhub.core.svitlo.OutageCalendar
 import ua.wristhub.core.svitlo.PowerState
 import ua.wristhub.core.svitlo.ScreenModel
+import ua.wristhub.core.svitlo.Operators
 import ua.wristhub.core.svitlo.SvitloSettings
 import java.time.ZonedDateTime
 
@@ -31,10 +32,13 @@ class SvitloActivity : Activity() {
     private lateinit var line1: TextView
     private lateinit var line2: TextView
     private lateinit var elapsed: TextView
+    private lateinit var legend: TextView
+    private lateinit var source: TextView
     private lateinit var tomorrow: LinearLayout
     private lateinit var found: TextView
     private lateinit var refreshIcon: android.widget.ImageView
     private var mode = "account"
+    private var operator = Operators.PE
     private var refreshing = false
     private var refreshStartedAt = 0L
 
@@ -46,6 +50,7 @@ class SvitloActivity : Activity() {
         ui = Ui(this); window.statusBarColor = ui.bg
         settings = PrefsSettingsStore(this); data = SvitloStore(this); cal = CalendarPrefs(this)
         mode = settings.get()?.mode ?: "account"
+        operator = settings.get()?.operator ?: Operators.PE
         build()
     }
 
@@ -74,6 +79,9 @@ class SvitloActivity : Activity() {
         line2 = ui.label("", 15f, ui.muted).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(4), 0, 0) }
         elapsed = ui.label("", 16f).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, 0) }
         now.addView(line1, LinearLayout.LayoutParams(-1, -2)); now.addView(elapsed, LinearLayout.LayoutParams(-1, -2)); now.addView(line2, LinearLayout.LayoutParams(-1, -2))
+        legend = ui.label("▬ відключення    ┅ може не бути (перемикання)", 12f, ui.muted).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(8), 0, 0) }
+        source = ui.label("", 12f, ui.muted).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(4), 0, 0) }
+        now.addView(legend, LinearLayout.LayoutParams(-1, -2)); now.addView(source, LinearLayout.LayoutParams(-1, -2))
         root.addView(now)
 
         val tm = ui.cardBox()
@@ -111,6 +119,10 @@ class SvitloActivity : Activity() {
         line2.text = sc.line2; line2.setTextColor(if (sc.line2Warn) ui.warn else ui.muted)
         elapsed.text = sc.elapsed ?: ""; elapsed.setTextColor(Color.parseColor(sc.stateColor))
         elapsed.visibility = if (sc.elapsed == null) android.view.View.GONE else android.view.View.VISIBLE
+        legend.visibility = if (sc.arcs.any { it.dashed }) android.view.View.VISIBLE else android.view.View.GONE
+        val beta = settings.get()?.operator == Operators.POE
+        source.text = if (beta) "Полтаваобленерго · beta" else ""
+        source.visibility = if (beta) android.view.View.VISIBLE else android.view.View.GONE
         SvitloWidget.updateAll(this)
 
         tomorrow.removeAllViews()
@@ -122,11 +134,17 @@ class SvitloActivity : Activity() {
             day.outages.isEmpty() -> tomorrow.addView(ui.label("$head · відключень не заплановано", 15f, ui.ok))
             else -> {
                 // Per outage: its hours (empty red bulb) and the hours of power until the next one (lit green bulb).
-                val rows = DayPlan.rows(day.outages)
+                val rows = DayPlan.rows(day.outages, day.maybe)
                 tomorrow.addView(ui.label("$head · без світла ${DayPlan.hours(rows.sumOf { it.offMinutes })} год", 14f, ui.muted))
                 rows.forEach { r ->
                     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0) }
-                    row.addView(ui.label("${PowerState.hhmm(r.outage.from)} – ${PowerState.hhmm(r.outage.to)}", 18f, ui.accent, bold = true).apply {
+                    row.addView(ui.label("", 18f, ui.accent, bold = true).apply {
+                        // Switching tail («може не бути»): small «⋯13:00» after the certain end.
+                        val main = "${PowerState.hhmm(r.outage.from)} – ${PowerState.hhmm(r.outage.to)}"
+                        text = if (r.tailTo == r.outage.to) main else android.text.SpannableString("$main ⋯${PowerState.hhmm(r.tailTo)}").apply {
+                            setSpan(android.text.style.RelativeSizeSpan(0.62f), main.length, length, 0)
+                            setSpan(android.text.style.ForegroundColorSpan(ui.warn), main.length, length, 0)
+                        }
                         maxLines = 1; setAutoSizeTextTypeUniformWithConfiguration(12, 18, 1, android.util.TypedValue.COMPLEX_UNIT_SP) // narrow phones: shrink, never wrap
                     }, LinearLayout.LayoutParams(0, ui.dp(26), 1f))
                     row.addView(hoursCell(R.drawable.ic_bulb_off, DayPlan.hours(r.offMinutes), Color.parseColor("#FF5A4F"), plusSlot = false, plus = false))
@@ -176,6 +194,20 @@ class SvitloActivity : Activity() {
         head.setOnClickListener { sv.visibility = if (sv.visibility == android.view.View.VISIBLE) android.view.View.GONE else android.view.View.VISIBLE; showHead() }
         showHead()
         card.addView(head); card.addView(sv)
+        sv.addView(ui.label("Оператор", 13f, ui.muted).apply { setPadding(0, ui.dp(8), 0, ui.dp(4)) })
+        val opSpinner = android.widget.Spinner(this, android.widget.Spinner.MODE_DROPDOWN).apply {
+            adapter = object : android.widget.ArrayAdapter<String>(this@SvitloActivity, android.R.layout.simple_spinner_item, Operators.all.map { it.second }) {
+                override fun getView(i: Int, v: android.view.View?, parent: android.view.ViewGroup) =
+                    (super.getView(i, v, parent) as TextView).apply { setTextColor(ui.text); textSize = 16f }
+                override fun getDropDownView(i: Int, v: android.view.View?, parent: android.view.ViewGroup) =
+                    (super.getDropDownView(i, v, parent) as TextView).apply { setTextColor(ui.text); setBackgroundColor(ui.card); textSize = 16f; setPadding(ui.dp(16), ui.dp(14), ui.dp(16), ui.dp(14)) }
+            }
+            setPopupBackgroundDrawable(ui.round(ui.card, 12))
+            background = ui.round(ui.field, 12); setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4))
+            setSelection(Operators.all.indexOfFirst { it.first == operator }.coerceAtLeast(0))
+        }
+        sv.addView(opSpinner, LinearLayout.LayoutParams(-1, ui.dp(48)))
+        val accountNote = ui.label("Пошук за рахунком для Полтави — згодом.", 12f, ui.muted).apply { setPadding(0, ui.dp(2), 0, 0) }
         val seg = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(10), 0, ui.dp(10)) }
         val input = EditText(this).apply {
             setTextColor(ui.text); setHintTextColor(ui.muted); background = ui.round(ui.field, 12)
@@ -183,7 +215,7 @@ class SvitloActivity : Activity() {
         }
         val formHint = ui.label("", 13f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0); visibility = android.view.View.GONE }
         val save = ui.pill("Зберегти", true) {
-            val s = SvitloSettings.fromInput(mode, input.text.toString()) ?: return@pill
+            val s = SvitloSettings.fromInput(mode, input.text.toString(), operator) ?: return@pill
             if (s != settings.get()) data.clear()
             settings.set(s); found.setTextColor(ui.muted); found.text = "Перевіряю…"
             refreshing = true; refreshStartedAt = System.currentTimeMillis(); sync(); show()
@@ -191,7 +223,7 @@ class SvitloActivity : Activity() {
         // Save stays disabled until the input is valid for the chosen mode.
         fun validate() {
             val text = input.text.toString().trim()
-            val ok = SvitloSettings.fromInput(mode, text) != null
+            val ok = SvitloSettings.fromInput(mode, text, operator) != null
             save.isEnabled = ok; save.alpha = if (ok) 1f else 0.4f
             formHint.text = if (mode == "account") "Потрібно рівно 8 цифр" else "Формат черги: 6.2"
             formHint.visibility = if (!ok && text.isNotEmpty()) android.view.View.VISIBLE else android.view.View.GONE
@@ -202,10 +234,15 @@ class SvitloActivity : Activity() {
             override fun afterTextChanged(e: android.text.Editable?) = validate()
         })
         fun applyMode() {
+            val accountAllowed = operator == Operators.PE
+            if (!accountAllowed && mode == "account") mode = "queue"
             seg.removeAllViews()
-            seg.addView(ui.pill("Рахунок", mode == "account") { mode = "account"; applyMode() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) })
+            seg.addView(ui.pill("Рахунок", mode == "account") { if (accountAllowed) { mode = "account"; applyMode() } }.apply {
+                isEnabled = accountAllowed; alpha = if (accountAllowed) 1f else 0.35f
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) })
+            accountNote.visibility = if (accountAllowed) android.view.View.GONE else android.view.View.VISIBLE
             seg.addView(ui.pill("Черга", mode == "queue") { mode = "queue"; applyMode() }, LinearLayout.LayoutParams(0, -2, 1f))
-            val s = settings.get()
+            val s = settings.get()?.takeIf { it.operator == operator } // another operator's queue is not this one's
             if (mode == "account") {
                 input.hint = "Номер рахунку (8 цифр)"; input.inputType = InputType.TYPE_CLASS_NUMBER
                 input.setText(if (s?.mode == "account") s.account else "")
@@ -216,7 +253,14 @@ class SvitloActivity : Activity() {
             validate()
         }
         applyMode()
-        sv.addView(seg); sv.addView(input); sv.addView(formHint)
+        opSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: android.widget.AdapterView<*>?, v: android.view.View?, i: Int, id: Long) {
+                val chosen = Operators.all[i].first
+                if (chosen != operator) { operator = chosen; applyMode() }
+            }
+            override fun onNothingSelected(p: android.widget.AdapterView<*>?) {}
+        }
+        sv.addView(seg); sv.addView(accountNote); sv.addView(input); sv.addView(formHint)
         found = ui.label("", 14f, ui.ok).apply { setPadding(0, ui.dp(8), 0, 0) }
         sv.addView(found)
 

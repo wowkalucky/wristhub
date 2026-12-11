@@ -27,7 +27,13 @@ object RingPainter {
         val oval = RectF(32f, 32f, 328f, 328f)
         p.style = Paint.Style.STROKE; p.strokeWidth = 22f; p.strokeCap = Paint.Cap.BUTT
         p.color = color(s.track); c.drawArc(oval, 0f, 360f, false, p)
-        s.arcs.forEach { a -> p.color = color(a.color); c.drawArc(oval, angle(a.from), (a.to - a.from) / 1440f * 360f, false, p) }
+        // Switching intervals («може не бути»): same colour, fine dashes across the full ring width.
+        val dash = android.graphics.DashPathEffect(floatArrayOf(3f, 4f), 0f)
+        s.arcs.forEach { a ->
+            p.color = color(a.color); p.pathEffect = if (a.dashed) dash else null
+            c.drawArc(oval, angle(a.from), (a.to - a.from) / 1440f * 360f, false, p)
+        }
+        p.pathEffect = null
 
         p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.textSize = 17f; p.color = color("#8B95A1")
         listOf("00" to 0, "06" to 360, "12" to 720, "18" to 1080).forEach { (t, m) ->

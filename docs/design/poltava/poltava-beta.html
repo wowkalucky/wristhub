@@ -1,0 +1,87 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Полтава β — дизайн</title>
+<style>
+body{margin:0;background:#0b0c0e;font-family:-apple-system,"Helvetica Neue",Arial,sans-serif;color:#F2F4F7}
+.wrap{display:flex;gap:36px;padding:32px;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:12px;width:380px}
+.cap{color:#9AA4AF;font-size:14px;line-height:1.4}
+.cap b{color:#F2F4F7}
+.phone{width:380px;background:#14161A;border-radius:36px;border:8px solid #2B2F36;padding:22px 16px 26px;box-sizing:border-box}
+.hdr{display:flex;align-items:center;gap:10px;font-size:26px;font-weight:700}
+.hdr .sp{flex:1}.beta{font-size:11px;font-weight:700;color:#14161A;background:#FF9A52;border-radius:6px;padding:2px 6px;vertical-align:middle}
+.card{background:#1E2126;border-radius:16px;padding:14px 16px;margin-top:12px}
+.c{text-align:center}.l1{font-size:19px;font-weight:700}.el{font-size:15px;color:#FF9A52;margin-top:5px}.l2{font-size:14px;color:#9AA4AF;margin-top:3px}
+.op{font-size:12px;color:#9AA4AF;text-align:center;margin-top:6px}
+.row{display:flex;align-items:center;margin-top:9px}.t{flex:1;font-size:18px;font-weight:700;color:#FF7A1A}
+.t small{font-size:12px;font-weight:600;color:#FF9A52;border-bottom:2px dotted #FF9A52;margin-left:6px;padding-bottom:1px}
+.h{width:66px;text-align:right;font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}.r{color:#FF5A4F}.g{color:#4CC38A}
+.seg{display:flex;gap:6px;margin-top:10px}.pill{flex:1;text-align:center;border-radius:22px;padding:11px 0;background:#2A2E35;font-size:15px}
+.on{background:#FF7A1A;color:#000}.dis{opacity:.35}
+.field{background:#2A2E35;border-radius:12px;padding:11px 12px;margin-top:10px;font-size:17px}
+.note{font-size:12px;color:#9AA4AF;margin-top:6px}.lbl{font-size:13px;color:#9AA4AF;margin-top:12px}
+.legend{display:flex;gap:14px;font-size:12px;color:#9AA4AF;justify-content:center;margin-top:8px}
+.legend i{display:inline-block;width:18px;height:0;vertical-align:middle;margin-right:5px}
+</style></head><body><div class="wrap">
+
+<div class="col">
+<div class="phone">
+ <div class="hdr">💡 Світло <span class="sp"></span><span style="color:#9AA4AF;font-size:22px">⟳</span></div>
+ <div class="card c">
+  <svg id="ring" viewBox="0 0 360 360" width="300" height="300"></svg>
+  <div class="l1">Черга 4.2 · увімкнуть: 09:00</div>
+  <div class="el">без світла 1 год 10 хв · увімкнуть через 1 год 50 хв</div>
+  <div class="l2">оновлено 07:05</div>
+  <div class="legend"><span><i style="border-top:10px solid #FF7A1A"></i>відключення</span><span><i style="border-top:6px dotted #FF7A1A"></i>може не бути (перемикання)</span></div>
+  <div class="op">Полтаваобленерго · beta</div>
+ </div>
+</div>
+<div class="cap"><b>Кільце.</b> Певні відключення суцільні, як і раніше. Пів години «перемикання, електроенергії може не бути» — той самий помаранчевий, але тонший дрібний пунктир (у Полтави це завжди 30 хв одразу після відключення). Під час перемикання: стан «вмикають…», рядок «світло з'явиться до 09:30».</div>
+</div>
+
+<div class="col">
+<div class="phone">
+ <div class="card">
+  <div style="font-size:17px;font-weight:700">Завтра</div>
+  <div style="font-size:14px;color:#9AA4AF;margin-top:4px">13.12 · без світла 8.5 год</div>
+  <div class="row"><div class="t">03:30 – 04:00<small>⋯04:30</small></div><div class="h r">○ 0.5</div><div class="h g">● 5.0</div></div>
+  <div class="row"><div class="t">09:30 – 12:30<small>⋯13:00</small></div><div class="h r">○ 3.0</div><div class="h g">● 2.5</div></div>
+  <div class="row"><div class="t">15:30 – 18:30<small>⋯19:00</small></div><div class="h r">○ 3.0</div><div class="h g">● 2.5</div></div>
+  <div class="row"><div class="t">21:30 – 24:00</div><div class="h r">○ 2.5</div><div class="h g"></div></div>
+ </div>
+</div>
+<div class="cap"><b>Завтра.</b> Час відключення — як зараз. Хвіст перемикання — дрібно, помаранчевим, з пунктирним підкресленням «⋯04:30». Червоні години — лише певне відключення; зелені — світло <i>після</i> перемикання до наступного (обережний рахунок). У календарі подія триває до кінця перемикання, щоб нагадування не обіцяло зайвого.</div>
+</div>
+
+<div class="col">
+<div class="phone">
+ <div class="card">
+  <div style="font-size:17px;font-weight:700">Налаштування ▾</div>
+  <div class="lbl">Оператор</div>
+  <div class="seg"><div class="pill">Прикарпаттяобленерго</div></div>
+  <div class="seg" style="margin-top:6px"><div class="pill on">Полтаваобленерго <span class="beta">β</span></div></div>
+  <div class="seg" style="margin-top:14px"><div class="pill dis">Рахунок</div><div class="pill on">Черга</div></div>
+  <div class="note">Пошук за рахунком для Полтави — згодом.</div>
+  <div class="field">4.2</div>
+  <div class="note" style="color:#4CC38A;font-size:14px">Знайдено: черга 4.2</div>
+  <div class="lbl">Відключення в календарі · Нагадати за · Зберегти · Ярлик — без змін</div>
+ </div>
+</div>
+<div class="cap"><b>Оператор.</b> Перший вибір у налаштуваннях: Прикарпаттяобленерго або Полтаваобленерго з позначкою β. Для Полтави «Рахунок» сірий і не натискається, під ним пояснення; черга у форматі 1.1…6.2. Зміна оператора скидає збережений розклад (як зміна черги). Позначка «beta» також унизу картки стану.</div>
+</div>
+
+</div>
+<script>
+var s=document.getElementById('ring'),h='',R=148;
+function pt(m,r){var a=m/1440*2*Math.PI-Math.PI/2;return[180+r*Math.cos(a),180+r*Math.sin(a)]}
+function arc(f,t,c,w,dash){var a=pt(f,R),b=pt(t,R);return '<path d="M'+a+' A'+R+' '+R+' 0 '+(t-f>720?1:0)+' 1 '+b+'" fill="none" stroke="'+c+'" stroke-width="'+w+'"'+(dash?' stroke-dasharray="3 5"':'')+'/>'}
+h+='<circle cx="180" cy="180" r="148" fill="none" stroke="#1E2A22" stroke-width="22"/>';
+var now=430;
+[[210,240,true],[240,270,false],[360,540,true],[540,570,false],[720,900,true],[900,930,false],[1080,1260,true],[1260,1290,false]].forEach(function(o){
+ if(o[2]){ if(o[1]<=now)h+=arc(o[0],o[1],'#7A4A2A',22); else if(o[0]<now){h+=arc(o[0],now,'#7A4A2A',22);h+=arc(now,o[1],'#FF7A1A',22)} else h+=arc(o[0],o[1],'#FF7A1A',22)}
+ else h+=arc(o[0],o[1],o[1]<=now?'#7A4A2A':'#FF7A1A',8,true)});
+[['00',0],['06',360],['12',720],['18',1080]].forEach(function(t){var p=pt(t[1],114);h+='<text x="'+p[0]+'" y="'+(p[1]+6)+'" fill="#8B95A1" font-size="17" text-anchor="middle">'+t[0]+'</text>'});
+var n=pt(now,R);h+='<circle cx="'+n[0]+'" cy="'+n[1]+'" r="15"/><circle cx="'+n[0]+'" cy="'+n[1]+'" r="10" fill="#fff"/>';
+h+='<path d="M180 112 C154 112 136 131 136 155 C136 171 145 181 153 190 C158 196 161 201 161 208 L199 208 C199 201 202 196 207 190 C215 181 224 171 224 155 C224 131 206 112 180 112 Z" fill="none" stroke="#6B7684" stroke-width="5"/><line x1="142" y1="236" x2="220" y2="118" stroke="#6B7684" stroke-width="5" stroke-linecap="round"/>';
+h+='<rect x="162" y="214" width="36" height="8" rx="4" fill="#6B7684"/><rect x="166" y="226" width="28" height="8" rx="4" fill="#6B7684"/>';
+h+='<text x="180" y="268" fill="#FF9A52" font-size="21" font-weight="700" text-anchor="middle">немає світла</text>';
+s.innerHTML=h;
+</script></body></html>

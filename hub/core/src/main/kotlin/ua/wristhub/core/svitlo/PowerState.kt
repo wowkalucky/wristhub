@@ -33,6 +33,7 @@ object PowerState {
             val next = if (o.to == DAY_MIN && first != null && first.from == 0) Next(first.to, 1, true) else Next(o.to, 0, true)
             return State("off", null, next, today)
         }
+        today.maybe.firstOrNull { nowMin >= it.from && nowMin < it.to }?.let { return State("maybe", null, Next(it.to, 0, true), today) }
         today.outages.firstOrNull { it.from > nowMin }?.let { return State("on", null, Next(it.from, 0, false), today) }
         val next = tomorrow?.outages?.firstOrNull()?.let { Next(it.from, 1, false) }
         return State("on", if (today.outages.isEmpty()) "empty" else null, next, today)
@@ -44,6 +45,7 @@ object PowerState {
         if (s.reason == "nodata" || s.reason == "no-today") return "немає даних"
         if (s.reason == "empty") return "відключень не заплановано"
         val n = s.next ?: return "Черга $queue"
+        if (s.kind == "maybe") return "Черга $queue · світло з'явиться до " + hhmm(n.atMin % DAY_MIN)
         return "Черга $queue" + (if (n.toOn) " · увімкнуть: " else " · наступне: ") + (if (n.dayOffset == 1) "завтра " else "") + hhmm(n.atMin % DAY_MIN) // 24:00 reads as 00:00
     }
 
@@ -63,20 +65,24 @@ object DaysCodec {
             days.forEach { d ->
                 add(buildJsonObject {
                     put("date", d.date)
-                    put("outages", buildJsonArray { d.outages.forEach { o -> add(buildJsonArray { add(JsonPrimitive(o.from)); add(JsonPrimitive(o.to)) }) } })
+                    put("outages", pairs(d.outages))
+                    if (d.maybe.isNotEmpty()) put("maybe", pairs(d.maybe))
                 })
             }
         })
     }.toString()
+
+    private fun pairs(list: List<Outage>) = buildJsonArray { list.forEach { o -> add(buildJsonArray { add(JsonPrimitive(o.from)); add(JsonPrimitive(o.to)) }) } }
+    private fun outages(e: kotlinx.serialization.json.JsonElement?) = (e as? JsonArray)?.map { p ->
+        val a = p as JsonArray; Outage((a[0] as JsonPrimitive).int, (a[1] as JsonPrimitive).int)
+    } ?: emptyList()
 
     fun decode(s: String?): Pair<String, List<Day>>? = try {
         val o = Json.parseToJsonElement(s ?: return null) as JsonObject
         val queue = (o["queue"] as JsonPrimitive).content
         val days = (o["days"] as JsonArray).map { e ->
             val d = e as JsonObject
-            Day((d["date"] as JsonPrimitive).content, (d["outages"] as JsonArray).map { p ->
-                val a = p as JsonArray; Outage((a[0] as JsonPrimitive).int, (a[1] as JsonPrimitive).int)
-            })
+            Day((d["date"] as JsonPrimitive).content, outages(d["outages"] as JsonArray), outages(d["maybe"]))
         }
         queue to days
     } catch (e: Exception) { null }

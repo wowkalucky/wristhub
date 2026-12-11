@@ -2,7 +2,7 @@ package ua.wristhub.core.svitlo
 
 import java.time.ZonedDateTime
 
-data class Arc(val from: Int, val to: Int, val color: String)
+data class Arc(val from: Int, val to: Int, val color: String, val dashed: Boolean = false)
 
 /** Everything the phone screen and the widget draw (port of the watch's view.js). */
 data class Screen(
@@ -48,18 +48,23 @@ object ScreenModel {
         if (st.kind == "unknown") {
             val stale = st.reason == "stale"
             return Screen("unknown", "стан невідомий", NEUTRAL, TRACK_DIM,
-                st.today?.outages?.map { Arc(it.from, it.to, GREY) } ?: emptyList(), null,
+                (st.today?.outages?.map { Arc(it.from, it.to, GREY) } ?: emptyList()) +
+                    (st.today?.maybe?.map { Arc(it.from, it.to, GREY, dashed = true) } ?: emptyList()), null,
                 line1, updated + if (stale) " · дані застарілі" else "", stale,
                 if (stale) "дані застарілі" else "немає даних", null)
         }
-        val arcs = st.today!!.outages.flatMap { o ->
-            when {
-                o.to <= nowMin -> listOf(Arc(o.from, o.to, PAST))
-                o.from < nowMin -> listOf(Arc(o.from, nowMin, PAST), Arc(nowMin, o.to, OUTAGE))
-                else -> listOf(Arc(o.from, o.to, OUTAGE))
-            }
+        fun split(o: Outage, dashed: Boolean) = when {
+            o.to <= nowMin -> listOf(Arc(o.from, o.to, PAST, dashed))
+            o.from < nowMin -> listOf(Arc(o.from, nowMin, PAST, dashed), Arc(nowMin, o.to, OUTAGE, dashed))
+            else -> listOf(Arc(o.from, o.to, OUTAGE, dashed))
         }
+        val arcs = st.today!!.outages.flatMap { split(it, false) } + st.today.maybe.flatMap { split(it, true) }
         val n = st.next
+        if (st.kind == "maybe") {
+            val left = n!!.atMin - nowMin
+            return Screen("off", "вмикають…", OFF, TRACK, arcs, nowMin, line1, updated, false,
+                "з'явиться до " + PowerState.hhmm(n.atMin % 1440), left, "світло з'явиться через " + duration(left))
+        }
         val short = when {
             n == null -> if (st.reason == "empty") "без відключень" else "світло є"
             else -> (if (n.toOn) "увімкнуть " else "наступне ") + (if (n.dayOffset == 1) "завтра " else "") + PowerState.hhmm(n.atMin % 1440)
@@ -85,7 +90,8 @@ object ScreenModel {
             val start = if (o.from == 0 && last != null && last.to == 1440) last.from - 1440 else o.from
             return nowMin - start
         }
-        t.lastOrNull { it.to <= nowMin }?.let { return nowMin - it.to }
+        val tails = days.firstOrNull { it.date == today }?.maybe ?: emptyList()
+        t.lastOrNull { it.to <= nowMin }?.let { o -> return nowMin - (tails.firstOrNull { it.from == o.to }?.to ?: o.to) }
         val last = y?.lastOrNull() ?: return null // no data for yesterday (or no outages there): start unknown
         return nowMin + (1440 - last.to)
     }
