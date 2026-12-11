@@ -32,6 +32,7 @@ class SvitloActivity : Activity() {
     private lateinit var line2: TextView
     private lateinit var tomorrow: LinearLayout
     private lateinit var found: TextView
+    private lateinit var refreshIcon: android.widget.ImageView
     private var mode = "account"
     private var refreshing = false
     private var refreshStartedAt = 0L
@@ -55,7 +56,14 @@ class SvitloActivity : Activity() {
                 setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() }
             })
             addView(android.widget.ImageView(this@SvitloActivity).apply { setImageResource(R.mipmap.ic_svitlo) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { rightMargin = ui.dp(10) })
-            addView(ui.label("Світло", 26f, bold = true))
+            addView(ui.label("Світло", 26f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            refreshIcon = android.widget.ImageView(this@SvitloActivity).apply {
+                setImageResource(R.drawable.ic_refresh); contentDescription = "Оновити"
+                setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10))
+                background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card, 22))
+                setOnClickListener { refresh(force = true) }
+            }
+            addView(refreshIcon, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
         })
 
         val now = ui.cardBox()
@@ -71,13 +79,6 @@ class SvitloActivity : Activity() {
         tomorrow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(6), 0, 0) }
         tm.addView(tomorrow); root.addView(tm)
 
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(12), 0, 0) }
-        actions.addView(ui.pill("Оновити", false) { refresh(force = true) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) })
-        val sm = getSystemService(ShortcutManager::class.java)
-        if (sm != null && sm.isRequestPinShortcutSupported) {
-            actions.addView(ui.pill("На робочий стіл", false) { pin(sm) }, LinearLayout.LayoutParams(0, -2, 1f))
-        }
-        root.addView(actions)
 
         root.addView(settingsCard())
         setContentView(ui.page(root))
@@ -100,6 +101,10 @@ class SvitloActivity : Activity() {
         val st = PowerState.compute(stored?.second, now.toLocalDate(), now.hour * 60 + now.minute, System.currentTimeMillis(), stored?.third)
         val sc = ScreenModel.build(settings.get() != null, queue, stored?.second, stored?.third, now, refreshing, data.error)
         ring.screen = sc
+        if (refreshing && refreshIcon.animation == null) refreshIcon.startAnimation(android.view.animation.RotateAnimation(0f, 360f,
+            android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f, android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f).apply {
+            duration = 900; repeatCount = android.view.animation.Animation.INFINITE; interpolator = android.view.animation.LinearInterpolator()
+        }) else if (!refreshing) refreshIcon.clearAnimation()
         line1.text = sc.line1
         line2.text = sc.line2; line2.setTextColor(if (sc.line2Warn) ui.warn else ui.muted)
         SvitloWidget.updateAll(this)
@@ -118,9 +123,8 @@ class SvitloActivity : Activity() {
                 rows.forEach { r ->
                     val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0) }
                     row.addView(ui.label("${PowerState.hhmm(r.outage.from)} – ${PowerState.hhmm(r.outage.to)}", 18f, ui.accent, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-                    row.addView(hoursLabel(R.drawable.ic_bulb_off, DayPlan.hours(r.offMinutes), Color.parseColor("#FF5A4F")))
-                    if (r.lightMinutes > 0) row.addView(hoursLabel(R.drawable.ic_bulb_on, DayPlan.hours(r.lightMinutes) + if (r.openEnded) "+" else "", ui.ok)
-                        .apply { setPadding(ui.dp(14), 0, 0, 0) })
+                    row.addView(column(hoursLabel(R.drawable.ic_bulb_off, DayPlan.hours(r.offMinutes), Color.parseColor("#FF5A4F"))))
+                    row.addView(column(if (r.lightMinutes > 0) hoursLabel(R.drawable.ic_bulb_on, DayPlan.hours(r.lightMinutes) + if (r.openEnded) "+" else "", ui.ok) else null))
                     tomorrow.addView(row)
                 }
             }
@@ -128,6 +132,12 @@ class SvitloActivity : Activity() {
         if (stored != null && st.reason == "stale" && day != null) tomorrow.addView(ui.label("дані застарілі — може змінитися", 13f, ui.warn).apply { setPadding(0, ui.dp(6), 0, 0) })
 
         refreshFound()
+    }
+
+    /** Fixed-width, right-aligned cell so the hour columns line up across rows. */
+    private fun column(v: android.view.View?) = LinearLayout(this).apply {
+        gravity = Gravity.END or Gravity.CENTER_VERTICAL; layoutParams = LinearLayout.LayoutParams(ui.dp(76), -2)
+        v?.let { addView(it) }
     }
 
     private fun hoursLabel(icon: Int, text: String, color: Int) = ui.label(text, 16f, color, bold = true).apply {
@@ -147,8 +157,14 @@ class SvitloActivity : Activity() {
     )
 
     private fun settingsCard(): LinearLayout {
-        val sv = ui.cardBox()
-        sv.addView(ui.label("Налаштування", 17f, bold = true))
+        val card = ui.cardBox()
+        val sv = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(4), 0, 0) }
+        val head = ui.label("", 17f, bold = true).apply { setPadding(0, ui.dp(2), 0, ui.dp(2)) }
+        fun showHead() { head.text = if (sv.visibility == android.view.View.VISIBLE) "Налаштування  ▾" else "Налаштування  ▸" }
+        sv.visibility = if (settings.get() == null) android.view.View.VISIBLE else android.view.View.GONE // first run: open
+        head.setOnClickListener { sv.visibility = if (sv.visibility == android.view.View.VISIBLE) android.view.View.GONE else android.view.View.VISIBLE; showHead() }
+        showHead()
+        card.addView(head); card.addView(sv)
         val seg = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(10), 0, ui.dp(10)) }
         val input = EditText(this).apply {
             setTextColor(ui.text); setHintTextColor(ui.muted); background = ui.round(ui.field, 12)
@@ -195,10 +211,6 @@ class SvitloActivity : Activity() {
 
         val calRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, 0) }
         calRow.addView(ui.label("Відключення в календарі", 15f), LinearLayout.LayoutParams(0, -2, 1f))
-        val calState = ui.label("", 13f, ui.muted).apply { setPadding(0, 0, ui.dp(8), 0) }
-        fun showCal(on: Boolean) { calState.text = if (on) "увімкнено" else "вимкнено"; calState.setTextColor(if (on) ui.accent else ui.muted) }
-        showCal(cal.enabled)
-        calRow.addView(calState)
         calRow.addView(Switch(this).apply {
             // Default dark theme makes on/off look alike: orange when on, grey when off.
             val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
@@ -206,7 +218,7 @@ class SvitloActivity : Activity() {
             trackTintList = android.content.res.ColorStateList(states, intArrayOf(past, grey))
             isChecked = cal.enabled
             setOnCheckedChangeListener { _, on ->
-                cal.enabled = on; showCal(on)
+                cal.enabled = on
                 if (on) requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR), 1)
                 sync()
             }
@@ -227,7 +239,11 @@ class SvitloActivity : Activity() {
         sv.addView(remRow)
 
         sv.addView(save.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(14) } })
-        return sv
+        val sm = getSystemService(ShortcutManager::class.java)
+        if (sm != null && sm.isRequestPinShortcutSupported) {
+            sv.addView(ui.pill("Ярлик на робочий стіл", false, 14f) { pin(sm) }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) } })
+        }
+        return card
     }
 
     private fun refreshFound() {
