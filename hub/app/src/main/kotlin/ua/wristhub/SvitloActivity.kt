@@ -14,6 +14,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
+import ua.wristhub.core.svitlo.DayPlan
 import ua.wristhub.core.svitlo.OutageCalendar
 import ua.wristhub.core.svitlo.PowerState
 import ua.wristhub.core.svitlo.ScreenModel
@@ -111,9 +112,15 @@ class SvitloActivity : Activity() {
             day == null -> tomorrow.addView(ui.label("$head · розкладу ще немає", 15f, ui.muted))
             day.outages.isEmpty() -> tomorrow.addView(ui.label("$head · відключень не заплановано", 15f, ui.ok))
             else -> {
-                tomorrow.addView(ui.label("$head · відключень: ${day.outages.size}", 14f, ui.muted))
-                day.outages.forEach { o ->
-                    tomorrow.addView(ui.label("⚡ ${PowerState.hhmm(o.from)} – ${PowerState.hhmm(o.to)}", 18f, ui.accent).apply { setPadding(0, ui.dp(6), 0, 0) })
+                // Power windows between outages: when to charge, how long batteries must last.
+                val plan = DayPlan.of(day.outages)
+                tomorrow.addView(ui.label("$head · без світла ${DayPlan.duration(plan.offMinutes)} · відключень: ${day.outages.size}", 14f, ui.muted))
+                plan.segments.forEach { seg ->
+                    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(6), 0, 0) }
+                    val color = if (seg.power) ui.ok else ui.accent
+                    row.addView(ui.label((if (seg.power) "🔌 " else "⚡ ") + "${PowerState.hhmm(seg.from)} – ${PowerState.hhmm(seg.to)}", 17f, color, bold = !seg.power), LinearLayout.LayoutParams(0, -2, 1f))
+                    row.addView(ui.label((if (seg.power) "світло " else "") + DayPlan.duration(seg.minutes), 15f, if (seg.power) ui.muted else ui.accent))
+                    tomorrow.addView(row)
                 }
             }
         }
