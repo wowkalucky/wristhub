@@ -19,6 +19,35 @@ class MainActivity : Activity() {
     private lateinit var updateLine: TextView
     private lateinit var updateButton: android.widget.Button
     private var updateBusy = false
+    private lateinit var updateNotes: TextView
+
+    private fun changelog(): String = try { assets.open("CHANGELOG.md").bufferedReader().use { it.readText() } } catch (e: Exception) { "" }
+
+    /** «Оновлено до X» card, once per update: changelog sections since the last version this phone ran. */
+    private fun whatsNew(): LinearLayout? {
+        val p = getSharedPreferences("update", MODE_PRIVATE)
+        val seen = p.getString("seen", null)
+        val current = BuildConfig.VERSION_NAME
+        if (seen == current) return null
+        val md = changelog()
+        val parts = if (seen != null) ua.wristhub.core.Changelog.between(md, seen, current) else {
+            // No record yet: a fresh install announces nothing; an update from a version without this card shows its own notes.
+            val pi = packageManager.getPackageInfo(packageName, 0)
+            if (pi.firstInstallTime == pi.lastUpdateTime) emptyList()
+            else ua.wristhub.core.Changelog.section(md, current)?.let { listOf(current to it) } ?: emptyList()
+        }
+        if (parts.isEmpty()) { p.edit().putString("seen", current).apply(); return null }
+        val card = ui.cardBox()
+        card.addView(ui.label("Оновлено до $current", 17f, ui.accent, bold = true))
+        parts.forEach { (v, body) ->
+            if (parts.size > 1) card.addView(ui.label(v, 13f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
+            card.addView(ui.label(body.replace("- ", "• "), 14f).apply { setPadding(0, ui.dp(4), 0, 0) })
+        }
+        card.addView(ui.pill("Зрозуміло", false, 14f) {
+            p.edit().putString("seen", current).apply(); (card.parent as? android.view.ViewGroup)?.removeView(card)
+        }.apply { layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(10) } })
+        return card
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +76,7 @@ class MainActivity : Activity() {
             if (ok) startForegroundService(Intent(this, HubService::class.java).setAction(HubService.ACTION_RELINK))
         } }.apply { layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(10) } })
         root.addView(st)
+        whatsNew()?.let { root.addView(it) }
 
         val apps = ui.cardBox()
         apps.addView(ui.label("Мікро-застосунки", 17f, bold = true))
@@ -76,6 +106,8 @@ class MainActivity : Activity() {
         updateButton = ui.pill("Перевірити", false, 14f) { onUpdateClick() }
         upRow.addView(updateButton)
         up.addView(upRow)
+        updateNotes = ui.label("", 13f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) }
+        up.addView(updateNotes)
         root.addView(up)
 
         log = ui.label("", 11f, ui.muted).apply { setTextIsSelectable(true); setPadding(0, ui.dp(16), 0, 0); visibility = View.GONE }
@@ -106,6 +138,8 @@ class MainActivity : Activity() {
         updateLine.setTextColor(if (r != null && msg == null) ui.accent else ui.muted)
         updateButton.text = if (r != null) "Оновити" else "Перевірити"
         updateButton.isEnabled = !updateBusy
+        updateNotes.text = r?.notes?.replace("- ", "• ") ?: ""
+        updateNotes.visibility = if (r != null && r.notes.isNotBlank()) View.VISIBLE else View.GONE
     }
 
     private fun onUpdateClick() {

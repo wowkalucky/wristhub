@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
-# Publish a WristHub release: ./release.sh 0.3.0 "What changed"
+# Publish a WristHub release: ./release.sh 0.3.0
+# Release notes = the "## 0.3.0" section of CHANGELOG.md (commit it first); the app shows it after updating.
 # Runs the tests, builds the signed release APK (signing/ never leaves this Mac),
 # bumps hub/version.properties, tags v<version>, pushes main + tag and creates a GitHub Release.
 # Installed phones pick it up within a day (or via «Перевірити» on the main screen).
 set -euo pipefail
 cd "$(dirname "$0")"
 
-V="${1:?usage: ./release.sh <version> [notes]}"
-NOTES="${2:-}"
+V="${1:?usage: ./release.sh <version>}"
+NOTES="$(awk -v v="$V" '/^## /{p = ($2 == v); next} p' CHANGELOG.md | sed -e '/./,$!d')"
+[[ -n "$NOTES" ]] || { echo "CHANGELOG.md has no '## $V' section"; exit 1; }
 [[ "$V" =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "version must look like 0.3.0"; exit 1; }
 [[ "$(git branch --show-current)" == "main" ]] || { echo "release from main only"; exit 1; }
 [[ -z "$(git status --porcelain)" ]] || { echo "working tree not clean"; exit 1; }
@@ -28,5 +30,5 @@ git add hub/version.properties
 git commit -q -m "release v$V"
 git tag -a "v$V" -m "WristHub $V"
 git push -q origin main "v$V"
-gh release create "v$V" "$APK" --title "WristHub $V" --notes "${NOTES:-WristHub $V}"
+gh release create "v$V" "$APK" --title "WristHub $V" --notes "$NOTES"
 echo "released v$V (versionCode $CODE): $APK"
