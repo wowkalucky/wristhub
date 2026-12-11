@@ -272,9 +272,17 @@ class SvitloActivity : Activity() {
         HubLog.listener = { runOnUiThread { if (data.ranAt >= refreshStartedAt) refreshing = false; show() } }
         show()
         refresh(force = false)
+        ticker.postDelayed(tick, 60_000L - System.currentTimeMillis() % 60_000L)
+    }
+
+    // Minutes in «без світла 1 год 10 хв» and the «now» dot move while the screen stays open.
+    private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+    private val tick = object : Runnable {
+        override fun run() { show(); ticker.postDelayed(this, 60_000L - System.currentTimeMillis() % 60_000L) }
     }
 
     override fun onPause() {
+        ticker.removeCallbacks(tick)
         HubLog.listener = null
         super.onPause()
     }
