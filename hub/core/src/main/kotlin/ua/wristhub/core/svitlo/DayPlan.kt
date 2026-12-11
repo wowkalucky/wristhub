@@ -1,34 +1,18 @@
 package ua.wristhub.core.svitlo
 
-data class Segment(val from: Int, val to: Int, val power: Boolean) {
-    val minutes get() = to - from
-}
+/** One outage with its length and the power window after it; [openEnded] = the window runs to 24:00 (the next day is unknown here). */
+data class OutageRow(val outage: Outage, val offMinutes: Int, val lightMinutes: Int, val openEnded: Boolean)
 
-/** A day split into alternating power/no-power windows (00:00–24:00), for planning battery use and charging. */
-data class DayPlan(val segments: List<Segment>, val offMinutes: Int) {
-    companion object {
-        private const val DAY_MIN = 1440
+/** Tomorrow's outages as rows for planning battery use and charging. */
+object DayPlan {
+    private const val DAY_MIN = 1440
 
-        /** [outages] are sorted and non-overlapping (as Schedule.parse returns them). */
-        fun of(outages: List<Outage>): DayPlan {
-            val out = mutableListOf<Segment>()
-            var t = 0
-            for (o in outages) {
-                if (o.from > t) out += Segment(t, o.from, true)
-                out += Segment(o.from, o.to, false)
-                t = o.to
-            }
-            if (t < DAY_MIN) out += Segment(t, DAY_MIN, true)
-            return DayPlan(out, outages.sumOf { it.to - it.from })
-        }
-
-        fun duration(min: Int): String {
-            val h = min / 60; val m = min % 60
-            return when {
-                h == 0 -> "$m хв"
-                m == 0 -> "$h год"
-                else -> "$h год $m хв"
-            }
-        }
+    /** [outages] are sorted and non-overlapping (as Schedule.parse returns them). */
+    fun rows(outages: List<Outage>): List<OutageRow> = outages.mapIndexed { i, o ->
+        val next = outages.getOrNull(i + 1)
+        OutageRow(o, o.to - o.from, (next?.from ?: DAY_MIN) - o.to, next == null)
     }
+
+    /** Hours with one decimal: 150 → "2.5". */
+    fun hours(min: Int): String = "%.1f".format(java.util.Locale.ROOT, min / 60.0)
 }
