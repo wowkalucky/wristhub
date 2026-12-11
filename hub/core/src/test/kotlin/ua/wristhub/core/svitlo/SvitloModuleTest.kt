@@ -78,4 +78,13 @@ class SvitloModuleTest {
         assertTrue(!SvitloSettings.isValidAccount("2602412a"))
         assertTrue(!SvitloSettings.isValidAccount("2602412"))
     }
+
+    @Test fun `fromInput validates the form for each mode`() {
+        assertEquals(SvitloSettings("queue", "6.2", null), SvitloSettings.fromInput("queue", " 6.2 "))
+        assertEquals(SvitloSettings("queue", "12.1", null), SvitloSettings.fromInput("queue", "12.1"))
+        assertEquals(SvitloSettings("account", null, "12345678"), SvitloSettings.fromInput("account", "12345678"))
+        for (bad in listOf("", "6", "6.", "6.22", "123.1", "6,2", "a.b")) assertEquals(null, SvitloSettings.fromInput("queue", bad), bad)
+        for (bad in listOf("", "1234567", "123456789", "1234567a")) assertEquals(null, SvitloSettings.fromInput("account", bad), bad)
+        assertEquals(null, SvitloSettings.fromInput("other", "6.2"))
+    }
 }
