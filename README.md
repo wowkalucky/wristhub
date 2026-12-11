@@ -6,7 +6,7 @@
 
 Lightweight Huawei watches (WATCH FIT, Band, GT lite OS) run small JS apps but have **no internet access** of their own. WristHub is the phone-side companion: it fetches data, keeps it fresh in the background and serves it to watch apps over Huawei Wear Engine. Every watch micro-app gets its own phone screen, home-screen shortcut and widget.
 
-The first micro-app, **Svitlo** («світло» = “electricity/light”), answers one question at a glance: *is the power on right now, and when does that change?* It reads the public scheduled-outage (ГПВ) data of **Prykarpattiaoblenergo** (Ivano-Frankivsk region) by outage queue (e.g. `6.2`) or by personal account number.
+The first micro-app, **Svitlo** («світло» = “electricity/light”), answers one question at a glance: *is the power on right now, and when does that change?* It reads the public scheduled-outage (ГПВ) data of **Prykarpattiaoblenergo** (Ivano-Frankivsk region) by outage queue (e.g. `6.2`) or by personal account number, and — in beta — of **Poltavaoblenergo** (Poltava region, by queue; its half-hour «switching, power may be absent» slots are drawn as a dashed arc).
 
 | Phone: hub | Phone: Svitlo screen | Watch | Wear Engine scenario |
 |---|---|---|---|

@@ -50,4 +50,12 @@ class PoltavaTest {
         assertEquals(SvitloSettings("queue", "4.2", null, "poe"), SvitloSettings.fromInput("queue", "4.2", "poe"))
         assertTrue(SvitloSettings.fromInput("queue", "6.2")!!.operator == "pe")
     }
+
+    @Test fun watchGetsUnsupportedOperatorForPoltava() {
+        val m = SvitloModule(MemSettings(SvitloSettings("queue", "4.2", null, "poe")))
+        var reply: kotlinx.serialization.json.JsonObject? = null
+        m.handle(ua.wristhub.core.Envelope(1, "svitlo", "1", "svitlo.refresh", kotlinx.serialization.json.JsonObject(emptyMap())),
+            ua.wristhub.core.HubContext(HttpRelay(object : HttpTransport { override fun execute(req: HttpReq) = 200 to "" }, InMemoryResponseCache()) { 0L })) { reply = it }
+        assertEquals("unsupported-operator", (reply!!["error"] as kotlinx.serialization.json.JsonPrimitive).content)
+    }
 }

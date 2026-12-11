@@ -6,6 +6,7 @@ import ua.wristhub.core.HttpRes
 import ua.wristhub.core.HttpTransport
 import ua.wristhub.core.ResponseCache
 import ua.wristhub.core.svitlo.SettingsStore
+import ua.wristhub.core.svitlo.Operators
 import ua.wristhub.core.svitlo.SvitloSettings
 import java.net.HttpURLConnection
 import java.net.URL
@@ -46,11 +47,11 @@ class PrefsSettingsStore(ctx: Context) : SettingsStore {
     private val p = ctx.getSharedPreferences("svitlo", Context.MODE_PRIVATE)
     override fun get(): SvitloSettings? {
         val mode = p.getString("mode", null) ?: return null
-        return SvitloSettings(mode, p.getString("queue", null), p.getString("account", null))
+        return SvitloSettings(mode, p.getString("queue", null), p.getString("account", null), p.getString("operator", null) ?: Operators.PE)
     }
     override fun set(s: SvitloSettings?) {
         val e = p.edit().clear()
-        if (s != null) e.putString("mode", s.mode).putString("queue", s.queue).putString("account", s.account)
+        if (s != null) e.putString("mode", s.mode).putString("queue", s.queue).putString("account", s.account).putString("operator", s.operator)
         e.apply()
     }
 }
