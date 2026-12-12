@@ -147,7 +147,7 @@ class MainActivity : Activity() {
         val t = TarifyStore(this)
         tarifyLine.text = t.meters.firstOrNull()?.let { m ->
             val c = ua.wristhub.core.tarify.TariffModel.card(m, t.data, java.time.ZonedDateTime.now(ua.wristhub.core.svitlo.OutageCalendar.KYIV))
-            "${m.name}: ${c.main}" + if (t.meters.size > 1) " · ще ${t.meters.size - 1}" else ""
+            "${m.name}: ${c.main}" + (if (c.stale) " · застаріло" else "") + if (t.meters.size > 1) " · ще ${t.meters.size - 1}" else ""
         } ?: "додай точку обліку"
         showUpdate()
     }

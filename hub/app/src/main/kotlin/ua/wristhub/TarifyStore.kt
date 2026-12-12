@@ -39,8 +39,8 @@ object TarifyJob {
         val d = try {
             TariffFetch(HttpRelay(UrlConnectionTransport(), InMemoryResponseCache()) { System.currentTimeMillis() }).fetch()
         } catch (e: Exception) { null }
-        if (d != null) store.save(d)
-        store.lastError = d == null
+        if (d != null) store.save(TariffData.merge(store.data, d)) // partial fetch: keep the rest from the last good data
+        store.lastError = d == null || d.household == null || d.months.isEmpty()
         HubLog.add("тарифи: " + if (d != null) "оновлено" else "не вдалося оновити")
         d != null
     }

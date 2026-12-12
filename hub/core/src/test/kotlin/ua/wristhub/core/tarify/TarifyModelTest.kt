@@ -65,4 +65,26 @@ class TarifyModelTest {
     }
 
     @Test fun dataRoundTrip() { assertEquals(data, TariffCodec.decode(TariffCodec.encode(data))) }
+
+    @Test fun partialFetchMergesWithTheLastGoodData() {
+        val onlyMonths = TariffData(null, listOf(NonHouseholdPrice(YearMonth.of(2027, 1), 907.013, 1202.117)), 9)
+        val m = TariffData.merge(data, onlyMonths)
+        assertEquals(data.household, m.household) // household kept from before
+        assertEquals(listOf(YearMonth.of(2027, 1), YearMonth.of(2026, 12)), m.months.map { it.month }) // December kept
+        assertEquals(9L, m.fetchedAt)
+        assertEquals(data, TariffData.merge(data, null).copy(fetchedAt = 0))
+        assertEquals(onlyMonths, TariffData.merge(null, onlyMonths))
+    }
+
+    @Test fun mergeKeepsAtMostThreeMonthsNewestFirst() {
+        val old = TariffData(null, (1..4).map { NonHouseholdPrice(YearMonth.of(2026, it), 1.0, 1.0) }, 1)
+        assertEquals(listOf(4, 3, 2), TariffData.merge(old, null).months.map { it.month.monthValue })
+    }
+
+    @Test fun exactHalfUpRounding() { assertEquals("1,01 ₴", TariffModel.money(100.5, vat = false)) }
+
+    @Test fun implausibleHouseholdRowIsRejected() {
+        assertEquals(null, PretParse.household("становлять з 01 листопада 2026 року по 30 квітня 2027 року включно | 0,00 | 0,00 | 0,00 |"))
+        assertEquals(null, PretParse.household("становлять з 31 квітня 2026 року по 30 квітня 2027 року включно | 3,6 | 0,72 | 4,32 |"))
+    }
 }

@@ -79,7 +79,7 @@ class TarifyActivity : Activity() {
                 c.zones?.let { addView(ui.label(it, 15f).apply { setPadding(0, ui.dp(8), 0, 0) }) }
                 c.zoneNow?.let { addView(ui.label(it, 15f, ui.accent, bold = true).apply { setPadding(0, ui.dp(4), 0, 0) }) }
                 c.next?.let { addView(ui.label(it, 15f, if (it.contains('▼')) ui.ok else ui.warn, bold = true).apply { setPadding(0, ui.dp(8), 0, 0) }) }
-                addView(ui.label(c.validity + if (c.stale) " · дані застарілі" else "", 12f, if (c.stale) ui.warn else ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
+                addView(ui.label(listOf(c.validity, if (c.stale) "дані застарілі" else "").filter { it.isNotEmpty() }.joinToString(" · "), 12f, if (c.stale) ui.warn else ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
             })
         }
         val at = data?.fetchedAt?.takeIf { it > 0 }?.let {
@@ -155,7 +155,8 @@ class TarifyActivity : Activity() {
             .setPositiveButton("Зберегти") { _, _ ->
                 val p = MeterPoint(m?.id ?: UUID.randomUUID().toString(), name.text.toString().trim().ifEmpty { if (category == Category.HOUSEHOLD) "Дім" else "Точка обліку" },
                     icon, category, voltage, if (category == Category.HOUSEHOLD) zoning else Zoning.SINGLE, vat)
-                store.meters = store.meters.filter { it.id != p.id }.let { list -> if (m == null) list + p else store.meters.map { if (it.id == p.id) p else it } }
+                val list = store.meters
+                store.meters = if (list.any { it.id == p.id }) list.map { if (it.id == p.id) p else it } else list + p
                 show(); refresh(force = store.data == null)
             }
             .setNegativeButton("Скасувати", null)

@@ -48,11 +48,13 @@ object PretParse {
         val t = text(html)
         val m = Regex("становлять з (\\d{1,2}) (\\p{L}+) (\\d{4}) року по (\\d{1,2}) (\\p{L}+) (\\d{4}) року").find(t) ?: return null
         val (d1, m1, y1, d2, m2, y2) = m.destructured
-        val from = LocalDate.of(y1.toInt(), monthNumber(m1) ?: return null, d1.toInt())
-        val to = LocalDate.of(y2.toInt(), monthNumber(m2) ?: return null, d2.toInt())
+        val (from, to) = try {
+            LocalDate.of(y1.toInt(), monthNumber(m1) ?: return null, d1.toInt()) to LocalDate.of(y2.toInt(), monthNumber(m2) ?: return null, d2.toInt())
+        } catch (e: java.time.DateTimeException) { return null }
         val row = Regex("(\\d+,\\d+) \\| (\\d+,\\d+) \\| (\\d+,\\d+)").find(t, m.range.last) ?: return null
         val ex = number(row.groupValues[1]) ?: return null
         val vat = number(row.groupValues[3]) ?: return null
+        if (ex <= 0 || Math.abs(vat - ex * 1.2) > 0.02) return null // not the price row we expect: better nothing than a wrong price
         return HouseholdPrice(from, to, Math.round(ex * 100).toInt(), Math.round(vat * 100).toInt())
     }
 
@@ -98,7 +100,16 @@ object MeterCodec {
 }
 
 /** Last good fetch. [months] newest first. */
-data class TariffData(val household: HouseholdPrice?, val months: List<NonHouseholdPrice>, val fetchedAt: Long)
+data class TariffData(val household: HouseholdPrice?, val months: List<NonHouseholdPrice>, val fetchedAt: Long) {
+    companion object {
+        /** A fetch may bring only part of the data: keep whatever the new one lacks from the last good one. */
+        fun merge(old: TariffData?, new: TariffData?): TariffData {
+            val months = ((new?.months ?: emptyList()) + (old?.months ?: emptyList()))
+                .distinctBy { it.month }.sortedByDescending { it.month }.take(3)
+            return TariffData(new?.household ?: old?.household, months, maxOf(old?.fetchedAt ?: 0L, new?.fetchedAt ?: 0L))
+        }
+    }
+}
 
 object TariffCodec {
     fun encode(d: TariffData): String = kotlinx.serialization.json.buildJsonObject {
@@ -150,7 +161,8 @@ object TariffModel {
 
     /** kopecks → «13,88 ₴» (half-up, Ukrainian decimal comma). */
     fun money(kopecks: Double, vat: Boolean): String {
-        val uah = java.math.BigDecimal(kopecks * (if (vat) VAT else 1.0) / 100.0).setScale(2, java.math.RoundingMode.HALF_UP)
+        val uah = java.math.BigDecimal.valueOf(kopecks).multiply(java.math.BigDecimal(if (vat) "1.2" else "1"))
+            .divide(java.math.BigDecimal(100)).setScale(2, java.math.RoundingMode.HALF_UP)
         return uah.toPlainString().replace('.', ',') + " ₴"
     }
 
@@ -203,15 +215,12 @@ object TariffModel {
 
 /** Household page + the non-household index, then the two newest month pages (current and, once published, next). */
 class TariffFetch(private val relay: ua.wristhub.core.HttpRelay) {
-    private fun get(url: String): String? =
-        relay.execute("tarify", setOf(PretUrls.HOST), ua.wristhub.core.HttpReq("GET", url))
-            .takeIf { it.error == null && it.code in 200..299 }?.body
-
     fun fetch(): TariffData? {
         var at = 0L
-        val home = relay.execute("tarify", setOf(PretUrls.HOST), ua.wristhub.core.HttpReq("GET", PretUrls.HOME))
-        if (home.error == null) at = home.fetchedAt
-        val household = home.takeIf { it.error == null && it.code in 200..299 }?.let { PretParse.household(it.body) }
+        fun get(url: String): String? =
+            relay.execute("tarify", setOf(PretUrls.HOST), ua.wristhub.core.HttpReq("GET", url))
+                .takeIf { it.error == null && it.code in 200..299 }?.also { at = maxOf(at, it.fetchedAt) }?.body
+        val household = get(PretUrls.HOME)?.let { PretParse.household(it) }
         val links = get(PretUrls.NONHH_INDEX)?.let { PretParse.monthLinks(it) } ?: emptyList()
         val months = links.take(2).mapNotNull { l -> get(PretUrls.month(l.id))?.let { PretParse.nonHousehold(it) } }
             .sortedByDescending { it.month }
