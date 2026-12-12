@@ -1,0 +1,27 @@
+package ua.wristhub.core.boxes
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class OeCabinetTest {
+    private fun res(n: String) = javaClass.getResource("/$n")!!.readText()
+
+    @Test fun loginToken() = assertEquals("TOKEN", OeCabinet.token(res("oe-login.html")))
+
+    @Test fun monthlyKwh() {
+        val m = OeCabinet.monthlyKwh(res("oe-calculations.html"))
+        assertEquals(33, m["2026-11"]); assertEquals(7, m["2026-10"]); assertEquals(18, m["2026-09"])
+    }
+
+    @Test fun loginPageIsNotData() {
+        assertEquals(emptyMap(), OeCabinet.monthlyKwh(res("oe-login.html")))
+        assertFalse(OeCabinet.loggedIn(res("oe-login.html"))); assertTrue(OeCabinet.loggedIn(res("oe-calculations.html")))
+    }
+
+    @Test fun urls() {
+        assertEquals("https://my.oe.if.ua/consumers/1/calculations", OeCabinet.calculationsUrl("1"))
+        assertEquals("https://my.oe.if.ua/Account/Login?ReturnUrl=%2Fconsumers%2F1%2Fcalculations", OeCabinet.loginUrl("1"))
+    }
+}

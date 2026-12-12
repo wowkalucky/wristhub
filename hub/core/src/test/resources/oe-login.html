@@ -1,0 +1,38 @@
+<html><body>
+<form action="/Account/Login?ReturnUrl=%2Fconsumers%2F1%2Fcalculations" class="form-horizontal" method="post" role="form"><input name="__RequestVerificationToken" type="hidden" value="TOKEN" />            <div class="form-group">
+                <label class="control-label col-md-2">E-mail:</label>
+                <div class="col-md-10">
+                    <input autocapitalize="off" autocomplete="on" autocorrect="off" autofocus="autofocus" class="form-control" data-val="true" data-val-email="Поле Email не відповідає вірному формату поштової адреси" data-val-required="Поле Email є обов&#39;язковим" id="Email" name="Email" placeholder="Електронна пошта" required="required" title="Електронна пошта" type="email" value="" />
+                    <span class="field-validation-valid text-danger" data-valmsg-for="Email" data-valmsg-replace="true"></span>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="control-label col-md-2">Пароль:</label>
+                <div class="col-md-10">
+                    <input class="form-control" data-val="true" data-val-required="Поле Пароль є обов&#39;язковим" id="Password" name="Password" placeholder="Пароль" required="required" title="Пароль" type="password" />
+                    <span class="field-validation-valid text-danger" data-valmsg-for="Password" data-valmsg-replace="true"></span>
+                </div>
+            </div>
+            <div class="form-group">
+                <div class="col-md-10 col-md-offset-2">
+                    <input type="submit" value="Увійти" class="btn btn-primary btn-block" />
+                </div>
+            </div>
+            <div class="form-group">
+                <div class="col-md-10 col-md-offset-2">
+                    <div class="checkbox-inline">
+                        <input checked="checked" data-val="true" data-val-required="The Запам&#39;ятати мене? field is required." id="RememberMe" name="RememberMe" type="checkbox" value="true" /><input name="RememberMe" type="hidden" value="false" />
+                        <label for="RememberMe">Запам&#39;ятати мене?</label>
+                    </div>
+                </div>
+
+            </div>
+            <div class="form-group">
+                <div class="col-md-10 col-md-offset-2">
+                    <a href="/Account/ForgotPassword">Забули пароль?</a>
+                    <span>|</span>
+                    <a href="/Account/Register">Бажаєте зареєструватися?</a>
+                </div>
+            </div>
+</form>
+</body></html>

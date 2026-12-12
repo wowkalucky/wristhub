@@ -1,0 +1,33 @@
+package ua.wristhub.core.boxes
+
+/**
+ * Прикарпаттяобленерго consumer cabinet (my.oe.if.ua). No API: an ASP.NET login form (anti-forgery token,
+ * Email, Password) and an HTML table «Період споживання … Споживання» with whole kWh per month.
+ */
+object OeCabinet {
+    const val HOST = "my.oe.if.ua"
+
+    fun calculationsUrl(consumer: String) = "https://$HOST/consumers/$consumer/calculations"
+    fun loginUrl(consumer: String) = "https://$HOST/Account/Login?ReturnUrl=%2Fconsumers%2F$consumer%2Fcalculations"
+
+    fun token(loginHtml: String): String? =
+        Regex("""<form action="/Account/Login[^>]*>.*?name="__RequestVerificationToken" type="hidden" value="([^"]+)"""", RegexOption.DOT_MATCHES_ALL)
+            .find(loginHtml)?.groupValues?.get(1)
+
+    /** The page is the calculations table (we are logged in), not the login form. */
+    fun loggedIn(html: String) = html.contains("Період споживання") && !html.contains("name=\"Password\"")
+
+    /** "YYYY-MM" → kWh from the «Споживання» (last) column. */
+    fun monthlyKwh(html: String): Map<String, Int> {
+        if (!loggedIn(html)) return emptyMap()
+        val out = linkedMapOf<String, Int>()
+        Regex("<tr[^>]*>(.*?)</tr>", RegexOption.DOT_MATCHES_ALL).findAll(html).forEach { row ->
+            val cells = Regex("<td[^>]*>(.*?)</td>", RegexOption.DOT_MATCHES_ALL).findAll(row.groupValues[1])
+                .map { it.groupValues[1].replace(Regex("<[^>]+>"), "").trim() }.toList()
+            val period = cells.firstOrNull()?.let { Regex("^(\\d{2})\\.(\\d{4})$").find(it) } ?: return@forEach
+            val kwh = cells.lastOrNull()?.replace(" ", "")?.toIntOrNull() ?: return@forEach
+            out["${period.groupValues[2]}-${period.groupValues[1]}"] = kwh
+        }
+        return out
+    }
+}
