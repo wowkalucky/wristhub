@@ -138,7 +138,7 @@ class TarifyActivity : Activity() {
                 icons.addView(ui.pill(e, e == icon, 18f) { icon = e; render() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) })
             }
             opts.removeAllViews()
-            opts.addView(row("Категорія", listOf("побутовий" to (category == Category.HOUSEHOLD), "малий непобутовий" to (category == Category.NON_HOUSEHOLD))) {
+            opts.addView(row("Категорія", listOf("побутовий" to (category == Category.HOUSEHOLD), "непобутовий" to (category == Category.NON_HOUSEHOLD))) {
                 category = if (it == 0) Category.HOUSEHOLD else Category.NON_HOUSEHOLD; render()
             })
             if (category == Category.HOUSEHOLD) opts.addView(row("Облік", listOf("однозонний" to (zoning == Zoning.SINGLE), "двозонний" to (zoning == Zoning.TWO_ZONE))) {

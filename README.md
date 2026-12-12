@@ -1,6 +1,6 @@
 # WristHub
 
-**A tiny Android hub that feeds micro-apps on Huawei lite wearables — starting with «Світло» (Svitlo), a power-outage schedule for Ukraine.**
+**A tiny Android hub that feeds micro-apps on Huawei lite wearables — «Світло» (Svitlo), a power-outage schedule for Ukraine, and «Тарифи», current electricity prices.**
 
 [Українською →](README.uk.md)
 
@@ -8,9 +8,13 @@ Lightweight Huawei watches (WATCH FIT, Band, GT lite OS) run small JS apps but h
 
 The first micro-app, **Svitlo** («світло» = “electricity/light”), answers one question at a glance: *is the power on right now, and when does that change?* It reads the public scheduled-outage (ГПВ) data of **Prykarpattiaoblenergo** (Ivano-Frankivsk region) by outage queue (e.g. `6.2`) or by personal account number, and — in beta — of **Poltavaoblenergo** (Poltava region, by queue; its half-hour «switching, power may be absent» slots are drawn as a dashed arc).
 
-| Phone: hub | Phone: Svitlo screen | Watch | Wear Engine scenario |
+| Hub | Svitlo · today | Svitlo · tomorrow | Тарифи |
 |---|---|---|---|
-| <img src="docs/wear-engine/phone.jpg" width="200"> | 24-hour ring, state, next change, tomorrow | <img src="docs/wear-engine/watch-nolink.png" width="200"> | <img src="docs/wear-engine/ux-flow.png" width="360"> |
+| <img src="docs/screenshots/hub.png" width="200"> | <img src="docs/screenshots/svitlo.png" width="200"> | <img src="docs/screenshots/svitlo-tomorrow.png" width="200"> | <img src="docs/screenshots/tarify.png" width="200"> |
+
+| Watch (today, before Wear Engine approval) | Watch app list | Wear Engine scenario |
+|---|---|---|
+| <img src="docs/wear-engine/watch-nolink.png" width="200"> | <img src="docs/wear-engine/watch-apps.png" width="200"> | <img src="docs/wear-engine/ux-flow.png" width="360"> |
 
 > Unofficial personal project. Not affiliated with Huawei or with any energy company. Schedules come from the utility's public website and may change at any time — always double-check official sources.
 
@@ -19,11 +23,21 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 **Svitlo on the phone** (works on any Android 8+ phone, no watch needed)
 - 24-hour outage ring, same design as on the watch: past outages dimmed, upcoming ones bright, a dot for *now*, a bulb with the current state.
 - «Черга 6.2 · наступне: 16:30» / «увімкнуть: 20:00», last update time, stale-data warning (> 2 h).
-- Tomorrow's outages as a list as soon as the utility publishes them.
+- «нема вже 1 год 10 хв · буде через 2 год 20 хв» — how long the current state lasts and when it changes; the screen ticks every minute.
+- **Сьогодні / Завтра** sections: each outage with its hours (empty red bulb) and the hours of power until the next one (green bulb) — for planning batteries and charging. Tap a section and the ring draws that day.
+- Operator picker: Prykarpattiaoblenergo (default) or Poltavaoblenergo β (queue only).
 - **Home-screen widget** (2×2, resizable) — redraws on every fetch, at the next on/off switch, at midnight and every 15 min.
 - **Shortcut** straight to the Svitlo screen (pinned shortcut + long-press menu of the app icon).
 - **Calendar events** for every outage in a local «Світло» calendar with configurable reminders (none / 15 / 30 / 60 min). Huawei Health syncs the phone calendar to the watch, so outages show up in the watch calendar and reminders arrive as watch notifications — even without Wear Engine.
 - Hourly background refresh (WorkManager), survives reboot; a failed fetch never erases the last good schedule.
+
+**Тарифи on the phone** (phone-only for now)
+- Your own metering points, named by you («Дім», «Дача», «Гараж», «Майстерня» …): the app speaks in tariff categories, the names are your context.
+- Household: the fixed price (КМУ № 483) and, for a two-zone meter, night/day prices and which zone is on now.
+- Small non-household (voltage class I/II): this month's universal-service price and — once published (~10th) — next month's with the change in %. No zones for non-household since 2019.
+- Prices with or without VAT; source: pret.com.ua (Prykarpatenergotrade), refreshed daily; a partial or failed fetch keeps the last good prices.
+
+**Лабораторія** — 7 taps on the version line on the hub screen reveal switches for personal and experimental features (the hub log lives there).
 
 **Svitlo on the watch** (HUAWEI WATCH FIT 4 Pro, HarmonyOS lite wearable, API 23)
 - The same ring with the current state; swipe for tomorrow; cached data with a staleness marker when the phone is unreachable.
@@ -33,7 +47,9 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 
 | Part | State |
 |---|---|
-| Phone screen, widget, shortcut, calendar | ✅ working |
+| Svitlo on the phone: screen, widget, shortcut, calendar | ✅ working |
+| Тарифи on the phone | ✅ working |
+| Updates from GitHub Releases + «Оновлено до X» changelog | ✅ working |
 | Watch app UI, cache, protocol | ✅ installed and running on a WATCH FIT 4 Pro |
 | Watch ↔ phone link (Wear Engine) | ⏳ waiting for Huawei to approve the Wear Engine permission for the app ID |
 
