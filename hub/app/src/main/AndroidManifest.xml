@@ -43,6 +43,8 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".TarifyActivity" android:label="Тарифи" android:exported="false" />
+
         <receiver
             android:name=".SvitloWidget"
             android:label="@string/svitlo_label"
