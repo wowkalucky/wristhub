@@ -73,3 +73,130 @@ object PretParse {
         return NonHouseholdPrice(month, number(row.groupValues[1]) ?: return null, number(row.groupValues[2]) ?: return null)
     }
 }
+
+enum class Category { HOUSEHOLD, NON_HOUSEHOLD }
+enum class Zoning { SINGLE, TWO_ZONE }
+
+/** A user's metering point. [name]/[icon] are the user's context («Дім», «Гараж»); the app itself speaks in categories. */
+@kotlinx.serialization.Serializable
+data class MeterPoint(
+    val id: String,
+    val name: String,
+    val icon: String,
+    val category: Category,
+    val voltageClass: Int = 2,
+    val zoning: Zoning = Zoning.SINGLE,
+    val vat: Boolean = true,
+)
+
+object MeterCodec {
+    private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    fun encode(list: List<MeterPoint>): String = json.encodeToString(kotlinx.serialization.builtins.ListSerializer(MeterPoint.serializer()), list)
+    fun decode(s: String?): List<MeterPoint> = try {
+        if (s == null) emptyList() else json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(MeterPoint.serializer()), s)
+    } catch (e: Exception) { emptyList() }
+}
+
+/** Last good fetch. [months] newest first. */
+data class TariffData(val household: HouseholdPrice?, val months: List<NonHouseholdPrice>, val fetchedAt: Long)
+
+object TariffCodec {
+    fun encode(d: TariffData): String = kotlinx.serialization.json.buildJsonObject {
+        d.household?.let { h ->
+            put("household", kotlinx.serialization.json.buildJsonObject {
+                put("from", kotlinx.serialization.json.JsonPrimitive(h.fromDate.toString())); put("to", kotlinx.serialization.json.JsonPrimitive(h.toDate.toString()))
+                put("ex", kotlinx.serialization.json.JsonPrimitive(h.kopExVat)); put("vat", kotlinx.serialization.json.JsonPrimitive(h.kopVat))
+            })
+        }
+        put("months", kotlinx.serialization.json.buildJsonArray {
+            d.months.forEach { m ->
+                add(kotlinx.serialization.json.buildJsonObject {
+                    put("month", kotlinx.serialization.json.JsonPrimitive(m.month.toString()))
+                    put("c1", kotlinx.serialization.json.JsonPrimitive(m.class1KopExVat)); put("c2", kotlinx.serialization.json.JsonPrimitive(m.class2KopExVat))
+                })
+            }
+        })
+        put("fetchedAt", kotlinx.serialization.json.JsonPrimitive(d.fetchedAt))
+    }.toString()
+
+    fun decode(s: String?): TariffData? = try {
+        val o = kotlinx.serialization.json.Json.parseToJsonElement(s ?: return null) as kotlinx.serialization.json.JsonObject
+        fun str(x: kotlinx.serialization.json.JsonElement?) = (x as kotlinx.serialization.json.JsonPrimitive).content
+        val h = (o["household"] as? kotlinx.serialization.json.JsonObject)?.let {
+            HouseholdPrice(LocalDate.parse(str(it["from"])), LocalDate.parse(str(it["to"])), str(it["ex"]).toInt(), str(it["vat"]).toInt())
+        }
+        val months = (o["months"] as kotlinx.serialization.json.JsonArray).map {
+            val m = it as kotlinx.serialization.json.JsonObject
+            NonHouseholdPrice(YearMonth.parse(str(m["month"])), str(m["c1"]).toDouble(), str(m["c2"]).toDouble())
+        }
+        TariffData(h, months, str(o["fetchedAt"]).toLong())
+    } catch (e: Exception) { null }
+}
+
+data class PriceCard(
+    val title: String,
+    val subtitle: String,
+    val main: String,
+    val mainNote: String,
+    val zones: String?,
+    val zoneNow: String?,
+    val next: String?,
+    val validity: String,
+    val stale: Boolean,
+)
+
+object TariffModel {
+    private const val VAT = 1.2
+
+    /** kopecks → «13,88 ₴» (half-up, Ukrainian decimal comma). */
+    fun money(kopecks: Double, vat: Boolean): String {
+        val uah = java.math.BigDecimal(kopecks * (if (vat) VAT else 1.0) / 100.0).setScale(2, java.math.RoundingMode.HALF_UP)
+        return uah.toPlainString().replace('.', ',') + " ₴"
+    }
+
+    /** Two-zone household: night 23:00–07:00 (wall clock). */
+    fun zoneNow(now: java.time.ZonedDateTime): Pair<Boolean, String> {
+        val night = now.hour >= 23 || now.hour < 7
+        return night to (if (night) "ніч до 07:00" else "день до 23:00")
+    }
+
+    private fun roman(c: Int) = if (c == 1) "І" else "ІІ"
+
+    fun card(p: MeterPoint, d: TariffData?, now: java.time.ZonedDateTime): PriceCard {
+        val title = "${p.icon} ${p.name}".trim()
+        return if (p.category == Category.HOUSEHOLD) household(p, title, d?.household, now) else nonHousehold(p, title, d?.months ?: emptyList(), now)
+    }
+
+    private fun household(p: MeterPoint, title: String, h: HouseholdPrice?, now: java.time.ZonedDateTime): PriceCard {
+        val two = p.zoning == Zoning.TWO_ZONE
+        val subtitle = "побутовий · " + if (two) "двозонний" else "однозонний"
+        if (h == null) return PriceCard(title, subtitle, "—", "немає даних", null, null, null, "", true)
+        val base = (if (p.vat) h.kopVat else h.kopExVat).toDouble()
+        fun m(k: Double) = money(k, vat = false)
+        val zones = if (two) "ніч ${m(base * 0.5)} · день ${m(base)}" else null
+        val zoneNow = if (two) zoneNow(now).let { (night, text) -> "зараз $text · ${m(if (night) base * 0.5 else base)}" } else null
+        val stale = now.toLocalDate().isAfter(h.toDate) || now.toLocalDate().isBefore(h.fromDate)
+        val note = if (p.vat) "без ПДВ ${m(h.kopExVat.toDouble())}" else "з ПДВ ${m(h.kopVat.toDouble())}"
+        return PriceCard(title, subtitle, m(base), note, zones, zoneNow, null,
+            "діє до %02d.%02d.%d".format(h.toDate.dayOfMonth, h.toDate.monthValue, h.toDate.year), stale)
+    }
+
+    private fun nonHousehold(p: MeterPoint, title: String, months: List<NonHouseholdPrice>, now: java.time.ZonedDateTime): PriceCard {
+        val subtitle = "малий непобутовий · ${roman(p.voltageClass)} клас · без зонності"
+        val ym = YearMonth.from(now)
+        fun kop(x: NonHouseholdPrice) = if (p.voltageClass == 1) x.class1KopExVat else x.class2KopExVat
+        val exact = months.firstOrNull { it.month == ym }
+        val cur = exact ?: months.filter { !it.month.isAfter(ym) }.maxByOrNull { it.month }
+            ?: return PriceCard(title, subtitle, "—", "немає даних", null, null, null, "", true)
+        val monthName = "${PretParse.nominative(cur.month.monthValue)} ${cur.month.year}"
+        val note = monthName + if (p.vat) " · без ПДВ ${money(kop(cur), false)}" else " · з ПДВ ${money(kop(cur), true)}"
+        val nxt = months.firstOrNull { it.month == cur.month.plusMonths(1) }
+        val next = nxt?.let {
+            val pct = (kop(it) - kop(cur)) / kop(cur) * 100
+            val arrow = if (pct > 0) "▲" else if (pct < 0) "▼" else "="
+            val pctText = java.math.BigDecimal(Math.abs(pct)).setScale(1, java.math.RoundingMode.HALF_UP).toPlainString().replace('.', ',')
+            "з 1 ${PretParse.genitive(it.month.monthValue)} ${money(kop(it), p.vat)} $arrow $pctText %"
+        }
+        return PriceCard(title, subtitle, money(kop(cur), p.vat), note, null, null, next, "ціна на $monthName", exact == null)
+    }
+}
