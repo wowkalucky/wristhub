@@ -144,7 +144,10 @@ class BoxesActivity : Activity() {
                     addView(ui.label("попередній: ${last.second} (${name(last.first)})", 12f, ui.muted))
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 if (s.closed) addView(ui.label(s.readings[b.id]?.toString() ?: "не подав", 15f, if (s.readings[b.id] == null) ui.warn else ui.text))
-                else addView(numberField(s.readings[b.id]?.toString() ?: "", hint = "не подав") { v -> saveFor(k) { it.copy(readings = it.readings + (b.id to v)) } })
+                else addView(ui.pill(s.readings[b.id]?.toString() ?: "не подав", s.readings[b.id] != null, 15f) {
+                    commitFields()
+                    pickReading(s.readings[b.id] ?: last.second, allowNone = true) { v -> saveFor(k) { it.copy(readings = it.readings + (b.id to v)) }; show() }
+                })
             })
         }
         body.addView(boxCard)
@@ -281,6 +284,12 @@ class BoxesActivity : Activity() {
             val r = Triple(field(b?.name ?: "Бокс ${rows.size + 1}", "Назва", InputType.TYPE_CLASS_TEXT),
                 field(b?.startReading?.toString() ?: "", "Початковий показник", InputType.TYPE_CLASS_NUMBER),
                 field(b?.startMonth ?: YearMonth.now(OutageCalendar.KYIV).minusMonths(2).toString(), "Місяць РРРР-ММ", InputType.TYPE_CLASS_TEXT))
+            // Not typed: the reading on digit wheels, the month on month/year wheels (ISO kept in the tag).
+            r.second.isFocusable = false; r.second.isCursorVisible = false
+            r.second.setOnClickListener { pickReading(r.second.text.toString().toIntOrNull() ?: 0, allowNone = false) { v -> r.second.setText(v?.toString() ?: "") } }
+            r.third.isFocusable = false; r.third.isCursorVisible = false
+            r.third.tag = r.third.text.toString(); r.third.setText(name(r.third.tag as String))
+            r.third.setOnClickListener { pickMonth(YearMonth.parse(r.third.tag as String)) { ym -> r.third.tag = ym.toString(); r.third.setText(name(ym.toString())) } }
             if (used) { r.second.isEnabled = false; r.third.isEnabled = false } // history depends on them
             rows += Triple(b?.id ?: UUID.randomUUID().toString(), r, used)
             // Two lines per box: the name, then the start reading and its month.
@@ -308,7 +317,7 @@ class BoxesActivity : Activity() {
                     // A box with closed months stays (its charges are history); only its name can change.
                     val n = r.first.text.toString().trim().ifEmpty { if (used && old != null) old.name else return@mapNotNull null }
                     val start = r.second.text.toString().trim().toIntOrNull() ?: return@mapNotNull null
-                    val m = r.third.text.toString().trim().takeIf { runCatching { YearMonth.parse(it) }.isSuccess } ?: return@mapNotNull null
+                    val m = (r.third.tag as? String)?.takeIf { runCatching { YearMonth.parse(it) }.isSuccess } ?: return@mapNotNull null
                     Box(id, n, start, m)
                 }
                 store.ledger = store.ledger.copy(boxes = boxes, mode = mode)
@@ -317,6 +326,46 @@ class BoxesActivity : Activity() {
             .setNegativeButton("Скасувати", null).show()
     }
     private var it0: View? = null
+
+    /** Odometer-style wheels, one per digit (sub-meters show up to 6 digits). */
+    private fun pickReading(initial: Int, allowNone: Boolean, onPick: (Int?) -> Unit) {
+        val digits = 6
+        val wheels = (0 until digits).map { i ->
+            android.widget.NumberPicker(this).apply {
+                minValue = 0; maxValue = 9; wrapSelectorWheel = true
+                value = (initial / Math.pow(10.0, (digits - 1 - i).toDouble()).toInt()) % 10
+                descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            }
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(ui.dp(8), ui.dp(12), ui.dp(8), ui.dp(4))
+            wheels.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
+        }
+        val d = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Показник, кВт·год")
+            .setMessage("Ціла частина з лічильника +1")
+            .setView(row)
+            .setPositiveButton("Готово") { _, _ -> onPick(wheels.fold(0) { acc, w -> acc * 10 + w.value }) }
+            .setNegativeButton("Скасувати", null)
+        if (allowNone) d.setNeutralButton("Не подав") { _, _ -> onPick(null) }
+        d.show()
+    }
+
+    /** Month and year on two wheels. */
+    private fun pickMonth(initial: YearMonth, onPick: (YearMonth) -> Unit) {
+        val names = arrayOf("січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень")
+        val now = YearMonth.now(OutageCalendar.KYIV)
+        val m = android.widget.NumberPicker(this).apply { minValue = 1; maxValue = 12; displayedValues = names; value = initial.monthValue; descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS }
+        val y = android.widget.NumberPicker(this).apply { minValue = 2018; maxValue = now.year + 1; value = initial.year; wrapSelectorWheel = false; descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Місяць показника")
+            .setView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(4))
+                addView(m, LinearLayout.LayoutParams(0, -2, 1.4f)); addView(y, LinearLayout.LayoutParams(0, -2, 1f))
+            })
+            .setPositiveButton("Готово") { _, _ -> onPick(YearMonth.of(y.value, m.value)) }
+            .setNegativeButton("Скасувати", null).show()
+    }
 
     /** PNG table (boxes × months, нараховано · перерахунок · разом) + a short text with the totals → share sheet (Viber). */
     private fun share(year: Int) {
