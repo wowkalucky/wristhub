@@ -11,6 +11,7 @@ object Lab {
 
     val features = listOf(
         Feature("log", "Журнал хаба", "технічний журнал на головному екрані"),
+        Feature("boxes", "Бокси", "розподіл рахунку гаража між боксами"),
     )
 
     private fun p(ctx: Context) = ctx.applicationContext.getSharedPreferences("lab", Context.MODE_PRIVATE)

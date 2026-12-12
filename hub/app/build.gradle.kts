@@ -69,4 +69,6 @@ dependencies {
     implementation("com.huawei.hms:wearengine:5.0.3.302")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("androidx.work:work-runtime:2.9.1")
+    implementation("androidx.security:security-crypto:1.1.0-alpha06") // Бокси: cabinet credentials
+    implementation("androidx.core:core:1.13.1") // FileProvider for sharing the report
 }
