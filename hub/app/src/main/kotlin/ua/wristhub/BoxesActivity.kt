@@ -265,7 +265,21 @@ class BoxesActivity : Activity() {
         val email = field(sec?.email ?: "", "Email", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         val pass = field(sec?.password ?: "", "Пароль", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val consumer = field(sec?.consumer ?: "", "№ споживача (з адреси …/consumers/<№>/…)", InputType.TYPE_CLASS_NUMBER)
-        box.addView(email); box.addView(pass); box.addView(consumer)
+        // 👁 shows / hides the password so it can be checked against the cabinet.
+        val passRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(pass, LinearLayout.LayoutParams(0, -2, 1f).apply { topMargin = ui.dp(6) })
+            addView(ui.label("👁", 22f, ui.muted).apply {
+                setPadding(ui.dp(12), ui.dp(6), ui.dp(4), 0)
+                setOnClickListener {
+                    val hidden = pass.inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD == InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    pass.inputType = InputType.TYPE_CLASS_TEXT or if (hidden) InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    pass.setSelection(pass.text.length); alpha = if (hidden) 1f else 0.6f
+                }
+            })
+        }
+        email.inputType = email.inputType or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS // no autocorrect / capitalisation in the email
+        box.addView(email); box.addView(passRow); box.addView(consumer)
 
         var mode = l.mode
         val modeRow = LinearLayout(this)

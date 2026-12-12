@@ -64,7 +64,7 @@ object CabinetClient {
                 setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
             }
             fun e(v: String) = URLEncoder.encode(v, "UTF-8")
-            post.outputStream.use { it.write("__RequestVerificationToken=${e(token)}&Email=${e(s.email)}&Password=${e(s.password)}&RememberMe=false".toByteArray()) }
+            post.outputStream.use { it.write("__RequestVerificationToken=${e(token)}&Email=${e(s.email.trim())}&Password=${e(s.password.trim())}&RememberMe=false".toByteArray()) }
             val code = post.responseCode; keep(post); post.disconnect()
             if (code != 302) return null.also { HubLog.add("кабінет: вхід не вдався (код $code) — перевір email і пароль") } // wrong password → the form comes back with 200
             OeCabinet.monthlyKwh(get(OeCabinet.calculationsUrl(s.consumer))).takeIf { it.isNotEmpty() }
