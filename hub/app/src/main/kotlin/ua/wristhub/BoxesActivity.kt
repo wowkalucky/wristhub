@@ -274,17 +274,25 @@ class BoxesActivity : Activity() {
         renderMode()
         box.addView(ui.label("Різниця загального й сублічильників", 13f, ui.muted).apply { setPadding(0, ui.dp(12), 0, ui.dp(4)) }); box.addView(modeRow)
 
-        box.addView(ui.label("Бокси: назва · початковий показник · місяць показника (РРРР-ММ)", 13f, ui.muted).apply { setPadding(0, ui.dp(12), 0, 0) })
+        box.addView(ui.label("Бокси: назва; під нею — початковий показник і місяць, коли його знято (РРРР-ММ)", 13f, ui.muted).apply { setPadding(0, ui.dp(12), 0, 0) })
         val rows = mutableListOf<Triple<String, Triple<EditText, EditText, EditText>, Boolean>>()
         fun addRow(b: Box?) {
             val used = b != null && l.months.any { it.closed }
             val r = Triple(field(b?.name ?: "Бокс ${rows.size + 1}", "Назва", InputType.TYPE_CLASS_TEXT),
-                field(b?.startReading?.toString() ?: "", "Показник", InputType.TYPE_CLASS_NUMBER),
-                field(b?.startMonth ?: YearMonth.now(OutageCalendar.KYIV).minusMonths(2).toString(), "РРРР-ММ", InputType.TYPE_CLASS_TEXT))
+                field(b?.startReading?.toString() ?: "", "Початковий показник", InputType.TYPE_CLASS_NUMBER),
+                field(b?.startMonth ?: YearMonth.now(OutageCalendar.KYIV).minusMonths(2).toString(), "Місяць РРРР-ММ", InputType.TYPE_CLASS_TEXT))
             if (used) { r.second.isEnabled = false; r.third.isEnabled = false } // history depends on them
             rows += Triple(b?.id ?: UUID.randomUUID().toString(), r, used)
-            box.addView(LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL
-                addView(r.first, LinearLayout.LayoutParams(0, -2, 2f)); addView(r.second, LinearLayout.LayoutParams(0, -2, 1.2f)); addView(r.third, LinearLayout.LayoutParams(0, -2, 1.4f)) })
+            // Two lines per box: the name, then the start reading and its month.
+            box.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(10), 0, 0)
+                addView(r.first, LinearLayout.LayoutParams(-1, -2))
+                addView(LinearLayout(this@BoxesActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(r.second, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) })
+                    addView(r.third, LinearLayout.LayoutParams(0, -2, 1f))
+                })
+            })
         }
         l.boxes.forEach { addRow(it) }
         val boxesHolder = box
