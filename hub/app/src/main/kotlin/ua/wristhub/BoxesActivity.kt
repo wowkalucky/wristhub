@@ -63,7 +63,7 @@ class BoxesActivity : Activity() {
 
     /** Class-II price with VAT for the month from «Тарифи», kopecks per kWh. */
     private fun tarifyPrice(m: YearMonth): Double? =
-        TarifyStore(this).data?.months?.firstOrNull { it.month == m }?.let { Math.round(it.class2KopExVat * 1.2 * 10000) / 10000.0 }
+        TarifyStore(this).allMonths.firstOrNull { it.month == m }?.let { Math.round(it.class2KopExVat * 1.2 * 10000) / 10000.0 }
 
     /** The sheet for the shown month: stored, or a draft pre-filled from the cabinet and «Тарифи». */
     private fun sheet(l: Ledger): MonthSheet = l.months.firstOrNull { it.month == key }

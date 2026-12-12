@@ -36,4 +36,12 @@ class TarifyFetchTest {
     }
 
     @Test fun nothingParsedGivesNull() { assertNull(TariffFetch(relay(emptyMap())).fetch()) }
+
+    @Test fun historyFetchesSingleMonthsAndChecksTheMonth() {
+        val f = TariffHistoryFetch(relay(site))
+        val links = f.links()
+        assertEquals(YearMonth.of(2027, 1), links[0].month)
+        assertEquals(YearMonth.of(2026, 12), f.month(links[1])!!.month)
+        assertNull(f.month(MonthLink(YearMonth.of(2026, 11), "6b1bfea844e38ca50015b6bd"))) // page is January — wrong month rejected
+    }
 }

@@ -87,4 +87,14 @@ class TarifyModelTest {
         assertEquals(null, PretParse.household("становлять з 01 листопада 2026 року по 30 квітня 2027 року включно | 0,00 | 0,00 | 0,00 |"))
         assertEquals(null, PretParse.household("становлять з 31 квітня 2026 року по 30 квітня 2027 року включно | 3,6 | 0,72 | 4,32 |"))
     }
+
+    @Test fun historyRowsNewestFirstWithChange() {
+        val months = listOf(NonHouseholdPrice(YearMonth.of(2026, 10), 800.0, 1000.0), NonHouseholdPrice(YearMonth.of(2026, 12), 920.576, 1156.834),
+            NonHouseholdPrice(YearMonth.of(2026, 11), 782.099, 1018.357))
+        val rows = TariffModel.history(shop, months)
+        assertEquals(listOf("грудень 2026", "листопад 2026", "жовтень 2026"), rows.map { it.month })
+        assertEquals("13,88 ₴", rows[0].price); assertEquals("▲ 13,6 %", rows[0].change)
+        assertEquals("▲ 1,8 %", rows[1].change); assertEquals(null, rows[2].change)
+        assertEquals(1156.834, rows[0].kopExVat)
+    }
 }

@@ -144,6 +144,8 @@ object TariffCodec {
     } catch (e: Exception) { null }
 }
 
+data class HistoryRow(val month: String, val price: String, val change: String?, val kopExVat: Double)
+
 data class PriceCard(
     val title: String,
     val subtitle: String,
@@ -174,6 +176,22 @@ object TariffModel {
 
     private fun roman(c: Int) = if (c == 1) "І" else "ІІ"
 
+    private fun pct(cur: Double, prev: Double): String {
+        val v = (cur - prev) / prev * 100
+        val arrow = if (v > 0) "▲" else if (v < 0) "▼" else "="
+        return "$arrow " + java.math.BigDecimal(Math.abs(v)).setScale(1, java.math.RoundingMode.HALF_UP).toPlainString().replace('.', ',') + " %"
+    }
+
+    /** Non-household price per month for [p]'s voltage class, newest first, with the change against the previous month. */
+    fun history(p: MeterPoint, months: List<NonHouseholdPrice>): List<HistoryRow> {
+        fun kop(x: NonHouseholdPrice) = if (p.voltageClass == 1) x.class1KopExVat else x.class2KopExVat
+        val sorted = months.distinctBy { it.month }.sortedByDescending { it.month }
+        return sorted.mapIndexed { i, m ->
+            val prev = sorted.getOrNull(i + 1)?.takeIf { it.month == m.month.minusMonths(1) }
+            HistoryRow("${PretParse.nominative(m.month.monthValue)} ${m.month.year}", money(kop(m), p.vat), prev?.let { pct(kop(m), kop(it)) }, kop(m))
+        }
+    }
+
     fun card(p: MeterPoint, d: TariffData?, now: java.time.ZonedDateTime): PriceCard {
         val title = "${p.icon} ${p.name}".trim()
         return if (p.category == Category.HOUSEHOLD) household(p, title, d?.household, now) else nonHousehold(p, title, d?.months ?: emptyList(), now)
@@ -203,14 +221,18 @@ object TariffModel {
         val monthName = "${PretParse.nominative(cur.month.monthValue)} ${cur.month.year}"
         val note = monthName + if (p.vat) " · без ПДВ ${money(kop(cur), false)}" else " · з ПДВ ${money(kop(cur), true)}"
         val nxt = months.firstOrNull { it.month == cur.month.plusMonths(1) }
-        val next = nxt?.let {
-            val pct = (kop(it) - kop(cur)) / kop(cur) * 100
-            val arrow = if (pct > 0) "▲" else if (pct < 0) "▼" else "="
-            val pctText = java.math.BigDecimal(Math.abs(pct)).setScale(1, java.math.RoundingMode.HALF_UP).toPlainString().replace('.', ',')
-            "з 1 ${PretParse.genitive(it.month.monthValue)} ${money(kop(it), p.vat)} $arrow $pctText %"
-        }
+        val next = nxt?.let { "з 1 ${PretParse.genitive(it.month.monthValue)} ${money(kop(it), p.vat)} ${pct(kop(it), kop(cur))}" }
         return PriceCard(title, subtitle, money(kop(cur), p.vat), note, null, null, next, "ціна на $monthName", exact == null)
     }
+}
+
+/** Older months for the history: the index of month pages, then single pages on demand (past months never change). */
+class TariffHistoryFetch(private val relay: ua.wristhub.core.HttpRelay) {
+    private fun get(url: String): String? =
+        relay.execute("tarify", setOf(PretUrls.HOST), ua.wristhub.core.HttpReq("GET", url))
+            .takeIf { it.error == null && it.code in 200..299 }?.body
+    fun links(): List<MonthLink> = get(PretUrls.NONHH_INDEX)?.let { PretParse.monthLinks(it) } ?: emptyList()
+    fun month(link: MonthLink): NonHouseholdPrice? = get(PretUrls.month(link.id))?.let { PretParse.nonHousehold(it) }?.takeIf { it.month == link.month }
 }
 
 /** Household page + the non-household index, then the two newest month pages (current and, once published, next). */

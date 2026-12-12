@@ -25,6 +25,12 @@ class TarifyStore(ctx: Context) {
         set(v) = p.edit().putString("meters", MeterCodec.encode(v)).apply()
     val data: TariffData? get() = TariffCodec.decode(p.getString("data", null))
     fun save(d: TariffData) = p.edit().putString("data", TariffCodec.encode(d)).apply()
+    /** Older non-household months loaded for the history; past months never change, so they are kept for good. */
+    var history: List<ua.wristhub.core.tarify.NonHouseholdPrice>
+        get() = TariffCodec.decode(p.getString("history", null))?.months ?: emptyList()
+        set(v) = p.edit().putString("history", TariffCodec.encode(TariffData(null, v.distinctBy { it.month }.sortedByDescending { it.month }, 0))).apply()
+    /** Every known month: recent (daily refresh) + history. */
+    val allMonths get() = ((data?.months ?: emptyList()) + history).distinctBy { it.month }.sortedByDescending { it.month }
     var lastError: Boolean
         get() = p.getBoolean("lastError", false)
         set(v) = p.edit().putBoolean("lastError", v).apply()

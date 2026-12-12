@@ -79,6 +79,9 @@ class TarifyActivity : Activity() {
                 c.zones?.let { addView(ui.label(it, 15f).apply { setPadding(0, ui.dp(8), 0, 0) }) }
                 c.zoneNow?.let { addView(ui.label(it, 15f, ui.accent, bold = true).apply { setPadding(0, ui.dp(4), 0, 0) }) }
                 c.next?.let { addView(ui.label(it, 15f, if (it.contains('▼')) ui.ok else ui.warn, bold = true).apply { setPadding(0, ui.dp(8), 0, 0) }) }
+                if (m.category == Category.NON_HOUSEHOLD) addView(ui.label("Історія цін ›", 14f, ui.accent).apply {
+                    setPadding(0, ui.dp(10), 0, 0); setOnClickListener { startActivity(android.content.Intent(this@TarifyActivity, TarifyHistoryActivity::class.java).putExtra("meter", m.id)) }
+                })
                 addView(ui.label(listOf(c.validity, if (c.stale) "дані застарілі" else "").filter { it.isNotEmpty() }.joinToString(" · "), 12f, if (c.stale) ui.warn else ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
             })
         }
