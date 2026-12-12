@@ -35,15 +35,38 @@ class BoxesStore(ctx: Context) {
     var ledger: Ledger
         get() = LedgerCodec.decode(p.getString("ledger", null)) ?: Ledger(emptyList())
         set(v) = p.edit().putString("ledger", LedgerCodec.encode(v)).apply()
+    /** Why the last cabinet attempt failed: "login" (wrong email/password), "blocked" (cabinet locked the account), "error"; null = ok. */
+    var cabinetFailure: String?
+        get() = p.getString("cabinetFailure", null)
+        set(v) = p.edit().putString("cabinetFailure", v).putLong("cabinetFailedAt", System.currentTimeMillis()).apply()
+    val cabinetFailedAt: Long get() = p.getLong("cabinetFailedAt", 0L)
+
+    /**
+     * Automatic attempts never hammer the cabinet: after a wrong password — none until the login is changed in settings;
+     * after a lock or an error — not for 3 hours.
+     */
+    fun mayTryCabinet(now: Long = System.currentTimeMillis()): Boolean = when (cabinetFailure) {
+        null -> true
+        "login" -> false
+        else -> now - cabinetFailedAt > 3 * 3600_000L
+    }
+
     /** Monthly totals last read from the cabinet ("YYYY-MM" → kWh). */
     var cabinet: Map<String, Int>
         get() = (p.getString("cabinet", "") ?: "").split(';').mapNotNull { e -> e.split('=').takeIf { it.size == 2 }?.let { it[0] to (it[1].toIntOrNull() ?: return@mapNotNull null) } }.toMap()
         set(v) = p.edit().putString("cabinet", v.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
 }
 
-/** Logs in with a fresh cookie session and reads monthly kWh. Blocking; null on any failure. */
+/** Logs in with a fresh cookie session and reads monthly kWh. Blocking; null on any failure (the reason goes to BoxesStore). */
 object CabinetClient {
     fun monthlyKwh(ctx: Context): Map<String, Int>? {
+        val store = BoxesStore(ctx)
+        val r = attempt(ctx, store)
+        if (r != null) store.cabinetFailure = null
+        return r
+    }
+
+    private fun attempt(ctx: Context, store: BoxesStore): Map<String, Int>? {
         val s = BoxesSecrets.open(ctx) ?: return null.also { HubLog.add("кабінет: захищене сховище недоступне") }
         if (!s.complete) return null.also { HubLog.add("кабінет: не всі дані входу заповнені") }
         return try {
@@ -58,17 +81,23 @@ object CabinetClient {
             }
             fun get(url: String): String { val c = open(url); val b = c.inputStream.bufferedReader().use { it.readText() }; keep(c); c.disconnect(); return b }
 
-            val token = OeCabinet.token(get(OeCabinet.loginUrl(s.consumer))) ?: return null.also { HubLog.add("кабінет: форма входу не знайдена") }
+            val loginPage = get(OeCabinet.loginUrl(s.consumer))
+            if (OeCabinet.blocked(loginPage)) return null.also { store.cabinetFailure = "blocked"; HubLog.add("кабінет: обліковий запис тимчасово заблоковано") }
+            val token = OeCabinet.token(loginPage) ?: return null.also { store.cabinetFailure = "error"; HubLog.add("кабінет: форма входу не знайдена") }
             val post = open(OeCabinet.loginUrl(s.consumer)).apply {
                 requestMethod = "POST"; doOutput = true
                 setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
             }
             fun e(v: String) = URLEncoder.encode(v, "UTF-8")
             post.outputStream.use { it.write("__RequestVerificationToken=${e(token)}&Email=${e(s.email.trim())}&Password=${e(s.password.trim())}&RememberMe=false".toByteArray()) }
-            val code = post.responseCode; keep(post); post.disconnect()
-            if (code != 302) return null.also { HubLog.add("кабінет: вхід не вдався (код $code) — перевір email і пароль") } // wrong password → the form comes back with 200
+            val code = post.responseCode
+            val answer = if (code == 200) post.inputStream.bufferedReader().use { it.readText() } else ""
+            keep(post); post.disconnect()
+            if (OeCabinet.blocked(answer)) return null.also { store.cabinetFailure = "blocked"; HubLog.add("кабінет: обліковий запис тимчасово заблоковано") }
+            // Wrong password → the form comes back with 200. Stop automatic attempts so the cabinet does not lock the account.
+            if (code != 302) return null.also { store.cabinetFailure = "login"; HubLog.add("кабінет: вхід не вдався (код $code) — перевір email і пароль") }
             OeCabinet.monthlyKwh(get(OeCabinet.calculationsUrl(s.consumer))).takeIf { it.isNotEmpty() }
-                .also { HubLog.add(if (it == null) "кабінет: немає таблиці споживання — перевір № споживача" else "кабінет: отримано ${it.size} міс.") }
-        } catch (e: Exception) { HubLog.add("кабінет: помилка ${e.javaClass.simpleName}"); null }
+                .also { if (it == null) store.cabinetFailure = "error"; HubLog.add(if (it == null) "кабінет: немає таблиці споживання — перевір № споживача" else "кабінет: отримано ${it.size} міс.") }
+        } catch (e: Exception) { store.cabinetFailure = "error"; HubLog.add("кабінет: помилка ${e.javaClass.simpleName}"); null }
     }
 }

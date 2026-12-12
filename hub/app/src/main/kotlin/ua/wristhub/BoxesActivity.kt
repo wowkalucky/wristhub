@@ -53,7 +53,7 @@ class BoxesActivity : Activity() {
         // Open the oldest month still waiting to be closed, if any.
         l.months.filter { !it.closed }.minByOrNull { YearMonth.parse(it.month) }?.let { month = YearMonth.parse(it.month) }
         show()
-        if ((BoxesSecrets.open(this)?.complete == true)) fetchCabinet(silent = true)
+        if ((BoxesSecrets.open(this)?.complete == true) && store.mayTryCabinet()) fetchCabinet(silent = true)
     }
 
     private val key get() = month.toString()
@@ -118,6 +118,7 @@ class BoxesActivity : Activity() {
             })
             addView(ui.label(when {
                 busy -> "отримую з кабінету…"
+                cabinetProblem() != null && fromCabinet == null -> cabinetProblem()!!
                 fromCabinet != null -> "кабінет: $fromCabinet кВт·год"
                 (BoxesSecrets.open(this@BoxesActivity)?.complete == true) -> "у кабінеті ще немає цього місяця"
                 else -> "кабінет не налаштовано — введи вручну"
@@ -216,6 +217,11 @@ class BoxesActivity : Activity() {
     private fun fetchCabinet(silent: Boolean) {
         if (busy) return
         if (!(BoxesSecrets.open(this)?.complete == true)) { if (!silent) settings(); return }
+        if (!store.mayTryCabinet()) {
+            // Never retry a wrong password or a locked account: each failed login brings the cabinet's lock closer.
+            if (!silent) android.widget.Toast.makeText(this, cabinetProblem() ?: "", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
         busy = true; show()
         Thread {
             val m = CabinetClient.monthlyKwh(this)
@@ -232,6 +238,17 @@ class BoxesActivity : Activity() {
                 show()
             }
         }.start()
+    }
+
+    private fun cabinetProblem(): String? {
+        val until = java.time.Instant.ofEpochMilli(store.cabinetFailedAt + 3 * 3600_000L).atZone(OutageCalendar.KYIV)
+        val hhmm = "%02d:%02d".format(until.hour, until.minute)
+        return when (store.cabinetFailure) {
+            "login" -> "кабінет: email або пароль не підходять — виправ у ⚙ (автоспроби зупинено)"
+            "blocked" -> if (store.mayTryCabinet()) null else "кабінет тимчасово заблокував вхід — наступна спроба після $hhmm; введи вручну"
+            "error" -> if (store.mayTryCabinet()) null else "кабінет не відповів — наступна спроба після $hhmm"
+            else -> null
+        }
     }
 
     private fun numberField(value: String, hint: String = "", onChange: (Int?) -> Unit) = EditText(this).apply {
@@ -325,7 +342,9 @@ class BoxesActivity : Activity() {
             .setTitle("Налаштування «Боксів»")
             .setView(android.widget.ScrollView(this).apply { addView(box) })
             .setPositiveButton("Зберегти") { _, _ ->
+                val changed = sec != null && (sec.email != email.text.toString().trim() || sec.password != pass.text.toString() || sec.consumer != consumer.text.toString().trim())
                 sec?.let { it.email = email.text.toString().trim(); it.password = pass.text.toString(); it.consumer = consumer.text.toString().trim() }
+                if (changed && store.cabinetFailure == "login") store.cabinetFailure = null
                 val boxes = rows.mapNotNull { (id, r, used) ->
                     val old = l.boxes.firstOrNull { it.id == id }
                     // A box with closed months stays (its charges are history); only its name can change.
@@ -335,7 +354,7 @@ class BoxesActivity : Activity() {
                     Box(id, n, start, m)
                 }
                 store.ledger = store.ledger.copy(boxes = boxes, mode = mode)
-                show(); fetchCabinet(silent = true)
+                show(); if (store.mayTryCabinet()) fetchCabinet(silent = true)
             }
             .setNegativeButton("Скасувати", null).show()
     }

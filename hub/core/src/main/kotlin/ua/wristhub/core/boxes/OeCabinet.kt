@@ -14,6 +14,9 @@ object OeCabinet {
         Regex("""<form action="/Account/Login[^>]*>.*?name="__RequestVerificationToken" type="hidden" value="([^"]+)"""", RegexOption.DOT_MATCHES_ALL)
             .find(loginHtml)?.groupValues?.get(1)
 
+    /** The cabinet locked the account after failed logins («тимчасово заблоковано»). */
+    fun blocked(html: String) = html.contains("тимчасово заблоковано") || html.contains("Заблоковано</h1>")
+
     /** The page is the calculations table (we are logged in), not the login form. */
     fun loggedIn(html: String) = html.contains("Період споживання") && !html.contains("name=\"Password\"")
 

@@ -24,4 +24,9 @@ class OeCabinetTest {
         assertEquals("https://my.oe.if.ua/consumers/1/calculations", OeCabinet.calculationsUrl("1"))
         assertEquals("https://my.oe.if.ua/Account/Login?ReturnUrl=%2Fconsumers%2F1%2Fcalculations", OeCabinet.loginUrl("1"))
     }
+
+    @Test fun blockedPageIsRecognised() {
+        val html = "<h1><i class=\"fa fa-lock\"></i> Заблоковано</h1><h3>Ваш обліковий запис тимчасово заблоковано, будь ласка,спробуйте пізніше.</h3>"
+        assertTrue(OeCabinet.blocked(html)); assertFalse(OeCabinet.blocked(res("oe-login.html")))
+    }
 }
