@@ -57,21 +57,21 @@ class ScreenModelTest {
 
     @Test fun elapsedAndRemainingWhileOff() {
         val s = build(17, 40) // outage 16:30–20:00
-        assertEquals("без світла 1 год 10 хв · увімкнуть через 2 год 20 хв", s.elapsed)
+        assertEquals("нема вже 1 год 10 хв · буде через 2 год 20 хв", s.elapsed)
     }
 
     @Test fun elapsedAndRemainingWhileOn() {
-        assertEquals("світло є 50 хв · вимкнуть через 5 год 10 хв", build(11, 20).elapsed) // since 10:30, next 16:30
+        assertEquals("є вже 50 хв · зникне через 5 год 10 хв", build(11, 20).elapsed) // since 10:30, next 16:30
     }
 
     @Test fun outageFromYesterdayCountsFromItsRealStart() {
         val d = listOf(Day("2026-12-01", listOf(Outage(1320, 1440))), Day("2026-12-02", listOf(Outage(0, 120))))
-        assertEquals("без світла 3 год · увімкнуть через 1 год", build(1, 0, d = d).elapsed)
+        assertEquals("нема вже 3 год · буде через 1 год", build(1, 0, d = d).elapsed)
     }
 
     @Test fun unknownStartShowsOnlyTheCountdown() {
         // no outage earlier today and no data for yesterday: we do not know since when the power is on
-        assertEquals("вимкнуть через 1 год", build(7, 0).elapsed)
+        assertEquals("зникне через 1 год", build(7, 0).elapsed)
         assertEquals(null, build(15, 0, fetched = ms(12, 0)).elapsed) // stale: no confident numbers
     }
 
