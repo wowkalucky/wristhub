@@ -25,6 +25,10 @@ class CalendarPrefs(ctx: Context) {
     var pendingRebuild: Boolean
         get() = p.getBoolean("pendingRebuild", false)
         set(v) = p.edit().putBoolean("pendingRebuild", v).apply()
+    /** Queue/account/operator changed: upcoming events belong to the old configuration. */
+    var pendingReset: Boolean
+        get() = p.getBoolean("pendingReset", false)
+        set(v) = p.edit().putBoolean("pendingReset", v).apply()
     var lastStatus: String
         get() = p.getString("status", "") ?: ""
         set(v) = p.edit().putString("status", v).apply()
@@ -80,6 +84,15 @@ class CalendarSync(private val ctx: Context) {
      * Applies a fetch. A failed fetch never touches the calendar; days the response does not cover
      * are left alone; switching the calendar off removes only our upcoming events. Returns a status line.
      */
+    /** Deletes every upcoming «Світло» event (past ones stay as history). Returns how many, or null without permission. */
+    fun reset(): Int? {
+        if (!hasPermission()) return null
+        val cal = calendarId() ?: return null
+        val ids = OutageCalendar.removeFuture(existing(cal), System.currentTimeMillis())
+        ids.forEach { delete(it) }
+        return ids.size
+    }
+
     fun sync(r: FetchResult, rebuild: Boolean = false): String {
         if (!hasPermission()) return "немає дозволу на календар"
         val cal = calendarId() ?: return "не вдалося створити календар"
