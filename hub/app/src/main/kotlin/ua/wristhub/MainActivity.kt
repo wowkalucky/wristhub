@@ -112,6 +112,18 @@ class MainActivity : Activity() {
             addView(ui.label("›", 26f, ui.muted))
             setOnClickListener { startActivity(Intent(this@MainActivity, TarifyActivity::class.java)) }
         })
+        if (Lab.on(this, "boxes")) apps.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
+            isClickable = true; isFocusable = true
+            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
+            addView(ui.label("🚗", 26f).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { rightMargin = ui.dp(12) })
+            val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(ui.label("Бокси", 16f, bold = true))
+            col.addView(ui.label("лабораторія · розподіл рахунку гаража", 13f, ui.muted))
+            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ui.label("›", 26f, ui.muted))
+            setOnClickListener { startActivity(Intent(this@MainActivity, BoxesActivity::class.java)) }
+        })
         root.addView(apps)
 
         val up = ui.cardBox()
