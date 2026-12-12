@@ -48,16 +48,13 @@ class TarifyHistoryActivity : Activity() {
         val m = meter ?: return
         list.removeAllViews()
         val rows = TariffModel.history(m, store.allMonths)
-        val max = rows.maxOfOrNull { it.kopExVat } ?: 1.0
+        if (rows.size >= 2) list.addView(TrendView(this, rows.reversed().map { it.kopExVat }, ui.accent, ui.muted),
+            LinearLayout.LayoutParams(-1, ui.dp(120)).apply { bottomMargin = ui.dp(8) })
         rows.forEach { r ->
             list.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(7), 0, ui.dp(7))
-                addView(ui.label(r.month, 14f), LinearLayout.LayoutParams(ui.dp(118), -2))
-                // A bar proportional to the price: the trend at a glance.
-                addView(android.view.View(this@TarifyHistoryActivity).apply { background = ui.round(ui.accent, 4); alpha = 0.75f },
-                    LinearLayout.LayoutParams(0, ui.dp(10), (r.kopExVat / max).toFloat().coerceAtLeast(0.05f)))
-                addView(android.view.View(this@TarifyHistoryActivity), LinearLayout.LayoutParams(0, 1, (1 - r.kopExVat / max).toFloat()))
-                addView(ui.label(r.price, 15f, bold = true).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(ui.dp(84), -2))
+                addView(ui.label(r.month, 15f), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(ui.label(r.price, 16f, bold = true).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(ui.dp(96), -2))
                 addView(ui.label(r.change ?: "", 12f, if (r.change?.startsWith("▼") == true) ui.ok else ui.warn).apply { gravity = Gravity.END },
                     LinearLayout.LayoutParams(ui.dp(72), -2))
             })
@@ -83,5 +80,25 @@ class TarifyHistoryActivity : Activity() {
                 show()
             }
         }.start()
+    }
+}
+
+/** Price line, oldest → newest, scaled between the cheapest and the dearest month; the last point is marked. */
+class TrendView(ctx: android.content.Context, private val values: List<Double>, private val line: Int, private val grid: Int) : android.view.View(ctx) {
+    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    override fun onDraw(c: android.graphics.Canvas) {
+        val pad = 12f * resources.displayMetrics.density
+        val w = width - 2 * pad; val h = height - 2 * pad
+        val min = values.min(); val max = values.max(); val span = if (max > min) max - min else 1.0
+        fun x(i: Int) = pad + w * i / (values.size - 1)
+        fun y(v: Double) = (pad + h - h * (v - min) / span).toFloat()
+        p.color = grid; p.alpha = 60; p.strokeWidth = 2f
+        c.drawLine(pad, y(min), pad + w, y(min), p); c.drawLine(pad, y(max), pad + w, y(max), p)
+        p.alpha = 255; p.color = line; p.strokeWidth = 5f; p.style = android.graphics.Paint.Style.STROKE; p.strokeJoin = android.graphics.Paint.Join.ROUND
+        val path = android.graphics.Path()
+        values.forEachIndexed { i, v -> if (i == 0) path.moveTo(x(i), y(v)) else path.lineTo(x(i), y(v)) }
+        c.drawPath(path, p)
+        p.style = android.graphics.Paint.Style.FILL
+        c.drawCircle(x(values.size - 1), y(values.last()), 9f, p)
     }
 }
