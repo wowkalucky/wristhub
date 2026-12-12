@@ -2,6 +2,7 @@ package ua.wristhub.core.boxes
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class AllocationTest {
     @Test fun allReportedDiffEqual() = assertEquals(listOf(11, 6, 5, 3, 8), Allocation.month(33, listOf(10, 5, 4, 2, 7), DiffMode.EQUAL).kwh) // D=5 → +1 each
@@ -15,7 +16,12 @@ class AllocationTest {
 
     @Test fun negativeRemainder() {
         val a = Allocation.month(10, listOf(8, null, 6, null, 0), DiffMode.EQUAL).kwh
-        assertEquals(10, a.sum()); assertEquals(0, a[1]); assertEquals(0, a[3])
+        assertEquals(10, a.sum()); assertEquals(0, a[1]); assertEquals(0, a[3]); assertTrue(a.all { it >= 0 })
+    }
+
+    @Test fun negativeDifferenceNeverMakesABoxNegative() {
+        val a = Allocation.month(10, listOf(9, 1, 0, 2, 1), DiffMode.EQUAL).kwh // D = -3
+        assertEquals(10, a.sum()); assertTrue(a.all { it >= 0 })
     }
 
     @Test fun zeroTotal() = assertEquals(listOf(0, 0, 0, 0, 0), Allocation.month(0, listOf(null, null, null, null, null), DiffMode.EQUAL).kwh)

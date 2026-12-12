@@ -12,13 +12,18 @@ import java.net.URL
 import java.net.URLEncoder
 
 /** Cabinet login lives only on this phone, encrypted with an Android Keystore key. */
-class BoxesSecrets(ctx: Context) {
-    private val p = EncryptedSharedPreferences.create(
-        ctx.applicationContext, "boxes-secret",
-        MasterKey.Builder(ctx.applicationContext).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-    )
+class BoxesSecrets private constructor(private val p: android.content.SharedPreferences) {
+    companion object {
+        /** null when the Keystore / encrypted prefs are unusable — then the cabinet just counts as «не налаштовано». */
+        fun open(ctx: Context): BoxesSecrets? = try {
+            BoxesSecrets(EncryptedSharedPreferences.create(
+                ctx.applicationContext, "boxes-secret",
+                MasterKey.Builder(ctx.applicationContext).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+            ))
+        } catch (e: Exception) { null }
+    }
     var email: String get() = p.getString("email", "") ?: ""; set(v) = p.edit().putString("email", v).apply()
     var password: String get() = p.getString("password", "") ?: ""; set(v) = p.edit().putString("password", v).apply()
     var consumer: String get() = p.getString("consumer", "") ?: ""; set(v) = p.edit().putString("consumer", v).apply()
@@ -39,7 +44,7 @@ class BoxesStore(ctx: Context) {
 /** Logs in with a fresh cookie session and reads monthly kWh. Blocking; null on any failure. */
 object CabinetClient {
     fun monthlyKwh(ctx: Context): Map<String, Int>? {
-        val s = BoxesSecrets(ctx)
+        val s = BoxesSecrets.open(ctx) ?: return null
         if (!s.complete) return null
         return try {
             val cookies = CookieManager()

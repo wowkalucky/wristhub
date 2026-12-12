@@ -53,7 +53,7 @@ class BoxesActivity : Activity() {
         // Open the oldest month still waiting to be closed, if any.
         l.months.filter { !it.closed }.minByOrNull { YearMonth.parse(it.month) }?.let { month = YearMonth.parse(it.month) }
         show()
-        if (BoxesSecrets(this).complete) fetchCabinet(silent = true)
+        if ((BoxesSecrets.open(this)?.complete == true)) fetchCabinet(silent = true)
     }
 
     private val key get() = month.toString()
@@ -63,11 +63,23 @@ class BoxesActivity : Activity() {
 
     /** Class-II price with VAT for the month from «Тарифи», kopecks per kWh. */
     private fun tarifyPrice(m: YearMonth): Double? =
-        TarifyStore(this).data?.months?.firstOrNull { it.month == m }?.let { it.class2KopExVat * 1.2 }
+        TarifyStore(this).data?.months?.firstOrNull { it.month == m }?.let { Math.round(it.class2KopExVat * 1.2 * 10000) / 10000.0 }
 
     /** The sheet for the shown month: stored, or a draft pre-filled from the cabinet and «Тарифи». */
     private fun sheet(l: Ledger): MonthSheet = l.months.firstOrNull { it.month == key }
         ?: MonthSheet(key, store.cabinet[key] ?: -1, tarifyPrice(month) ?: 0.0, emptyMap())
+
+    /** Field edits are bound to the month they were typed in; a closed month never changes. */
+    private fun saveFor(month: String, change: (MonthSheet) -> MonthSheet) {
+        val l = store.ledger
+        val cur = l.months.firstOrNull { it.month == month } ?: MonthSheet(month, store.cabinet[month] ?: -1, tarifyPrice(YearMonth.parse(month)) ?: 0.0, emptyMap())
+        if (cur.closed) return
+        save(change(cur))
+        if (month == key) refreshPreview()
+    }
+
+    /** Commit whatever field still has focus before navigating or closing. */
+    private fun commitFields() { currentFocus?.clearFocus() }
 
     private fun save(s: MonthSheet) {
         val l = store.ledger
@@ -85,12 +97,13 @@ class BoxesActivity : Activity() {
             return
         }
         val s = sheet(l)
+        val k = key
 
         body.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, 0)
-            addView(ui.pill("‹", false) { month = month.minusMonths(1); show() })
+            addView(ui.pill("‹", false) { commitFields(); month = month.minusMonths(1); show() })
             addView(ui.label(name(key) + if (s.closed) " · закрито" else "", 18f, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(ui.pill("›", false) { month = month.plusMonths(1); show() })
+            addView(ui.pill("›", false) { commitFields(); month = month.plusMonths(1); show() })
         })
 
         // Total and price
@@ -100,13 +113,13 @@ class BoxesActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 addView(ui.label("Загальне, кВт·год", 15f), LinearLayout.LayoutParams(0, -2, 1f))
                 if (s.closed) addView(ui.label("${s.totalKwh}", 18f, bold = true))
-                else addView(numberField(if (s.totalKwh >= 0) s.totalKwh.toString() else "") { v -> save(sheet(store.ledger).copy(totalKwh = v ?: -1)); refreshPreview() })
+                else addView(numberField(if (s.totalKwh >= 0) s.totalKwh.toString() else "") { v -> saveFor(k) { it.copy(totalKwh = v ?: -1) } })
                 if (!s.closed) addView(ui.label("⟳", 22f, ui.muted).apply { setPadding(ui.dp(12), 0, 0, 0); setOnClickListener { fetchCabinet(silent = false) } })
             })
             addView(ui.label(when {
                 busy -> "отримую з кабінету…"
                 fromCabinet != null -> "кабінет: $fromCabinet кВт·год"
-                BoxesSecrets(this@BoxesActivity).complete -> "у кабінеті ще немає цього місяця"
+                (BoxesSecrets.open(this@BoxesActivity)?.complete == true) -> "у кабінеті ще немає цього місяця"
                 else -> "кабінет не налаштовано — введи вручну"
             }, 12f, ui.muted))
             addView(LinearLayout(this@BoxesActivity).apply {
@@ -114,7 +127,7 @@ class BoxesActivity : Activity() {
                 addView(ui.label("Ціна, ₴/кВт·год з ПДВ", 15f), LinearLayout.LayoutParams(0, -2, 1f))
                 val uah = if (s.priceKopVat > 0) "%.2f".format(java.util.Locale.ROOT, s.priceKopVat / 100) else ""
                 if (s.closed) addView(ui.label(uah.replace('.', ','), 18f, bold = true))
-                else addView(decimalField(uah) { v -> save(sheet(store.ledger).copy(priceKopVat = (v ?: 0.0) * 100)); refreshPreview() })
+                else addView(decimalField(uah) { v -> saveFor(k) { it.copy(priceKopVat = (v ?: 0.0) * 100) } })
             })
             addView(ui.label(if (tarifyPrice(month) != null) "з «Тарифів»: ІІ клас, ${name(key)}" else "у «Тарифах» немає ціни на цей місяць — введи з рахунку", 12f, ui.muted))
         })
@@ -131,9 +144,7 @@ class BoxesActivity : Activity() {
                     addView(ui.label("попередній: ${last.second} (${name(last.first)})", 12f, ui.muted))
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 if (s.closed) addView(ui.label(s.readings[b.id]?.toString() ?: "не подав", 15f, if (s.readings[b.id] == null) ui.warn else ui.text))
-                else addView(numberField(s.readings[b.id]?.toString() ?: "", hint = "не подав") { v ->
-                    val cur = sheet(store.ledger); save(cur.copy(readings = cur.readings + (b.id to v))); refreshPreview()
-                })
+                else addView(numberField(s.readings[b.id]?.toString() ?: "", hint = "не подав") { v -> saveFor(k) { it.copy(readings = it.readings + (b.id to v)) } })
             })
         }
         body.addView(boxCard)
@@ -176,6 +187,7 @@ class BoxesActivity : Activity() {
     }
 
     private fun closeMonth() {
+        commitFields()
         val l = store.ledger
         val s = sheet(l)
         val problems = if (s.totalKwh < 0) listOf("загальне споживання не задано") else Boxes.problems(l.copy(months = (l.months.filter { it.month != key } + s)), key)
@@ -190,38 +202,29 @@ class BoxesActivity : Activity() {
             .setNegativeButton("Скасувати", null).show()
     }
 
-    /** Undo the latest close (a typo); earlier months stay as they are. Restores what that close changed in the missed months. */
+    /** Undo the latest close (a typo): core restores exactly what that close resolved in missed months. */
     private fun reopen() {
-        val l = store.ledger
-        val s = l.months.first { it.month == key }
-        val late = s.adjustments.map { it.forMonth }.toSet()
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Скасувати закриття ${name(key)}?")
-            .setPositiveButton("Так") { _, _ ->
-                val lateBoxes = s.readings.filterValues { it != null }.keys
-                store.ledger = l.copy(months = l.months.map { m ->
-                    when {
-                        m.month == key -> m.copy(closed = false, kwh = emptyMap(), kop = emptyMap(), estimated = emptySet(), adjustments = emptyList(), deltas = emptyMap())
-                        m.month in late -> m.copy(estimated = m.estimated + lateBoxes.filter { m.readings[it] == null }, deltas = m.deltas.filterKeys { m.readings[it] != null || it !in lateBoxes })
-                        else -> m
-                    }
-                })
-                show()
-            }.setNegativeButton("Ні", null).show()
+            .setPositiveButton("Так") { _, _ -> store.ledger = Boxes.reopen(store.ledger, key); show() }
+            .setNegativeButton("Ні", null).show()
     }
 
     private fun fetchCabinet(silent: Boolean) {
         if (busy) return
-        if (!BoxesSecrets(this).complete) { if (!silent) settings(); return }
+        if (!(BoxesSecrets.open(this)?.complete == true)) { if (!silent) settings(); return }
         busy = true; show()
         Thread {
             val m = CabinetClient.monthlyKwh(this)
             runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
                 busy = false
                 if (m != null) {
+                    val previous = store.cabinet
                     store.cabinet = m
                     val cur = store.ledger.months.firstOrNull { it.month == key }
-                    if (cur != null && !cur.closed && m[key] != null) save(cur.copy(totalKwh = m.getValue(key)))
+                    // Replace only an empty total or the cabinet's own earlier value — never one typed by hand.
+                    if (cur != null && !cur.closed && m[key] != null && (cur.totalKwh < 0 || cur.totalKwh == previous[key])) save(cur.copy(totalKwh = m.getValue(key)))
                 } else if (!silent) android.widget.Toast.makeText(this, "Не вдалося отримати з кабінету — перевір дані входу або введи вручну", android.widget.Toast.LENGTH_LONG).show()
                 show()
             }
@@ -239,12 +242,15 @@ class BoxesActivity : Activity() {
         setText(value.replace('.', ',')); inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL; minEms = 4; gravity = Gravity.END
         setTextColor(ui.text); background = ui.round(ui.field, 10); setPadding(ui.dp(10), ui.dp(6), ui.dp(10), ui.dp(6))
         fun v() = text.toString().trim().replace(',', '.').toDoubleOrNull()
-        setOnFocusChangeListener { _, has -> if (!has) onChange(v()) }
-        setOnEditorActionListener { _, _, _ -> onChange(v()); false }
+        val initial = text.toString()
+        // Keep the stored precise price unless the user actually edited the 2-decimal text.
+        setOnFocusChangeListener { _, has -> if (!has && text.toString() != initial) onChange(v()) }
+        setOnEditorActionListener { _, _, _ -> if (text.toString() != initial) onChange(v()); false }
     }
 
     private fun settings() {
-        val sec = BoxesSecrets(this)
+        val sec = BoxesSecrets.open(this)
+        if (sec == null) { android.widget.Toast.makeText(this, "Захищене сховище недоступне — кабінет не налаштувати", android.widget.Toast.LENGTH_LONG).show() }
         val l = store.ledger
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(4)); setBackgroundColor(ui.card) }
         fun field(v: String, hint: String, type: Int) = EditText(this).apply {
@@ -253,9 +259,9 @@ class BoxesActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) }
         }
         box.addView(ui.label("Кабінет обленерго (my.oe.if.ua) — лише на цьому телефоні, зашифровано", 13f, ui.muted))
-        val email = field(sec.email, "Email", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
-        val pass = field(sec.password, "Пароль", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        val consumer = field(sec.consumer, "№ споживача (з адреси …/consumers/<№>/…)", InputType.TYPE_CLASS_NUMBER)
+        val email = field(sec?.email ?: "", "Email", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        val pass = field(sec?.password ?: "", "Пароль", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val consumer = field(sec?.consumer ?: "", "№ споживача (з адреси …/consumers/<№>/…)", InputType.TYPE_CLASS_NUMBER)
         box.addView(email); box.addView(pass); box.addView(consumer)
 
         var mode = l.mode
@@ -288,9 +294,11 @@ class BoxesActivity : Activity() {
             .setTitle("Налаштування «Боксів»")
             .setView(android.widget.ScrollView(this).apply { addView(box) })
             .setPositiveButton("Зберегти") { _, _ ->
-                sec.email = email.text.toString().trim(); sec.password = pass.text.toString(); sec.consumer = consumer.text.toString().trim()
-                val boxes = rows.mapNotNull { (id, r, _) ->
-                    val n = r.first.text.toString().trim().ifEmpty { return@mapNotNull null }
+                sec?.let { it.email = email.text.toString().trim(); it.password = pass.text.toString(); it.consumer = consumer.text.toString().trim() }
+                val boxes = rows.mapNotNull { (id, r, used) ->
+                    val old = l.boxes.firstOrNull { it.id == id }
+                    // A box with closed months stays (its charges are history); only its name can change.
+                    val n = r.first.text.toString().trim().ifEmpty { if (used && old != null) old.name else return@mapNotNull null }
                     val start = r.second.text.toString().trim().toIntOrNull() ?: return@mapNotNull null
                     val m = r.third.text.toString().trim().takeIf { runCatching { YearMonth.parse(it) }.isSuccess } ?: return@mapNotNull null
                     Box(id, n, start, m)
