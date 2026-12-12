@@ -74,4 +74,24 @@ class ScreenModelTest {
         assertEquals("вимкнуть через 1 год", build(7, 0).elapsed)
         assertEquals(null, build(15, 0, fetched = ms(12, 0)).elapsed) // stale: no confident numbers
     }
+
+    private fun tomorrow(d: List<Day>?, fetched: Long? = ms(11, 0)) = ScreenModel.tomorrow("6.2", d, fetched, at(11, 20))
+
+    @Test fun tomorrowRingHasNoBulbNoMarkerAndBrightArcs() {
+        val d = days + Day("2026-12-03", listOf(Outage(0, 150), Outage(720, 960)), listOf(Outage(960, 990)))
+        val s = tomorrow(d)
+        assertEquals("none", s.bulb); assertEquals("завтра", s.stateText); assertNull(s.nowMin)
+        assertEquals(listOf(Arc(0, 150, ScreenModel.OUTAGE), Arc(720, 960, ScreenModel.OUTAGE), Arc(960, 990, ScreenModel.OUTAGE, dashed = true)), s.arcs)
+        assertEquals("Черга 6.2 · завтра 03.12", s.line1)
+        assertEquals("перше: 00:00–02:30", s.line2)
+        assertNull(s.elapsed)
+    }
+
+    @Test fun tomorrowWithoutDataOrEmptyOrStale() {
+        assertEquals("розкладу ще немає", tomorrow(days).line2)
+        assertEquals("відключень не заплановано", tomorrow(days + Day("2026-12-03", emptyList())).line2)
+        val stale = tomorrow(days + Day("2026-12-03", listOf(Outage(0, 150))), fetched = ms(8, 0))
+        assertEquals("оновлено 08:00 · дані застарілі", stale.line2); assertTrue(stale.line2Warn)
+        assertTrue(stale.arcs.all { it.color == ScreenModel.GREY })
+    }
 }

@@ -54,13 +54,14 @@ object RingPainter {
                 p.style = Paint.Style.STROKE; p.strokeWidth = 5f; p.color = grey; c.drawPath(bulbPath, p)
                 p.strokeCap = Paint.Cap.ROUND; c.drawLine(142f, 236f, 220f, 118f, p); bars(c, p, grey)
             }
+            "none" -> {} // another day: no current state to show
             else -> {
                 p.color = color("#2A2F36"); c.drawPath(bulbPath, p); bars(c, p, color("#4A525C"))
                 p.color = color("#C9D1DA"); p.textSize = 52f; p.isFakeBoldText = true; c.drawText("?", 180f, 180f, p)
             }
         }
         p.style = Paint.Style.FILL; p.color = color(s.stateColor); p.textSize = 21f; p.isFakeBoldText = true
-        c.drawText(s.stateText, 180f, 268f, p)
+        if (s.bulb == "none") { p.textSize = 30f; c.drawText(s.stateText, 180f, 190f, p) } else c.drawText(s.stateText, 180f, 268f, p)
         c.restore()
     }
 

@@ -40,6 +40,10 @@ class SvitloActivity : Activity() {
     private var mode = "account"
     private var operator = Operators.PE
     private var refreshing = false
+    private var showTomorrow = false
+    private lateinit var todayCard: LinearLayout
+    private lateinit var tomorrowCard: LinearLayout
+    private lateinit var todayRows: LinearLayout
     private var refreshStartedAt = 0L
 
     private val past = Color.parseColor("#7A4A2A")
@@ -84,10 +88,16 @@ class SvitloActivity : Activity() {
         now.addView(legend, LinearLayout.LayoutParams(-1, -2)); now.addView(source, LinearLayout.LayoutParams(-1, -2))
         root.addView(now)
 
-        val tm = ui.cardBox()
-        tm.addView(ui.label("Завтра", 17f, bold = true))
+        // «Сьогодні» / «Завтра»: tap a section and the ring above draws that day.
+        todayCard = ui.cardBox().apply { setOnClickListener { if (showTomorrow) { showTomorrow = false; show() } } }
+        todayCard.addView(ui.label("Сьогодні", 17f, bold = true))
+        todayRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(6), 0, 0) }
+        todayCard.addView(todayRows); root.addView(todayCard)
+
+        tomorrowCard = ui.cardBox().apply { setOnClickListener { if (!showTomorrow) { showTomorrow = true; show() } } }
+        tomorrowCard.addView(ui.label("Завтра", 17f, bold = true))
         tomorrow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(6), 0, 0) }
-        tm.addView(tomorrow); root.addView(tm)
+        tomorrowCard.addView(tomorrow); root.addView(tomorrowCard)
 
 
         root.addView(settingsCard())
@@ -109,7 +119,12 @@ class SvitloActivity : Activity() {
         val stored = data.load()
         val queue = stored?.first ?: data.resolved ?: settings.get()?.queue ?: ""
         val st = PowerState.compute(stored?.second, now.toLocalDate(), now.hour * 60 + now.minute, System.currentTimeMillis(), stored?.third)
-        val sc = ScreenModel.build(settings.get() != null, queue, stored?.second, stored?.third, now, refreshing, data.error)
+        val sc = if (showTomorrow) ScreenModel.tomorrow(queue, stored?.second, stored?.third, now)
+            else ScreenModel.build(settings.get() != null, queue, stored?.second, stored?.third, now, refreshing, data.error)
+        fun outline(card: LinearLayout, on: Boolean) {
+            card.background = ui.round(ui.card).apply { if (on) setStroke(ui.dp(2), ui.accent) }
+        }
+        outline(todayCard, !showTomorrow); outline(tomorrowCard, showTomorrow)
         ring.screen = sc
         if (refreshing && refreshIcon.animation == null) refreshIcon.startAnimation(android.view.animation.RotateAnimation(0f, 360f,
             android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f, android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f).apply {
@@ -125,19 +140,30 @@ class SvitloActivity : Activity() {
         source.visibility = if (beta) android.view.View.VISIBLE else android.view.View.GONE
         SvitloWidget.updateAll(this)
 
-        tomorrow.removeAllViews()
-        val date = now.toLocalDate().plusDays(1)
-        val day = stored?.second?.firstOrNull { it.date == date.toString() }
+        val stale = stored != null && st.reason == "stale"
+        renderDay(todayRows, now.toLocalDate(), stored?.second, now.hour * 60 + now.minute, stale)
+        renderDay(tomorrow, now.toLocalDate().plusDays(1), stored?.second, null, stale)
+
+        refreshFound()
+    }
+
+    /** One day as rows: outage time (+ switching tail), its hours, and power hours until the next one. Past rows dimmed. */
+    private fun renderDay(box: LinearLayout, date: java.time.LocalDate, days: List<ua.wristhub.core.svitlo.Day>?, nowMin: Int?, stale: Boolean) {
+        box.removeAllViews()
+        val day = days?.firstOrNull { it.date == date.toString() }
         val head = "%02d.%02d".format(date.dayOfMonth, date.monthValue)
         when {
-            day == null -> tomorrow.addView(ui.label("$head · розкладу ще немає", 15f, ui.muted))
-            day.outages.isEmpty() -> tomorrow.addView(ui.label("$head · відключень не заплановано", 15f, ui.ok))
+            day == null -> box.addView(ui.label("$head · розкладу ще немає", 15f, ui.muted))
+            day.outages.isEmpty() -> box.addView(ui.label("$head · відключень не заплановано", 15f, ui.ok))
             else -> {
-                // Per outage: its hours (empty red bulb) and the hours of power until the next one (lit green bulb).
                 val rows = DayPlan.rows(day.outages, day.maybe)
-                tomorrow.addView(ui.label("$head · без світла ${DayPlan.hours(rows.sumOf { it.offMinutes })} год", 14f, ui.muted))
+                box.addView(ui.label("$head · без світла ${DayPlan.hours(rows.sumOf { it.offMinutes })} год", 14f, ui.muted))
                 rows.forEach { r ->
-                    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0) }
+                    val past = nowMin != null && r.tailTo <= nowMin
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0)
+                        alpha = if (past) 0.4f else 1f
+                    }
                     row.addView(ui.label("", 18f, ui.accent, bold = true).apply {
                         // Switching tail («може не бути»): small «⋯13:00» after the certain end.
                         val main = "${PowerState.hhmm(r.outage.from)} – ${PowerState.hhmm(r.outage.to)}"
@@ -150,13 +176,11 @@ class SvitloActivity : Activity() {
                     row.addView(hoursCell(R.drawable.ic_bulb_off, DayPlan.hours(r.offMinutes), Color.parseColor("#FF5A4F"), plusSlot = false, plus = false))
                     row.addView(if (r.lightMinutes > 0) hoursCell(R.drawable.ic_bulb_on, DayPlan.hours(r.lightMinutes), ui.ok, plusSlot = true, plus = r.openEnded)
                         else hoursCell(null, "", ui.ok, plusSlot = true, plus = false))
-                    tomorrow.addView(row)
+                    box.addView(row)
                 }
             }
         }
-        if (stored != null && st.reason == "stale" && day != null) tomorrow.addView(ui.label("дані застарілі — може змінитися", 13f, ui.warn).apply { setPadding(0, ui.dp(6), 0, 0) })
-
-        refreshFound()
+        if (stale && day != null) box.addView(ui.label("дані застарілі — може змінитися", 13f, ui.warn).apply { setPadding(0, ui.dp(6), 0, 0) })
     }
 
     /**

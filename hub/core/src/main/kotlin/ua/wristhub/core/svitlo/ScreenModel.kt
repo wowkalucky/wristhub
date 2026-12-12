@@ -80,6 +80,24 @@ object ScreenModel {
             line1, updated, false, short, remaining, elapsed)
     }
 
+    /** Tomorrow's ring (port of the watch's dayOffset = 1 view): no bulb, no «now», all outages bright. */
+    fun tomorrow(queue: String, days: List<Day>?, fetchedAt: Long?, now: ZonedDateTime): Screen {
+        val date = now.toLocalDate().plusDays(1)
+        val day = days?.firstOrNull { it.date == date.toString() }
+        val line1 = "Черга $queue · завтра %02d.%02d".format(date.dayOfMonth, date.monthValue)
+        val stale = fetchedAt == null || now.toInstant().toEpochMilli() - fetchedAt > PowerState.STALE_MS
+        fun arcs(color: String) = (day?.outages?.map { Arc(it.from, it.to, color) } ?: emptyList()) +
+            (day?.maybe?.map { Arc(it.from, it.to, color, dashed = true) } ?: emptyList())
+        if (stale) return Screen("none", "завтра", NEUTRAL, TRACK_DIM, arcs(GREY), null, line1,
+            PowerState.updatedLine(fetchedAt, now) + " · дані застарілі", true, "дані застарілі", null)
+        val line2 = when {
+            day == null -> "розкладу ще немає"
+            day.outages.isEmpty() -> "відключень не заплановано"
+            else -> "перше: " + PowerState.hhmm(day.outages[0].from) + "–" + PowerState.hhmm(day.outages[0].to)
+        }
+        return Screen("none", "завтра", NEUTRAL, TRACK, arcs(OUTAGE), null, line1, line2, false, line2, null)
+    }
+
     /** Minutes the current state has lasted, looking into yesterday when it started there; null when unknown. */
     private fun since(days: List<Day>, today: String, yesterday: String, nowMin: Int, on: Boolean): Int? {
         val t = days.firstOrNull { it.date == today }?.outages ?: return null
