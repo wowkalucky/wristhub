@@ -23,6 +23,9 @@ object SvitloJob {
         val app = ctx.applicationContext
         val prefs = CalendarPrefs(app)
         val rebuildNow = rebuild || prefs.pendingRebuild
+        // Settings changed: drop the old configuration's upcoming events first — even if the fetch below
+        // fails or the new operator has not published tomorrow yet, they must not keep reminding.
+        if (prefs.pendingReset) CalendarSync(app).reset()?.let { n -> prefs.pendingReset = false; HubLog.add("календар: нова конфігурація, прибрано $n") }
         val status = try {
             val relay = HttpRelay(UrlConnectionTransport(), PrefsResponseCache(app)) { System.currentTimeMillis() }
             val settingsStore = PrefsSettingsStore(app)

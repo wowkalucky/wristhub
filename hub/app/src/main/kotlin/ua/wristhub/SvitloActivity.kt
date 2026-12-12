@@ -240,7 +240,7 @@ class SvitloActivity : Activity() {
         val formHint = ui.label("", 13f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0); visibility = android.view.View.GONE }
         val save = ui.pill("Зберегти", true) {
             val s = SvitloSettings.fromInput(mode, input.text.toString(), operator) ?: return@pill
-            if (s != settings.get()) data.clear()
+            if (s != settings.get()) { data.clear(); cal.pendingReset = true }
             settings.set(s); found.setTextColor(ui.muted); found.text = "Перевіряю…"
             refreshing = true; refreshStartedAt = System.currentTimeMillis(); sync(); show()
         }
