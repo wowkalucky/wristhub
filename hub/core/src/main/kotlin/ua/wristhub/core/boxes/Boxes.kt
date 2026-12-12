@@ -64,3 +64,127 @@ object Money {
         return "$sign$grivni,%02d ₴".format(a % 100)
     }
 }
+
+@kotlinx.serialization.Serializable
+data class Box(val id: String, val name: String, val startReading: Int, val startMonth: String /*YYYY-MM: reading at the end of it*/)
+
+/** A correction for an earlier closed month, carried in the month where it became known. */
+@kotlinx.serialization.Serializable
+data class Adjustment(val boxId: String, val kop: Long, val forMonth: String, val note: String)
+
+/** One month. [readings]: whole kWh, null/absent = не подав. Once [closed], [kwh]/[kop] never change. */
+@kotlinx.serialization.Serializable
+data class MonthSheet(
+    val month: String,
+    val totalKwh: Int,
+    val priceKopVat: Double,
+    val readings: Map<String, Int?>,
+    val closed: Boolean = false,
+    val kwh: Map<String, Int> = emptyMap(),
+    val kop: Map<String, Long> = emptyMap(),
+    val estimated: Set<String> = emptySet(),
+    val adjustments: List<Adjustment> = emptyList(),
+    val deltas: Map<String, Int?> = emptyMap(), // sub-meter kWh used when closing (null = не подав)
+)
+
+@kotlinx.serialization.Serializable
+data class Ledger(val boxes: List<Box>, val mode: DiffMode = DiffMode.EQUAL, val months: List<MonthSheet> = emptyList())
+
+object LedgerCodec {
+    private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    fun encode(l: Ledger): String = json.encodeToString(Ledger.serializer(), l)
+    fun decode(s: String?): Ledger? = try { if (s == null) null else json.decodeFromString(Ledger.serializer(), s) } catch (e: Exception) { null }
+}
+
+data class YearRow(val box: Box, val perMonthKop: List<Long?>, val chargedKop: Long, val adjustKop: Long, val totalKop: Long)
+data class YearReport(val rows: List<YearRow>, val months: List<String>)
+
+object Boxes {
+    private fun ym(s: String) = java.time.YearMonth.parse(s)
+    private val monthsUa = listOf("січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень")
+    fun monthName(m: String) = ym(m).let { "${monthsUa[it.monthValue - 1]} ${it.year}" }
+
+    /** Last known reading of [boxId] strictly before [before]: from closed months, else the box's start. */
+    fun lastReading(l: Ledger, boxId: String, before: String): Pair<String, Int> {
+        l.months.filter { it.closed && ym(it.month) < ym(before) }.sortedByDescending { ym(it.month) }.forEach { s ->
+            s.readings[boxId]?.let { return s.month to it }
+        }
+        val b = l.boxes.first { it.id == boxId }
+        return b.startMonth to b.startReading
+    }
+
+    /** Reasons the month cannot be closed yet (empty = ok). */
+    fun problems(l: Ledger, month: String): List<String> {
+        val s = l.months.firstOrNull { it.month == month } ?: return listOf("немає такого місяця")
+        val out = mutableListOf<String>()
+        if (s.totalKwh < 0) out += "загальне споживання не задано"
+        if (s.priceKopVat <= 0) out += "ціна не задана"
+        l.boxes.forEach { b ->
+            val r = s.readings[b.id] ?: return@forEach
+            val last = lastReading(l, b.id, month).second
+            if (r < last) out += "${b.name}: показник менший за попередній ($last)"
+        }
+        return out
+    }
+
+    private fun allocate(l: Ledger, s: MonthSheet, deltas: Map<String, Int?>): Pair<Map<String, Int>, Map<String, Long>> {
+        val ids = l.boxes.map { it.id }
+        val kwh = Allocation.month(s.totalKwh, ids.map { deltas[it] }, l.mode).kwh
+        val kop = Money.split(Money.bill(s.totalKwh, s.priceKopVat), kwh)
+        return ids.zip(kwh).toMap() to ids.zip(kop).toMap()
+    }
+
+    /** Closes [month]; a late reading spreads over the missed months and their corrections land here as adjustments. */
+    fun close(l: Ledger, month: String): Ledger {
+        val sheet = l.months.first { it.month == month }
+        require(!sheet.closed) { "місяць уже закрито" }
+        require(problems(l, month).isEmpty()) { problems(l, month).joinToString("; ") }
+        val deltas = mutableMapOf<String, Int?>()
+        val lateShares = mutableMapOf<String, Map<String, Int>>() // boxId → (missed month → kWh)
+        l.boxes.forEach { b ->
+            val r = sheet.readings[b.id]
+            if (r == null) { deltas[b.id] = null; return@forEach }
+            val (lastMonth, lastValue) = lastReading(l, b.id, month)
+            val gap = l.months.filter { it.closed && b.id in it.estimated && ym(it.month) > ym(lastMonth) && ym(it.month) < ym(month) }
+                .sortedBy { ym(it.month) }
+            val a = (r - lastValue).toLong()
+            if (gap.isEmpty()) { deltas[b.id] = a.toInt(); return@forEach }
+            val parts = splitInt(a, gap.map { it.totalKwh.toLong() } + sheet.totalKwh.toLong())
+            deltas[b.id] = parts.last().toInt()
+            lateShares[b.id] = gap.map { it.month }.zip(parts.dropLast(1).map { it.toInt() }).toMap()
+        }
+        val (kwh, kop) = allocate(l, sheet, deltas)
+        val adjustments = mutableListOf<Adjustment>()
+        var months = l.months
+        // Re-allocate each missed month with the newly known shares; keep its charges, record the differences here.
+        lateShares.values.flatMap { it.keys }.distinct().sortedBy { ym(it) }.forEach { g ->
+            val gs = months.first { it.month == g }
+            val known = lateShares.filterValues { g in it }.mapValues { it.value.getValue(g) }
+            // Others keep the deltas this month was closed with (a box that was itself late there keeps its share).
+            val gDeltas = l.boxes.associate { b -> b.id to (known[b.id] ?: if (b.id in gs.estimated) null else gs.deltas[b.id]) }
+            val newKop = allocate(l, gs, gDeltas).second
+            val who = known.keys.joinToString(", ") { id -> l.boxes.first { it.id == id }.name }
+            l.boxes.forEach { b ->
+                // Compare with what this box effectively owes for g so far: charged + earlier corrections for g.
+                val earlier = months.flatMap { it.adjustments }.filter { it.forMonth == g && it.boxId == b.id }.sumOf { it.kop }
+                val diff = newKop.getValue(b.id) - (gs.kop[b.id] ?: 0L) - earlier
+                if (diff != 0L) adjustments += Adjustment(b.id, diff, g, "$who подав пізно за ${monthName(g)}")
+            }
+            months = months.map { if (it.month == g) it.copy(estimated = it.estimated - known.keys, deltas = it.deltas + known) else it }
+        }
+        val closed = sheet.copy(closed = true, kwh = kwh, kop = kop, estimated = deltas.filterValues { it == null }.keys,
+            adjustments = adjustments, deltas = deltas)
+        return l.copy(months = months.map { if (it.month == month) closed else it })
+    }
+
+    fun yearly(l: Ledger, year: Int): YearReport {
+        val sheets = l.months.filter { it.closed && ym(it.month).year == year }.sortedBy { ym(it.month) }
+        val rows = l.boxes.map { b ->
+            val per = sheets.map { it.kop[b.id] }
+            val charged = per.sumOf { it ?: 0L }
+            val adjust = sheets.sumOf { s -> s.adjustments.filter { it.boxId == b.id }.sumOf { it.kop } }
+            YearRow(b, per, charged, adjust, charged + adjust)
+        }
+        return YearReport(rows, sheets.map { it.month })
+    }
+}
