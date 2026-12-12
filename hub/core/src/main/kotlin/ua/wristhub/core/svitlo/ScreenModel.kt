@@ -17,7 +17,7 @@ data class Screen(
     val line2Warn: Boolean,
     val short: String, // one-line summary for the widget
     val minutesToChange: Int?, // until the next on/off switch, when known
-    val elapsed: String? = null, // «без світла 1 год 10 хв · увімкнуть через 2 год 20 хв»
+    val elapsed: String? = null, // «нема вже 1 год 10 хв · буде через 2 год 20 хв»
 )
 
 object ScreenModel {
@@ -63,7 +63,7 @@ object ScreenModel {
         if (st.kind == "maybe") {
             val left = n!!.atMin - nowMin
             return Screen("off", "вмикають…", OFF, TRACK, arcs, nowMin, line1, updated, false,
-                "з'явиться до " + PowerState.hhmm(n.atMin % 1440), left, "світло з'явиться через " + duration(left))
+                "з'явиться до " + PowerState.hhmm(n.atMin % 1440), left, "буде через " + duration(left))
         }
         val short = when {
             n == null -> if (st.reason == "empty") "без відключень" else "світло є"
@@ -73,8 +73,8 @@ object ScreenModel {
         val remaining = n?.let { it.dayOffset * 1440 + it.atMin - nowMin }
         val since = since(days, now.toLocalDate().toString(), now.toLocalDate().minusDays(1).toString(), nowMin, on)
         val elapsed = listOfNotNull(
-            since?.let { (if (on) "світло є " else "без світла ") + duration(it) },
-            remaining?.let { (if (on) "вимкнуть через " else "увімкнуть через ") + duration(it) },
+            since?.let { (if (on) "є вже " else "нема вже ") + duration(it) },
+            remaining?.let { (if (on) "зникне через " else "буде через ") + duration(it) },
         ).joinToString(" · ").ifEmpty { null }
         return Screen(st.kind, if (on) "світло є" else "немає світла", if (on) ON else OFF, TRACK, arcs, nowMin,
             line1, updated, false, short, remaining, elapsed)

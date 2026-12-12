@@ -81,7 +81,10 @@ class SvitloActivity : Activity() {
         now.addView(ring, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = ui.dp(24); rightMargin = ui.dp(24) })
         line1 = ui.label("", 20f, bold = true).apply { gravity = Gravity.CENTER }
         line2 = ui.label("", 15f, ui.muted).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(4), 0, 0) }
-        elapsed = ui.label("", 16f).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, 0) }
+        elapsed = ui.label("", 16f).apply {
+            gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, 0)
+            maxLines = 1; setAutoSizeTextTypeUniformWithConfiguration(11, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP) // always one line
+        }
         now.addView(line1, LinearLayout.LayoutParams(-1, -2)); now.addView(elapsed, LinearLayout.LayoutParams(-1, -2)); now.addView(line2, LinearLayout.LayoutParams(-1, -2))
         legend = ui.label("▬ відключення    ┅ може не бути (перемикання)", 12f, ui.muted).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(8), 0, 0) }
         source = ui.label("", 12f, ui.muted).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(4), 0, 0) }
