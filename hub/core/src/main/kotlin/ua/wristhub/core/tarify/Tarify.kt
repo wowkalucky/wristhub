@@ -200,3 +200,22 @@ object TariffModel {
         return PriceCard(title, subtitle, money(kop(cur), p.vat), note, null, null, next, "ціна на $monthName", exact == null)
     }
 }
+
+/** Household page + the non-household index, then the two newest month pages (current and, once published, next). */
+class TariffFetch(private val relay: ua.wristhub.core.HttpRelay) {
+    private fun get(url: String): String? =
+        relay.execute("tarify", setOf(PretUrls.HOST), ua.wristhub.core.HttpReq("GET", url))
+            .takeIf { it.error == null && it.code in 200..299 }?.body
+
+    fun fetch(): TariffData? {
+        var at = 0L
+        val home = relay.execute("tarify", setOf(PretUrls.HOST), ua.wristhub.core.HttpReq("GET", PretUrls.HOME))
+        if (home.error == null) at = home.fetchedAt
+        val household = home.takeIf { it.error == null && it.code in 200..299 }?.let { PretParse.household(it.body) }
+        val links = get(PretUrls.NONHH_INDEX)?.let { PretParse.monthLinks(it) } ?: emptyList()
+        val months = links.take(2).mapNotNull { l -> get(PretUrls.month(l.id))?.let { PretParse.nonHousehold(it) } }
+            .sortedByDescending { it.month }
+        if (household == null && months.isEmpty()) return null
+        return TariffData(household, months, at)
+    }
+}
