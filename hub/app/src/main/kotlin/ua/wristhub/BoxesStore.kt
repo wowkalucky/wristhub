@@ -44,8 +44,8 @@ class BoxesStore(ctx: Context) {
 /** Logs in with a fresh cookie session and reads monthly kWh. Blocking; null on any failure. */
 object CabinetClient {
     fun monthlyKwh(ctx: Context): Map<String, Int>? {
-        val s = BoxesSecrets.open(ctx) ?: return null
-        if (!s.complete) return null
+        val s = BoxesSecrets.open(ctx) ?: return null.also { HubLog.add("кабінет: захищене сховище недоступне") }
+        if (!s.complete) return null.also { HubLog.add("кабінет: не всі дані входу заповнені") }
         return try {
             val cookies = CookieManager()
             fun open(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -58,7 +58,7 @@ object CabinetClient {
             }
             fun get(url: String): String { val c = open(url); val b = c.inputStream.bufferedReader().use { it.readText() }; keep(c); c.disconnect(); return b }
 
-            val token = OeCabinet.token(get(OeCabinet.loginUrl(s.consumer))) ?: return null
+            val token = OeCabinet.token(get(OeCabinet.loginUrl(s.consumer))) ?: return null.also { HubLog.add("кабінет: форма входу не знайдена") }
             val post = open(OeCabinet.loginUrl(s.consumer)).apply {
                 requestMethod = "POST"; doOutput = true
                 setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
@@ -66,8 +66,9 @@ object CabinetClient {
             fun e(v: String) = URLEncoder.encode(v, "UTF-8")
             post.outputStream.use { it.write("__RequestVerificationToken=${e(token)}&Email=${e(s.email)}&Password=${e(s.password)}&RememberMe=false".toByteArray()) }
             val code = post.responseCode; keep(post); post.disconnect()
-            if (code != 302) return null // wrong password → the form comes back with 200
+            if (code != 302) return null.also { HubLog.add("кабінет: вхід не вдався (код $code) — перевір email і пароль") } // wrong password → the form comes back with 200
             OeCabinet.monthlyKwh(get(OeCabinet.calculationsUrl(s.consumer))).takeIf { it.isNotEmpty() }
-        } catch (e: Exception) { null }
+                .also { HubLog.add(if (it == null) "кабінет: немає таблиці споживання — перевір № споживача" else "кабінет: отримано ${it.size} міс.") }
+        } catch (e: Exception) { HubLog.add("кабінет: помилка ${e.javaClass.simpleName}"); null }
     }
 }
