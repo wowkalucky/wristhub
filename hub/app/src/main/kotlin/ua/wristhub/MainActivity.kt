@@ -116,7 +116,17 @@ class MainActivity : Activity() {
 
         val up = ui.cardBox()
         val upRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        updateLine = ui.label("", 14f, ui.muted)
+        updateLine = ui.label("", 14f, ui.muted).apply {
+            var taps = 0; var last = 0L
+            setOnClickListener {
+                val t = System.currentTimeMillis(); taps = if (t - last < 1500) taps + 1 else 1; last = t
+                if (taps >= 7) {
+                    taps = 0; Lab.setUnlocked(this@MainActivity, !Lab.unlocked(this@MainActivity))
+                    android.widget.Toast.makeText(this@MainActivity, if (Lab.unlocked(this@MainActivity)) "Лабораторію відкрито" else "Лабораторію сховано", android.widget.Toast.LENGTH_SHORT).show()
+                    build()
+                }
+            }
+        }
         upRow.addView(updateLine, LinearLayout.LayoutParams(0, -2, 1f))
         updateButton = ui.pill("Перевірити", false, 14f) { onUpdateClick() }
         upRow.addView(updateButton)
@@ -125,11 +135,30 @@ class MainActivity : Activity() {
         up.addView(updateNotes)
         root.addView(up)
 
-        log = ui.label("", 11f, ui.muted).apply { setTextIsSelectable(true); setPadding(0, ui.dp(16), 0, 0); visibility = View.GONE }
-        root.addView(ui.label("Журнал ▾", 13f, ui.muted).apply {
-            setPadding(0, ui.dp(16), 0, 0); setOnClickListener { log.visibility = if (log.visibility == View.GONE) View.VISIBLE else View.GONE }
+        if (Lab.unlocked(this)) root.addView(ui.cardBox().apply {
+            addView(ui.label("Лабораторія", 17f, ui.accent, bold = true))
+            addView(ui.label("Особисте й експериментальне. Сховати — 7 тапів по версії.", 12f, ui.muted))
+            Lab.features.forEach { f ->
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(10), 0, 0)
+                    addView(LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(ui.label(f.title, 15f)); addView(ui.label(f.note, 12f, ui.muted))
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(android.widget.Switch(this@MainActivity).apply {
+                        isChecked = Lab.raw(this@MainActivity, f.key)
+                        setOnCheckedChangeListener { _, on -> Lab.set(this@MainActivity, f.key, on); build() }
+                    })
+                })
+            }
         })
-        root.addView(log)
+        log = ui.label("", 11f, ui.muted).apply { setTextIsSelectable(true); setPadding(0, ui.dp(16), 0, 0); visibility = View.GONE }
+        if (Lab.on(this, "log")) {
+            root.addView(ui.label("Журнал ▾", 13f, ui.muted).apply {
+                setPadding(0, ui.dp(16), 0, 0); setOnClickListener { log.visibility = if (log.visibility == View.GONE) View.VISIBLE else View.GONE }
+            })
+            root.addView(log)
+        }
         setContentView(ui.page(root))
         refreshStatus()
     }
