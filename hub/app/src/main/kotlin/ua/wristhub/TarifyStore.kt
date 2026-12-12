@@ -1,0 +1,57 @@
+package ua.wristhub
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import ua.wristhub.core.HttpRelay
+import ua.wristhub.core.InMemoryResponseCache
+import ua.wristhub.core.tarify.MeterCodec
+import ua.wristhub.core.tarify.MeterPoint
+import ua.wristhub.core.tarify.TariffCodec
+import ua.wristhub.core.tarify.TariffData
+import ua.wristhub.core.tarify.TariffFetch
+import java.util.concurrent.TimeUnit
+
+/** «Тарифи»: the user's metering points and the last good prices. A failed fetch never overwrites them. */
+class TarifyStore(ctx: Context) {
+    private val p = ctx.applicationContext.getSharedPreferences("tarify", Context.MODE_PRIVATE)
+    var meters: List<MeterPoint>
+        get() = MeterCodec.decode(p.getString("meters", null))
+        set(v) = p.edit().putString("meters", MeterCodec.encode(v)).apply()
+    val data: TariffData? get() = TariffCodec.decode(p.getString("data", null))
+    fun save(d: TariffData) = p.edit().putString("data", TariffCodec.encode(d)).apply()
+    var lastError: Boolean
+        get() = p.getBoolean("lastError", false)
+        set(v) = p.edit().putBoolean("lastError", v).apply()
+}
+
+object TarifyJob {
+    private val lock = Any()
+
+    /** Blocking; off the main thread. Pages are ~80 KB, so they are not kept in the prefs-backed relay cache. */
+    fun run(ctx: Context): Boolean = synchronized(lock) {
+        val store = TarifyStore(ctx)
+        val d = try {
+            TariffFetch(HttpRelay(UrlConnectionTransport(), InMemoryResponseCache()) { System.currentTimeMillis() }).fetch()
+        } catch (e: Exception) { null }
+        if (d != null) store.save(d)
+        store.lastError = d == null
+        HubLog.add("тарифи: " + if (d != null) "оновлено" else "не вдалося оновити")
+        d != null
+    }
+
+    fun schedule(ctx: Context) {
+        val req = PeriodicWorkRequestBuilder<TarifyWorker>(1, TimeUnit.DAYS)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("tarify-daily", ExistingPeriodicWorkPolicy.KEEP, req)
+    }
+}
+
+class TarifyWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
+    override fun doWork(): Result = if (TarifyJob.run(applicationContext)) Result.success() else Result.retry()
+}

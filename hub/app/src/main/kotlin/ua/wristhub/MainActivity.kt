@@ -15,6 +15,7 @@ class MainActivity : Activity() {
     private lateinit var log: TextView
     private lateinit var status: TextView
     private lateinit var svitloLine: TextView
+    private lateinit var tarifyLine: TextView
     private lateinit var cal: CalendarPrefs
     private lateinit var updateLine: TextView
     private lateinit var updateButton: android.widget.Button
@@ -57,6 +58,7 @@ class MainActivity : Activity() {
         build()
         startForegroundService(Intent(this, HubService::class.java))
         Updater.schedule(this)
+        TarifyJob.schedule(this)
     }
 
     private fun build() {
@@ -97,6 +99,19 @@ class MainActivity : Activity() {
             row.addView(ui.label("›", 26f, ui.muted))
             apps.addView(row)
         }
+        // Phone-only micro-app (no watch part yet).
+        apps.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
+            isClickable = true; isFocusable = true
+            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
+            addView(android.widget.ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_tarify) }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { rightMargin = ui.dp(12) })
+            val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(ui.label("Тарифи", 16f, bold = true))
+            tarifyLine = ui.label("", 13f, ui.muted); col.addView(tarifyLine)
+            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ui.label("›", 26f, ui.muted))
+            setOnClickListener { startActivity(Intent(this@MainActivity, TarifyActivity::class.java)) }
+        })
         root.addView(apps)
 
         val up = ui.cardBox()
@@ -129,6 +144,11 @@ class MainActivity : Activity() {
             else -> "активний"
         }
         log.text = HubLog.text()
+        val t = TarifyStore(this)
+        tarifyLine.text = t.meters.firstOrNull()?.let { m ->
+            val c = ua.wristhub.core.tarify.TariffModel.card(m, t.data, java.time.ZonedDateTime.now(ua.wristhub.core.svitlo.OutageCalendar.KYIV))
+            "${m.name}: ${c.main}" + if (t.meters.size > 1) " · ще ${t.meters.size - 1}" else ""
+        } ?: "додай точку обліку"
         showUpdate()
     }
 
