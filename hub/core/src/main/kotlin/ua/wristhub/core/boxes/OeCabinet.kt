@@ -14,6 +14,15 @@ object OeCabinet {
         Regex("""<form action="/Account/Login[^>]*>.*?name="__RequestVerificationToken" type="hidden" value="([^"]+)"""", RegexOption.DOT_MATCHES_ALL)
             .find(loginHtml)?.groupValues?.get(1)
 
+    /** Anti-forgery token of the period filter on the calculations page (the page shows one year by default). */
+    fun filterToken(html: String): String? =
+        Regex("""id="filter-form"[^>]*>.*?name="__RequestVerificationToken" type="hidden" value="([^"]+)"""", RegexOption.DOT_MATCHES_ALL)
+            .find(html)?.groupValues?.get(1)
+
+    /** Form body for all months from [from] to [to] ("YYYY-MM"); the cabinet keeps data since 2023-12. */
+    fun periodBody(consumer: String, token: String, from: String, to: String) =
+        "ConsumerId=$consumer&__RequestVerificationToken=" + java.net.URLEncoder.encode(token, "UTF-8") + "&PeriodFrom=$from&PeriodTo=$to"
+
     /** The cabinet locked the account after failed logins («тимчасово заблоковано»). */
     fun blocked(html: String) = html.contains("тимчасово заблоковано") || html.contains("Заблоковано</h1>")
 

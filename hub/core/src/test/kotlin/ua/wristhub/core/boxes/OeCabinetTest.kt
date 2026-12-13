@@ -29,4 +29,10 @@ class OeCabinetTest {
         val html = "<h1><i class=\"fa fa-lock\"></i> Заблоковано</h1><h3>Ваш обліковий запис тимчасово заблоковано, будь ласка,спробуйте пізніше.</h3>"
         assertTrue(OeCabinet.blocked(html)); assertFalse(OeCabinet.blocked(res("oe-login.html")))
     }
+
+    @Test fun periodFilterForm() {
+        assertEquals("FILTERTOKEN", OeCabinet.filterToken(res("oe-calculations.html")))
+        assertEquals("ConsumerId=1&__RequestVerificationToken=FILTERTOKEN&PeriodFrom=2023-12&PeriodTo=2026-12",
+            OeCabinet.periodBody("1", "FILTERTOKEN", "2023-12", "2026-12"))
+    }
 }

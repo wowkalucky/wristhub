@@ -1,4 +1,66 @@
 <html><body>
+<form action="/consumers/1/calculations" area="Consumers" class="form-inline" id="filter-form" method="post" role="form"><input data-val="true" data-val-number="The field ConsumerId must be a number." data-val-required="The ConsumerId field is required." id="ConsumerId" name="ConsumerId" type="hidden" value="1" /><input name="__RequestVerificationToken" type="hidden" value="FILTERTOKEN" />    <fieldset>
+
+            <div class="form-group">
+            <label for="period-from" class="control-label">Період нарахування з:</label>
+
+                <div class='input-group date'>
+            <input type="month" name="PeriodFrom" class="form-control" value="2026-01"
+                    required
+                    min="2023-12"
+                   max="2079-06"
+                    id="period-from"/>
+             
+                <span class="input-group-addon">
+                    <span class="fa fa-calendar">
+                    </span>
+                </span>
+        </div>
+             <script>
+                 $(function() {
+                     initPeriodPicker('period-from');
+                 });
+             </script>
+
+    </div>
+        <div class="form-group">
+            <label for="period-to" class="control-label">по:</label>
+                    <div class='input-group date'>
+            <input type="month" name="PeriodTo" class="form-control" value="2026-12"
+                    required
+                    min="2023-12"
+                   max="2079-06"
+                    id="period-to"/>
+             
+                <span class="input-group-addon">
+                    <span class="fa fa-calendar">
+                    </span>
+                </span>
+        </div>
+             <script>
+                 $(function() {
+                     initPeriodPicker('period-to');
+                 });
+             </script>
+
+        </div>
+         <script>
+             $(document).ready(function() {
+                 initDTPChange($("#period-from").parent(), $("#period-to").parent());
+             });
+         </script>
+
+            <button id="showBtn" type="submit" class="btn btn-primary"><i class="fa fa-filter fa-lg"></i> Відобразити</button>
+
+
+        <div class="form-group">
+            <button type="reset" onclick=" downloadIntervalMeterReadsFile(); " class="btn btn-default">
+                Експорт в Excel
+            </button>
+        </div>
+
+    </fieldset>
+</form>
 <table class="table table-hover table-bordered table-condensed">
             <thead>
 

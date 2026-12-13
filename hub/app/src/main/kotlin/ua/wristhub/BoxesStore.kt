@@ -96,7 +96,17 @@ object CabinetClient {
             if (OeCabinet.blocked(answer)) return null.also { store.cabinetFailure = "blocked"; HubLog.add("кабінет: обліковий запис тимчасово заблоковано") }
             // Wrong password → the form comes back with 200. Stop automatic attempts so the cabinet does not lock the account.
             if (code != 302) return null.also { store.cabinetFailure = "login"; HubLog.add("кабінет: вхід не вдався (код $code) — перевір email і пароль") }
-            OeCabinet.monthlyKwh(get(OeCabinet.calculationsUrl(s.consumer))).takeIf { it.isNotEmpty() }
+            val page = get(OeCabinet.calculationsUrl(s.consumer))
+            // The page shows the current year; the period filter returns everything since the cabinet's start (2023-12).
+            val all = OeCabinet.filterToken(page)?.let { t ->
+                val f = open(OeCabinet.calculationsUrl(s.consumer)).apply {
+                    requestMethod = "POST"; doOutput = true; setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+                }
+                f.outputStream.use { it.write(OeCabinet.periodBody(s.consumer, t, "2023-12", java.time.YearMonth.now().toString()).toByteArray()) }
+                val body = if (f.responseCode == 200) f.inputStream.bufferedReader().use { it.readText() } else ""
+                f.disconnect(); OeCabinet.monthlyKwh(body)
+            } ?: emptyMap()
+            (OeCabinet.monthlyKwh(page) + all).takeIf { it.isNotEmpty() }
                 .also { if (it == null) store.cabinetFailure = "error"; HubLog.add(if (it == null) "кабінет: немає таблиці споживання — перевір № споживача" else "кабінет: отримано ${it.size} міс.") }
         } catch (e: Exception) { store.cabinetFailure = "error"; HubLog.add("кабінет: помилка ${e.javaClass.simpleName}"); null }
     }
