@@ -180,13 +180,16 @@ class BoxesActivity : Activity() {
             val adj = result.adjustments.filter { it.boxId == b.id }.sumOf { it.kop }
             box.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(6), 0, 0)
-                addView(ui.label(b.name + if (b.id in result.estimated) " · оцінка" else "", 15f), LinearLayout.LayoutParams(0, -2, 1f))
-                addView(ui.label("${result.kwh[b.id] ?: 0} кВт·год", 14f, ui.muted).apply { setPadding(0, 0, ui.dp(12), 0) })
+                addView(ui.label(b.name, 15f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
+                // «≈» marks a box that did not report: its kWh are an estimate (share of the remainder).
+                val est = b.id in result.estimated
+                addView(ui.label((if (est) "≈ " else "") + "${result.kwh[b.id] ?: 0} кВт·год", 14f, if (est) ui.warn else ui.muted).apply { setPadding(ui.dp(8), 0, ui.dp(12), 0) })
                 addView(ui.label(Money.uah((result.kop[b.id] ?: 0L) + adj), 15f, bold = true))
             })
             if (adj != 0L) box.addView(ui.label("  у т.ч. перерахунок ${Money.uah(adj)}", 12f, if (adj > 0) ui.warn else ui.ok))
         }
-        box.addView(ui.label("Рахунок: ${Money.uah(Money.bill(result.totalKwh, result.priceKopVat))}", 13f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
+        box.addView(ui.label("Рахунок: ${Money.uah(Money.bill(result.totalKwh, result.priceKopVat))}" +
+            if (result.estimated.isNotEmpty()) " · ≈ — не подав, оцінка" else "", 13f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
         result.adjustments.map { it.note }.distinct().forEach { box.addView(ui.label(it, 12f, ui.muted)) }
     }
 
