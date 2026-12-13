@@ -12,10 +12,10 @@ import java.time.YearMonth
 /** Stacked bars per month (kWh by box, or shares). Shared by the «Бокси» screen and its PNG report. */
 object MonthBarsPainter {
     private val short = listOf("січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру")
-    fun label(m: String) = YearMonth.parse(m).let { "${short[it.monthValue - 1]} ${it.year % 100}" }
+    fun label(m: String, withYear: Boolean = true) = YearMonth.parse(m).let { short[it.monthValue - 1] + if (withYear) " ${it.year % 100}" else "" }
 
     /** Draws into [w]×[h]; returns the x-range of each bar (for taps). [scale] multiplies text and strokes. */
-    fun draw(c: Canvas, w: Float, h: Float, bars: List<MonthBarsView.Bar>, share: Boolean, highlight: String?, scale: Float, muted: Int): List<Pair<Float, Float>> {
+    fun draw(c: Canvas, w: Float, h: Float, bars: List<MonthBarsView.Bar>, share: Boolean, highlight: String?, scale: Float, muted: Int, yearLabels: Boolean = false): List<Pair<Float, Float>> {
         if (bars.isEmpty()) return emptyList()
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val labelH = 18f * scale; val topPad = 16f * scale; val left = 34f * scale
@@ -57,7 +57,7 @@ object MonthBarsPainter {
         // Month labels: the highlighted one always, others by step, never overlapping, kept inside the view.
         p.textSize = 9.5f * scale; p.textAlign = Paint.Align.LEFT
         fun span(i: Int): Pair<Float, Float> {
-            val tw = p.measureText(label(bars[i].month)); val cx = left + slot * i + slot / 2
+            val tw = p.measureText(label(bars[i].month, !yearLabels)); val cx = left + slot * i + slot / 2
             val x = (cx - tw / 2).coerceIn(left - 4f * scale, w - tw); return x to x + tw
         }
         val hi = bars.indexOfFirst { it.month == highlight }
@@ -70,7 +70,7 @@ object MonthBarsPainter {
         }
         taken.forEach { (i, sp) ->
             p.color = if (i == hi) Color.WHITE else muted
-            c.drawText(label(bars[i].month), sp.first, h - 4f * scale, p)
+            c.drawText(label(bars[i].month, !yearLabels), sp.first, h - 4f * scale, p)
         }
         return ranges
     }
@@ -83,18 +83,30 @@ class MonthBarsView(ctx: Context) : View(ctx) {
     var bars: List<Bar> = emptyList(); set(v) { field = v; invalidate() }
     var share = false; set(v) { field = v; invalidate() }
     var highlight: String? = null; set(v) { field = v; invalidate() }
+    var yearLabels = false; set(v) { field = v; invalidate() }
     var onTap: ((String) -> Unit)? = null
+    var onSwipe: ((Int) -> Unit)? = null // +1 = next year (swipe left), −1 = previous
+    private var downX = 0f; private var downY = 0f
     private var ranges: List<Pair<Float, Float>> = emptyList()
     private val density = ctx.resources.displayMetrics.density
 
     override fun onDraw(c: Canvas) {
-        ranges = MonthBarsPainter.draw(c, width.toFloat(), height.toFloat(), bars, share, highlight, density, Color.parseColor("#9AA4AF"))
+        ranges = MonthBarsPainter.draw(c, width.toFloat(), height.toFloat(), bars, share, highlight, density, Color.parseColor("#9AA4AF"), yearLabels)
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.action == MotionEvent.ACTION_UP) {
-            val i = ranges.indexOfFirst { e.x >= it.first && e.x < it.second }
-            if (i >= 0) { performClick(); onTap?.invoke(bars[i].month) }
+        when (e.action) {
+            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y }
+            // A horizontal drag is ours: keep the page from scrolling while swiping years.
+            MotionEvent.ACTION_MOVE -> if (Math.abs(e.x - downX) > 16 * density && Math.abs(e.x - downX) > Math.abs(e.y - downY)) parent?.requestDisallowInterceptTouchEvent(true)
+            MotionEvent.ACTION_UP -> {
+                val dx = e.x - downX
+                if (Math.abs(dx) > 48 * density && Math.abs(dx) > Math.abs(e.y - downY)) onSwipe?.invoke(if (dx < 0) 1 else -1)
+                else {
+                    val i = ranges.indexOfFirst { e.x >= it.first && e.x < it.second }
+                    if (i >= 0 && bars[i].parts.any { it.second > 0f }) { performClick(); onTap?.invoke(bars[i].month) }
+                }
+            }
         }
         return true
     }

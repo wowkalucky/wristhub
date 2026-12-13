@@ -101,9 +101,9 @@ class BoxesActivity : Activity() {
 
         body.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, 0)
-            addView(ui.pill("‹", false) { commitFields(); month = month.minusMonths(1); show() })
+            addView(ui.pill("‹", false) { commitFields(); month = month.minusMonths(1); chartYear = month.year; show() })
             addView(ui.label(name(key) + when { s.restored -> " · відновлено"; s.closed -> " · закрито"; else -> "" }, 18f, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(ui.pill("›", false) { commitFields(); month = month.plusMonths(1); show() })
+            addView(ui.pill("›", false) { commitFields(); month = month.plusMonths(1); chartYear = month.year; show() })
         })
 
         // Total and price
@@ -138,21 +138,40 @@ class BoxesActivity : Activity() {
         body.addView(ui.cardBox().apply { addView(ui.label(if (s.closed) "Нараховано" else "Попередній розрахунок", 15f, ui.muted)); addView(rows) })
         refreshPreview()
 
-        // Months chart, like the dashboard: stacked kWh per box, this month highlighted; tap a bar to open it.
+        // Months chart: the year of this month (12 slots, swipe ←/→ for other years) or the whole history; tap a bar to open it.
+        if (chartYear == null) chartYear = month.year
         body.addView(ui.cardBox().apply {
             val chart = MonthBarsView(this@BoxesActivity)
+            val all = monthBars(l)
+            val years = all.map { YearMonth.parse(it.month).year }.distinct().sorted()
+            val title = ui.label("", 15f, ui.muted)
+            fun refresh() {
+                val y = chartYear!!
+                chart.share = chartShare
+                chart.yearLabels = !chartAll
+                chart.bars = if (chartAll) all else (1..12).map { mo ->
+                    val m = YearMonth.of(y, mo).toString()
+                    all.firstOrNull { it.month == m } ?: MonthBarsView.Bar(m, emptyList())
+                }
+                title.text = if (chartAll) "Уся історія" else "‹ $y ›"
+            }
             val modeRow = LinearLayout(this@BoxesActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             fun renderModes() {
                 modeRow.removeAllViews()
-                modeRow.addView(ui.label("Споживання по місяцях", 15f, ui.muted), LinearLayout.LayoutParams(0, -2, 1f))
-                modeRow.addView(ui.pill("кВт·год", !chart.share, 12f) { chart.share = false; renderModes() })
-                modeRow.addView(ui.pill("%", chart.share, 12f) { chart.share = true; renderModes() })
+                modeRow.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+                modeRow.addView(ui.pill("рік", !chartAll, 12f) { chartAll = false; refresh(); renderModes() })
+                modeRow.addView(ui.pill("усе", chartAll, 12f) { chartAll = true; refresh(); renderModes() }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(8) })
+                modeRow.addView(ui.pill("кВт·год", !chartShare, 12f) { chartShare = false; refresh(); renderModes() })
+                modeRow.addView(ui.pill("%", chartShare, 12f) { chartShare = true; refresh(); renderModes() })
             }
-            renderModes()
+            renderModes(); refresh()
             addView(modeRow)
-            chart.bars = monthBars(l)
             chart.highlight = key
-            chart.onTap = { m -> commitFields(); month = YearMonth.parse(m); show() }
+            chart.onTap = { m -> commitFields(); month = YearMonth.parse(m); chartYear = month.year; show() }
+            chart.onSwipe = { dir ->
+                val y = chartYear!! + dir
+                if (!chartAll && years.isNotEmpty() && y >= years.first() && y <= maxOf(years.last(), month.year)) { chartYear = y; refresh() }
+            }
             addView(chart, LinearLayout.LayoutParams(-1, ui.dp(190)))
             addView(ui.label("", 12f, ui.muted).apply { text = legend(l); setPadding(0, ui.dp(6), 0, 0) })
         })
@@ -164,6 +183,9 @@ class BoxesActivity : Activity() {
     }
 
     private var rows: LinearLayout? = null
+    private var chartYear: Int? = null
+    private var chartAll = false
+    private var chartShare = false
 
     private val palette = listOf("#5B8DEF", "#4CC38A", "#FF9A52", "#C77DFF", "#FFC940", "#EF6B73", "#4FD1E0").map { Color.parseColor(it) }
     private val techColor = Color.parseColor("#8B95A1")
@@ -536,10 +558,13 @@ class BoxesActivity : Activity() {
         p.textSize = 26f; p.isFakeBoldText = false; p.color = muted
         c.drawText("кВт·год по місяцях · ₴ з ПДВ · ≈ — оцінка · баланс за весь час на кінець року: + борг, − переплата", 24f, 106f, p)
         // chart
-        val bars = l.months.filter { it.closed && YearMonth.parse(it.month).year == year }.sortedBy { it.month }
-            .map { m -> MonthBarsView.Bar(m.month, l.boxes.map { b -> colorOf(l, b) to (m.kwh[b.id] ?: 0).toFloat() }) }
+        val bars = (1..12).map { mo ->
+            val m = YearMonth.of(year, mo).toString()
+            val sh = l.months.firstOrNull { it.closed && it.month == m }
+            MonthBarsView.Bar(m, if (sh == null) emptyList() else l.boxes.map { b -> colorOf(l, b) to (sh.kwh[b.id] ?: 0).toFloat() })
+        }
         c.save(); c.translate(24f, headH.toFloat())
-        MonthBarsPainter.draw(c, (w - 48).toFloat(), chartH.toFloat(), bars, false, null, sc, muted)
+        MonthBarsPainter.draw(c, (w - 48).toFloat(), chartH.toFloat(), bars, false, null, sc, muted, yearLabels = true)
         c.restore()
         // legend
         p.textSize = 28f
