@@ -342,9 +342,9 @@ class BoxesActivity : Activity() {
             .setTitle("Налаштування «Боксів»")
             .setView(android.widget.ScrollView(this).apply { addView(box) })
             .setPositiveButton("Зберегти") { _, _ ->
-                val changed = sec != null && (sec.email != email.text.toString().trim() || sec.password != pass.text.toString() || sec.consumer != consumer.text.toString().trim())
                 sec?.let { it.email = email.text.toString().trim(); it.password = pass.text.toString(); it.consumer = consumer.text.toString().trim() }
-                if (changed && store.cabinetFailure == "login") store.cabinetFailure = null
+                // Saving the login is the user's go-ahead for one new attempt (a lock still waits out its 3 hours).
+                if (store.cabinetFailure == "login") store.cabinetFailure = null
                 val boxes = rows.mapNotNull { (id, r, used) ->
                     val old = l.boxes.firstOrNull { it.id == id }
                     // A box with closed months stays (its charges are history); only its name can change.
