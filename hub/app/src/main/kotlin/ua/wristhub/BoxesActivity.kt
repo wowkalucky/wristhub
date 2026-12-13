@@ -173,9 +173,9 @@ class BoxesActivity : Activity() {
     private fun legend(l: Ledger): CharSequence {
         val sb = android.text.SpannableStringBuilder()
         l.boxes.filter { !it.technical || l.months.any { m -> it.id in m.kop } }.forEach { b ->
-            val st = sb.length; sb.append("● ")
+            val st = sb.length; sb.append("●\u00A0")
             sb.setSpan(android.text.style.ForegroundColorSpan(colorOf(l, b)), st, st + 1, 0)
-            sb.append(b.name).append("   ")
+            sb.append(b.name.replace(' ', '\u00A0')).append("   ")
         }
         return sb
     }
@@ -226,7 +226,7 @@ class BoxesActivity : Activity() {
                         else addView(ui.pill(r?.toString() ?: "не подав", r != null, 13f) {
                             commitFields()
                             pickReading(r ?: Boxes.lastReading(l, b.id, k).second, allowNone = true) { v -> saveFor(k) { it.copy(readings = it.readings + (b.id to v)) }; show() }
-                        })
+                        }.apply { minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4)) })
                     }
                     val parts = mutableListOf<String>()
                     result?.let { parts += "${it.kwh[b.id] ?: 0} кВт·год"; if (sum > 0) parts += "${Math.round((kop ?: 0L) * 100.0 / sum)}%" }
@@ -534,7 +534,7 @@ class BoxesActivity : Activity() {
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = white; textSize = 44f; isFakeBoldText = true }
         c.drawText("Гараж · розподіл за $year", 24f, 64f, p)
         p.textSize = 26f; p.isFakeBoldText = false; p.color = muted
-        c.drawText("кВт·год по місяцях · ₴ з ПДВ · ≈ — оцінка · баланс: + борг, − переплата", 24f, 106f, p)
+        c.drawText("кВт·год по місяцях · ₴ з ПДВ · ≈ — оцінка · баланс за весь час на кінець року: + борг, − переплата", 24f, 106f, p)
         // chart
         val bars = l.months.filter { it.closed && YearMonth.parse(it.month).year == year }.sortedBy { it.month }
             .map { m -> MonthBarsView.Bar(m.month, l.boxes.map { b -> colorOf(l, b) to (m.kwh[b.id] ?: 0).toFloat() }) }
@@ -549,7 +549,7 @@ class BoxesActivity : Activity() {
             p.color = white; p.textAlign = Paint.Align.LEFT; c.drawText(r.box.name, lx + 30f, ly, p)
         }
         // table
-        val cols = listOf(560f, 650f, 820f, 960f, 1100f, 1216f) // right edges: кВт·год, %, нараховано, перерахунок, оплачено, баланс
+        val cols = listOf(400f, 480f, 680f, 830f, 990f, 1216f) // right edges: кВт·год, %, нараховано, перерахунок, оплачено, баланс
         fun cell(text: String, x: Float, y0: Float, color: Int, bold: Boolean = false, right: Boolean = true) {
             p.color = color; p.isFakeBoldText = bold; p.textSize = 27f; p.textAlign = if (right) Paint.Align.RIGHT else Paint.Align.LEFT
             c.drawText(text, x, y0, p)
@@ -557,14 +557,14 @@ class BoxesActivity : Activity() {
         fun plain(k: Long) = Money.uah(k).removeSuffix(" ₴")
         var yy = tableTop.toFloat()
         cell("Бокс", 24f, yy, muted, right = false)
-        listOf("кВт·год", "%", "нараховано", "перерах.", "оплачено", "баланс").forEachIndexed { i, t -> cell(t, if (i == 0) 430f else cols[i], yy, if (i == 5) accent else muted, i == 5) }
+        listOf("кВт·год", "%", "нараховано", "перерах.", "оплачено", "баланс").forEachIndexed { i, t -> cell(t, cols[i], yy, if (i == 5) accent else muted, i == 5) }
         val total = y.rows.sumOf { it.totalKop }
         y.rows.forEach { r ->
             yy += rowH
             val approx = r.approx.any { it }
             p.color = colorOf(l, r.box); c.drawCircle(34f, yy - 9f, 9f, p)
             cell(r.box.name, 54f, yy, white, true, right = false)
-            cell("${r.kwh}", 430f, yy, white)
+            cell("${r.kwh}", cols[0], yy, white)
             cell(if (total > 0) "${Math.round(r.totalKop * 100.0 / total)}" else "—", cols[1], yy, white)
             cell((if (approx) "≈" else "") + plain(r.chargedKop), cols[2], yy, if (approx) Color.parseColor("#FF9A52") else white)
             cell(if (r.adjustKop == 0L) "—" else plain(r.adjustKop), cols[3], yy, if (r.adjustKop > 0) Color.parseColor("#FF9A52") else Color.parseColor("#4CC38A"))
@@ -573,7 +573,7 @@ class BoxesActivity : Activity() {
         }
         yy += rowH
         cell("Разом", 24f, yy, muted, right = false)
-        cell("${y.rows.sumOf { it.kwh }}", 430f, yy, muted)
+        cell("${y.rows.sumOf { it.kwh }}", cols[0], yy, muted)
         cell(plain(total), cols[2], yy, muted, true)
         cell(plain(y.rows.sumOf { it.paidKop }), cols[4], yy, muted, true)
 

@@ -43,7 +43,7 @@ object MonthBarsPainter {
             b.parts.forEach { (color, v) ->
                 if (v <= 0f) return@forEach
                 val hh = (if (share) (if (tot > 0) v / tot * 100f else 0f) else v) / max * plotH
-                p.color = color; p.alpha = if (dim) 120 else 255
+                p.color = color; p.alpha = if (dim) 200 else 255
                 c.drawRect(RectF(x0, y - hh, x0 + bw, y), p)
                 y -= hh
             }
@@ -53,11 +53,24 @@ object MonthBarsPainter {
                 c.drawRect(RectF(x0 - 1.5f * scale, topPad + plotH - (if (share) plotH else tot / max * plotH) - 1.5f * scale, x0 + bw + 1.5f * scale, topPad + plotH), p)
                 p.style = Paint.Style.FILL
             }
-            if (i % every == 0 || b.month == highlight) {
-                p.textAlign = Paint.Align.CENTER; p.textSize = 9.5f * scale
-                p.color = if (b.month == highlight) Color.WHITE else muted
-                c.drawText(label(b.month), x0 + bw / 2, h - 4f * scale, p)
-            }
+        }
+        // Month labels: the highlighted one always, others by step, never overlapping, kept inside the view.
+        p.textSize = 9.5f * scale; p.textAlign = Paint.Align.LEFT
+        fun span(i: Int): Pair<Float, Float> {
+            val tw = p.measureText(label(bars[i].month)); val cx = left + slot * i + slot / 2
+            val x = (cx - tw / 2).coerceIn(left - 4f * scale, w - tw); return x to x + tw
+        }
+        val hi = bars.indexOfFirst { it.month == highlight }
+        val taken = mutableListOf<Pair<Int, Pair<Float, Float>>>()
+        if (hi >= 0) taken += hi to span(hi)
+        val gap = 6f * scale
+        bars.indices.filter { it != hi && it % every == 0 }.forEach { i ->
+            val sp = span(i)
+            if (taken.none { (_, t) -> sp.first < t.second + gap && sp.second > t.first - gap }) taken += i to sp
+        }
+        taken.forEach { (i, sp) ->
+            p.color = if (i == hi) Color.WHITE else muted
+            c.drawText(label(bars[i].month), sp.first, h - 4f * scale, p)
         }
         return ranges
     }
