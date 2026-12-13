@@ -40,6 +40,15 @@ class Ui(private val a: Activity) {
         background = round(if (filled) accent else field, 22); setOnClickListener { onClick() }
     }
 
+    /** Switch tinted like the calendar one: orange when on, grey when off (the default dark theme makes them look alike). */
+    fun switch(on: Boolean, onChange: (Boolean) -> Unit) = android.widget.Switch(a).apply {
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        thumbTintList = android.content.res.ColorStateList(states, intArrayOf(accent, muted))
+        trackTintList = android.content.res.ColorStateList(states, intArrayOf(Color.parseColor("#7A4A2A"), Color.parseColor("#3A4048")))
+        isChecked = on
+        setOnCheckedChangeListener { _, v -> onChange(v) }
+    }
+
     /** Scrollable dark page; targetSdk 35 is edge-to-edge, so keep content clear of system bars. */
     fun page(root: View): ScrollView = ScrollView(a).apply {
         setBackgroundColor(bg); addView(root)

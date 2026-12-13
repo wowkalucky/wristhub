@@ -157,10 +157,7 @@ class MainActivity : Activity() {
                         orientation = LinearLayout.VERTICAL
                         addView(ui.label(f.title, 15f)); addView(ui.label(f.note, 12f, ui.muted))
                     }, LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(android.widget.Switch(this@MainActivity).apply {
-                        isChecked = Lab.raw(this@MainActivity, f.key)
-                        setOnCheckedChangeListener { _, on -> Lab.set(this@MainActivity, f.key, on); build() }
-                    })
+                    addView(ui.switch(Lab.raw(this@MainActivity, f.key)) { on -> Lab.set(this@MainActivity, f.key, on); build() })
                 })
             }
         })
