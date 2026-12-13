@@ -23,6 +23,8 @@ data class Screen(
 object ScreenModel {
     const val OUTAGE = "#FF7A1A"; const val PAST = "#7A4A2A"; const val GREY = "#3A4048"
     const val TRACK = "#1E2A22"; const val TRACK_DIM = "#22262B"
+    const val FREE = "#4CC38A" // whole ring when the day has no outages at all (main green of the app)
+    private fun track(day: Day?) = if (day != null && day.outages.isEmpty() && day.maybe.isEmpty()) FREE else TRACK
     const val ON = "#FFC940"; const val OFF = "#FF9A52"; const val NEUTRAL = "#C9D1DA"
 
     fun errorText(err: String?) = when (err) {
@@ -76,7 +78,7 @@ object ScreenModel {
             since?.let { (if (on) "є вже " else "нема вже ") + duration(it) },
             remaining?.let { (if (on) "зникне через " else "буде через ") + duration(it) },
         ).joinToString(" · ").ifEmpty { null }
-        return Screen(st.kind, if (on) "світло є" else "немає світла", if (on) ON else OFF, TRACK, arcs, nowMin,
+        return Screen(st.kind, if (on) "світло є" else "немає світла", if (on) ON else OFF, track(st.today), arcs, nowMin,
             line1, updated, false, short, remaining, elapsed)
     }
 
@@ -95,7 +97,7 @@ object ScreenModel {
             day.outages.isEmpty() -> "відключень не заплановано"
             else -> "перше: " + PowerState.hhmm(day.outages[0].from) + "–" + PowerState.hhmm(day.outages[0].to)
         }
-        return Screen("none", "завтра", NEUTRAL, TRACK, arcs(OUTAGE), null, line1, line2, false, line2, null)
+        return Screen("none", "завтра", NEUTRAL, track(day), arcs(OUTAGE), null, line1, line2, false, line2, null)
     }
 
     /** Minutes the current state has lasted, looking into yesterday when it started there; null when unknown. */

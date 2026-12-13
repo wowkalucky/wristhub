@@ -94,4 +94,16 @@ class ScreenModelTest {
         assertEquals("оновлено 08:00 · дані застарілі", stale.line2); assertTrue(stale.line2Warn)
         assertTrue(stale.arcs.all { it.color == ScreenModel.GREY })
     }
+
+    @Test fun dayWithoutOutagesGetsGreenRing() {
+        val free = listOf(Day("2026-12-02", emptyList()), Day("2026-12-03", emptyList()))
+        assertEquals(ScreenModel.FREE, build(10, 0, d = free).track)
+        assertEquals(ScreenModel.FREE, tomorrow(free).track)
+        // outages, «може не бути», no schedule yet or stale data keep the usual track
+        assertEquals(ScreenModel.TRACK, build(10, 0).track)
+        assertEquals(ScreenModel.TRACK, build(10, 0, d = listOf(Day("2026-12-02", emptyList(), listOf(Outage(600, 660))))).track)
+        assertEquals(ScreenModel.TRACK, tomorrow(days).track)
+        assertEquals(ScreenModel.TRACK_DIM, tomorrow(free, fetched = ms(8, 0)).track)
+        assertEquals(ScreenModel.TRACK_DIM, build(15, 0, fetched = ms(12, 0), d = free).track)
+    }
 }

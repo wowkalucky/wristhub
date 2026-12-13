@@ -94,3 +94,12 @@ test('tomorrow from a stale cache is marked, never a confident "no outages"', ()
   assert.equal(v.line2Color, COLORS.warn);
   assert.ok(v.arcs.every((a) => a.color === COLORS.grey));
 });
+
+test('day without outages: whole ring in the main green', () => {
+  const free = { settings: { mode: 'queue', queue: '6.2' }, fetchedAt: at(9, 55).getTime(),
+    schedule: { status: 'ok', queue: '6.2', days: [{ date: '2026-12-02', outages: [] }, { date: '2026-12-03', outages: [] }] } };
+  assert.equal(buildView(free, at(10, 0), 0, null).track, COLORS.free);
+  assert.equal(buildView(free, at(10, 0), 1, null).track, COLORS.free);
+  assert.equal(buildView(cache(at(11, 5).getTime()), at(11, 20), 0, null).track, COLORS.track);
+  assert.equal(buildView({ ...free, fetchedAt: at(6, 0).getTime() }, at(10, 0), 1, null).track, COLORS.trackDim);
+});

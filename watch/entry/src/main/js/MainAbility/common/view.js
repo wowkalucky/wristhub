@@ -10,12 +10,17 @@ export var COLORS = {
   grey: '#3A4048',
   track: '#1E2A22',
   trackDim: '#22262B',
+  free: '#4CC38A', // whole ring when the day has no outages at all
   on: '#FFC940',
   off: '#FF9A52',
   neutral: '#C9D1DA',
   muted: '#9AA4AF',
   warn: '#FF9A52',
 };
+
+function trackFor(day) {
+  return day && !day.outages.length && !(day.maybe && day.maybe.length) ? COLORS.free : COLORS.track;
+}
 
 var LINK_ERRORS = { timeout: 1, unreachable: 1, network: 1 };
 
@@ -79,6 +84,7 @@ export function buildView(cache, now, dayOffset, lastError) {
       v1.line2 = 'розкладу ще немає';
       return v1;
     }
+    v1.track = trackFor(day);
     v1.arcs = day.outages.map(function (o) { return arc(o.from, o.to, COLORS.outage); });
     v1.line2 = day.outages.length
       ? 'перше: ' + hhmm(day.outages[0].from) + '–' + hhmm(day.outages[0].to)
@@ -100,6 +106,7 @@ export function buildView(cache, now, dayOffset, lastError) {
     v = state.kind === 'on'
       ? base('on', 'світло є', COLORS.on, statusLine(queue, state), line2, COLORS.track)
       : base('off', 'немає світла', COLORS.off, statusLine(queue, state), line2, COLORS.track);
+    v.track = trackFor(state.today);
     state.today.outages.forEach(function (o) {
       if (o.to <= nowMin) v.arcs.push(arc(o.from, o.to, COLORS.past));
       else if (o.from < nowMin) {
