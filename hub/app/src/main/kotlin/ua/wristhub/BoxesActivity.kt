@@ -170,7 +170,7 @@ class BoxesActivity : Activity() {
                 modeRow.removeAllViews()
                 modeRow.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
                 levels.forEachIndexed { i, t -> modeRow.addView(ui.pill(t, chartLevel == i, 12f) { chartLevel = i; refresh(); renderModes() }) }
-                if (chartLevel > 0) modeRow.addView(ui.pill(if (chartShare) "%" else "кВт", true, 12f) { chartShare = !chartShare; refresh(); renderModes() },
+                if (chartLevel > 0) modeRow.addView(ui.pill(if (chartShare) "%" else "кВт", false, 12f) { chartShare = !chartShare; refresh(); renderModes() },
                     LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ui.dp(8) })
             }
             renderModes(); refresh()

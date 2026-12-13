@@ -33,7 +33,7 @@ object MonthBarsPainter {
         val slot = (w - left) / bars.size
         val bw = (slot * 0.72f).coerceAtLeast(2f)
         val ranges = mutableListOf<Pair<Float, Float>>()
-        val every = when { slot >= 34f * scale -> 1; slot >= 17f * scale -> 2; slot >= 11f * scale -> 3; else -> 6 }
+        val every = when { slot >= (if (yearLabels) 16f else 34f) * scale -> 1; slot >= 17f * scale -> 2; slot >= 11f * scale -> 3; else -> 6 }
         bars.forEachIndexed { i, b ->
             val x0 = left + slot * i + (slot - bw) / 2
             ranges += (left + slot * i) to (left + slot * (i + 1))
@@ -63,7 +63,7 @@ object MonthBarsPainter {
         val hi = bars.indexOfFirst { it.month == highlight }
         val taken = mutableListOf<Pair<Int, Pair<Float, Float>>>()
         if (hi >= 0) taken += hi to span(hi)
-        val gap = 6f * scale
+        val gap = (if (yearLabels) 2f else 6f) * scale
         bars.indices.filter { it != hi && it % every == 0 }.forEach { i ->
             val sp = span(i)
             if (taken.none { (_, t) -> sp.first < t.second + gap && sp.second > t.first - gap }) taken += i to sp
