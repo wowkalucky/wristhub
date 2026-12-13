@@ -196,7 +196,7 @@ class BoxesActivity : Activity() {
     private val techColor = Color.parseColor("#8B95A1")
     private fun colorOf(l: Ledger, b: Box): Int = if (b.technical) techColor else palette[l.boxes.filter { !it.technical }.indexOf(b).coerceAtLeast(0) % palette.size]
 
-    /** «● Бокс 1 Сергій  ● Бокс 2 …» with coloured dots. */
+    /** «● Бокс 1  ● Бокс 2 …» with coloured dots. */
     private fun legend(l: Ledger): CharSequence {
         val sb = android.text.SpannableStringBuilder()
         l.boxes.filter { !it.technical || l.months.any { m -> it.id in m.kop } }.forEach { b ->
