@@ -102,7 +102,7 @@ class BoxesActivity : Activity() {
         body.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, 0)
             addView(ui.pill("‹", false) { commitFields(); month = month.minusMonths(1); show() })
-            addView(ui.label(name(key) + if (s.closed) " · закрито" else "", 18f, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ui.label(name(key) + when { s.restored -> " · відновлено"; s.closed -> " · закрито"; else -> "" }, 18f, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(ui.pill("›", false) { commitFields(); month = month.plusMonths(1); show() })
         })
 
@@ -135,7 +135,7 @@ class BoxesActivity : Activity() {
 
         // Boxes
         val boxCard = ui.cardBox()
-        l.boxes.forEach { b ->
+        l.boxes.filter { !it.technical }.forEach { b ->
             val last = Boxes.lastReading(l, b.id, key)
             boxCard.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(6), 0, ui.dp(6))
@@ -144,7 +144,7 @@ class BoxesActivity : Activity() {
                     addView(ui.label(b.name, 16f, bold = true))
                     addView(ui.label("попередній: ${last.second} (${name(last.first)})", 12f, ui.muted))
                 }, LinearLayout.LayoutParams(0, -2, 1f))
-                if (s.closed) addView(ui.label(s.readings[b.id]?.toString() ?: "не подав", 15f, if (s.readings[b.id] == null) ui.warn else ui.text))
+                if (s.closed) addView(ui.label((if (b.id in s.approx) "≈ " else "") + (s.readings[b.id]?.toString() ?: "не подав"), 15f, if (s.readings[b.id] == null || b.id in s.approx) ui.warn else ui.text))
                 else addView(ui.pill(s.readings[b.id]?.toString() ?: "не подав", s.readings[b.id] != null, 15f) {
                     commitFields()
                     pickReading(s.readings[b.id] ?: last.second, allowNone = true) { v -> saveFor(k) { it.copy(readings = it.readings + (b.id to v)) }; show() }
@@ -176,20 +176,22 @@ class BoxesActivity : Activity() {
             if (problems.isNotEmpty()) { box.addView(ui.label(problems.joinToString("\n"), 13f, ui.warn).apply { setPadding(0, ui.dp(6), 0, 0) }); return }
             Boxes.close(l.copy(months = (l.months.filter { it.month != key } + s).sortedBy { it.month }), key).months.first { it.month == key }
         }
-        l.boxes.forEach { b ->
+        l.boxes.filter { !it.technical || it.id in result.kop }.forEach { b ->
             val adj = result.adjustments.filter { it.boxId == b.id }.sumOf { it.kop }
             box.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(6), 0, 0)
                 addView(ui.label(b.name, 15f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
                 // «≈» marks a box that did not report: its kWh are an estimate (share of the remainder).
-                val est = b.id in result.estimated
+                val est = b.id in result.estimated || b.id in result.approx
                 addView(ui.label((if (est) "≈ " else "") + "${result.kwh[b.id] ?: 0} кВт·год", 14f, if (est) ui.warn else ui.muted).apply { setPadding(ui.dp(8), 0, ui.dp(12), 0) })
                 addView(ui.label(Money.uah((result.kop[b.id] ?: 0L) + adj), 15f, bold = true))
             })
             if (adj != 0L) box.addView(ui.label("  у т.ч. перерахунок ${Money.uah(adj)}", 12f, if (adj > 0) ui.warn else ui.ok))
         }
-        box.addView(ui.label("Рахунок: ${Money.uah(Money.bill(result.totalKwh, result.priceKopVat))}" +
-            if (result.estimated.isNotEmpty()) " · ≈ — не подав, оцінка" else "", 13f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
+        box.addView(ui.label(if (result.restored) "Разом: ${Money.uah(result.kop.values.sum())} · відновлено з фото лічильників" +
+                (if (result.approx.isNotEmpty()) " · ≈ — оцінка між фото" else "")
+            else "Рахунок: ${Money.uah(Money.bill(result.totalKwh, result.priceKopVat))}" +
+                if (result.estimated.isNotEmpty()) " · ≈ — не подав, оцінка" else "", 13f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
         result.adjustments.map { it.note }.distinct().forEach { box.addView(ui.label(it, 12f, ui.muted)) }
     }
 
@@ -337,10 +339,14 @@ class BoxesActivity : Activity() {
                 })
             })
         }
-        l.boxes.forEach { addRow(it) }
+        l.boxes.filter { !it.technical }.forEach { addRow(it) }
         val boxesHolder = box
         box.addView(ui.pill("+ бокс", false, 13f) { addRow(null); boxesHolder.removeView(it0); boxesHolder.addView(it0) }.also { it0 = it })
 
+        box.addView(ui.label("Відновлена історія: файл JSON з розрахунку минулих місяців. Повторний імпорт замінює лише відновлені місяці.", 13f, ui.muted).apply { setPadding(0, ui.dp(16), 0, ui.dp(4)) })
+        box.addView(ui.pill("Імпорт відновленої історії…", false, 13f) {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }, IMPORT)
+        })
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Налаштування «Боксів»")
             .setView(android.widget.ScrollView(this).apply { addView(box) })
@@ -356,12 +362,30 @@ class BoxesActivity : Activity() {
                     val m = (r.third.tag as? String)?.takeIf { runCatching { YearMonth.parse(it) }.isSuccess } ?: return@mapNotNull null
                     Box(id, n, start, m)
                 }
-                store.ledger = store.ledger.copy(boxes = boxes, mode = mode)
+                store.ledger = store.ledger.copy(boxes = boxes + store.ledger.boxes.filter { it.technical }, mode = mode)
                 show(); if (store.mayTryCabinet()) fetchCabinet(silent = true)
             }
             .setNegativeButton("Скасувати", null).show()
     }
     private var it0: View? = null
+
+    @Deprecated("platform Activity API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (requestCode != IMPORT || resultCode != RESULT_OK || uri == null) return
+        val msg = try {
+            val text = contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() }
+            val r = ua.wristhub.core.boxes.Restore.apply(store.ledger, ua.wristhub.core.boxes.Restore.parse(text))
+            store.ledger = r.ledger
+            HubLog.add("бокси: імпорт історії — ${r.added} міс., пропущено ${r.skipped}")
+            "Імпортовано ${r.added} міс." + if (r.skipped > 0) " · ${r.skipped} пропущено (уже є живі дані)" else ""
+        } catch (e: Exception) { "Не вдалося імпортувати: ${e.message ?: e.javaClass.simpleName}" }
+        android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
+        show()
+    }
+
+    private companion object { const val IMPORT = 41 }
 
     /** Odometer-style wheels, one per digit (sub-meters show up to 6 digits). */
     private fun pickReading(initial: Int, allowNone: Boolean, onPick: (Int?) -> Unit) {
@@ -417,7 +441,7 @@ class BoxesActivity : Activity() {
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 44f; isFakeBoldText = true }
         c.drawText("Гараж · розподіл за $year", 20f, 64f, p)
         p.textSize = 26f; p.isFakeBoldText = false; p.color = Color.parseColor("#9AA4AF")
-        c.drawText("₴ з ПДВ · перерахунок — уточнення за пізні показники", 20f, 106f, p)
+        c.drawText("₴ з ПДВ · перерахунок — уточнення за пізні показники · ≈ — оцінка", 20f, 106f, p)
         fun cell(text: String, x: Float, y0: Float, color: Int, bold: Boolean = false, right: Boolean = true) {
             p.color = color; p.isFakeBoldText = bold; p.textSize = 28f; p.textAlign = if (right) Paint.Align.RIGHT else Paint.Align.LEFT
             c.drawText(text, x, y0, p)
@@ -432,7 +456,10 @@ class BoxesActivity : Activity() {
         y.rows.forEach { r ->
             yy += rowH
             cell(r.box.name, 20f, yy, white, true, right = false)
-            r.perMonthKop.forEachIndexed { i, k -> cell(k?.let { plain(it) } ?: "—", (nameW + colW * (i + 1)).toFloat(), yy, white) }
+            r.perMonthKop.forEachIndexed { i, k ->
+                val est = r.approx.getOrElse(i) { false }
+                cell(k?.let { (if (est) "≈" else "") + plain(it) } ?: "—", (nameW + colW * (i + 1)).toFloat(), yy, if (est) Color.parseColor("#FF9A52") else white)
+            }
             cell(plain(r.chargedKop), (sx + sumW).toFloat(), yy, white)
             cell(if (r.adjustKop == 0L) "—" else plain(r.adjustKop), (sx + sumW * 2).toFloat(), yy, if (r.adjustKop > 0) Color.parseColor("#FF9A52") else Color.parseColor("#4CC38A"))
             cell(plain(r.totalKop), (sx + sumW * 3).toFloat(), yy, accent, true)

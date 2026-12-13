@@ -67,7 +67,10 @@ object Money {
 }
 
 @kotlinx.serialization.Serializable
-data class Box(val id: String, val name: String, val startReading: Int, val startMonth: String /*YYYY-MM: reading at the end of it*/)
+data class Box(
+    val id: String, val name: String, val startReading: Int, val startMonth: String /*YYYY-MM: reading at the end of it*/,
+    val technical: Boolean = false, // meters' own use, losses, fines: charged in restored months, takes no part in live ones
+)
 
 /** A correction for an earlier closed month, carried in the month where it became known. */
 @kotlinx.serialization.Serializable
@@ -87,6 +90,8 @@ data class MonthSheet(
     val adjustments: List<Adjustment> = emptyList(),
     val deltas: Map<String, Int?> = emptyMap(), // sub-meter kWh used when closing (null = не подав)
     val resolved: Map<String, List<String>> = emptyMap(), // missed month → boxes whose late reading this close resolved (for reopen)
+    val restored: Boolean = false, // imported from the reconstruction of past months
+    val approx: Set<String> = emptySet(), // restored: boxes whose charge rests on an estimate («≈»)
 )
 
 @kotlinx.serialization.Serializable
@@ -98,7 +103,7 @@ object LedgerCodec {
     fun decode(s: String?): Ledger? = try { if (s == null) null else json.decodeFromString(Ledger.serializer(), s) } catch (e: Exception) { null }
 }
 
-data class YearRow(val box: Box, val perMonthKop: List<Long?>, val chargedKop: Long, val adjustKop: Long, val totalKop: Long)
+data class YearRow(val box: Box, val perMonthKop: List<Long?>, val chargedKop: Long, val adjustKop: Long, val totalKop: Long, val approx: List<Boolean> = emptyList())
 data class YearReport(val rows: List<YearRow>, val months: List<String>)
 
 object Boxes {
@@ -116,7 +121,7 @@ object Boxes {
     }
 
     /** Boxes taking part in [month]: those whose start reading is from an earlier month. */
-    fun active(l: Ledger, month: String): List<Box> = l.boxes.filter { ym(it.startMonth) < ym(month) }
+    fun active(l: Ledger, month: String): List<Box> = l.boxes.filter { !it.technical && ym(it.startMonth) < ym(month) }
 
     /** Reasons the month cannot be closed yet (empty = ok). */
     fun problems(l: Ledger, month: String): List<String> {
@@ -215,8 +220,60 @@ object Boxes {
             val charged = per.sumOf { it ?: 0L }
             // A correction counts in the year of the month it corrects, wherever it was recorded.
             val adjust = l.months.flatMap { it.adjustments }.filter { it.boxId == b.id && ym(it.forMonth).year == year }.sumOf { it.kop }
-            YearRow(b, per, charged, adjust, charged + adjust)
-        }
+            YearRow(b, per, charged, adjust, charged + adjust, sheets.map { b.id in it.approx || b.id in it.estimated })
+        }.filter { !it.box.technical || it.chargedKop != 0L || it.adjustKop != 0L } // the technical box only where it was charged
         return YearReport(rows, sheets.map { it.month })
+    }
+}
+
+/** One reconstructed month as the file carries it: keys are box numbers ("1".."N") and "tech". */
+@kotlinx.serialization.Serializable
+data class RestoredMonth(
+    val month: String,
+    val totalKwh: Int,
+    val priceKopVat: Double,
+    val readings: Map<String, Int> = emptyMap(),
+    val kwh: Map<String, Int> = emptyMap(),
+    val kop: Map<String, Long> = emptyMap(),
+    val approx: Set<String> = emptySet(),
+)
+
+@kotlinx.serialization.Serializable
+data class RestoredFile(val version: Int = 1, val months: List<RestoredMonth>)
+
+/** Imports reconstructed past months as closed «відновлено» months. Live months always win; restored ones are replaced. */
+object Restore {
+    const val TECH = "tech"
+    data class Result(val ledger: Ledger, val added: Int, val skipped: Int)
+
+    private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+    fun parse(s: String): RestoredFile = json.decodeFromString(RestoredFile.serializer(), s)
+
+    /** Box number → ledger box: the number in its name («Бокс 2 (мій)» → 2), else its position among regular boxes. */
+    private fun boxFor(l: Ledger, n: String): Box? {
+        val regular = l.boxes.filter { !it.technical }
+        val byName = regular.filter { b -> Regex("\\d+").find(b.name)?.value == n }
+        return byName.singleOrNull() ?: n.toIntOrNull()?.let { regular.getOrNull(it - 1) }
+    }
+
+    fun apply(l0: Ledger, f: RestoredFile): Result {
+        val tech = l0.boxes.firstOrNull { it.technical }
+            ?: Box(TECH, "Технічний", 0, f.months.minOfOrNull { it.month } ?: "2000-01", technical = true)
+        val l = if (l0.boxes.any { it.technical }) l0 else l0.copy(boxes = l0.boxes + tech)
+        fun id(n: String) = if (n == TECH) tech.id else requireNotNull(boxFor(l, n)) { "у «Боксах» немає боксу $n" }.id
+        var months = l.months
+        var added = 0; var skipped = 0
+        f.months.forEach { m ->
+            require(m.kop.values.all { it >= 0 }) { "${m.month}: від'ємне нарахування" }
+            val existing = months.firstOrNull { it.month == m.month }
+            if (existing != null && !existing.restored) { skipped++; return@forEach }
+            val sheet = MonthSheet(m.month, m.totalKwh, m.priceKopVat,
+                readings = m.readings.filterKeys { it != TECH }.mapKeys { id(it.key) },
+                closed = true, kwh = m.kwh.mapKeys { id(it.key) }, kop = m.kop.mapKeys { id(it.key) },
+                restored = true, approx = m.approx.map { id(it) }.toSet())
+            months = months.filter { it.month != m.month } + sheet
+            added++
+        }
+        return Result(l.copy(months = months.sortedBy { it.month }), added, skipped)
     }
 }
