@@ -94,8 +94,12 @@ data class MonthSheet(
     val approx: Set<String> = emptySet(), // restored: boxes whose charge rests on an estimate («≈»)
 )
 
+/** Money a box handed over. [date]: YYYY-MM-DD — the month it shows in. */
 @kotlinx.serialization.Serializable
-data class Ledger(val boxes: List<Box>, val mode: DiffMode = DiffMode.EQUAL, val months: List<MonthSheet> = emptyList())
+data class Payment(val boxId: String, val date: String, val kop: Long, val note: String = "")
+
+@kotlinx.serialization.Serializable
+data class Ledger(val boxes: List<Box>, val mode: DiffMode = DiffMode.EQUAL, val months: List<MonthSheet> = emptyList(), val payments: List<Payment> = emptyList())
 
 object LedgerCodec {
     private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
@@ -103,7 +107,11 @@ object LedgerCodec {
     fun decode(s: String?): Ledger? = try { if (s == null) null else json.decodeFromString(Ledger.serializer(), s) } catch (e: Exception) { null }
 }
 
-data class YearRow(val box: Box, val perMonthKop: List<Long?>, val chargedKop: Long, val adjustKop: Long, val totalKop: Long, val approx: List<Boolean> = emptyList())
+data class YearRow(
+    val box: Box, val perMonthKop: List<Long?>, val chargedKop: Long, val adjustKop: Long, val totalKop: Long,
+    val approx: List<Boolean> = emptyList(),
+    val kwh: Int = 0, val paidKop: Long = 0, val balanceKop: Long = 0, // kWh and payments in the year; balance at its end (+ = owes)
+)
 data class YearReport(val rows: List<YearRow>, val months: List<String>)
 
 object Boxes {
@@ -213,6 +221,20 @@ object Boxes {
         })
     }
 
+    /** Payments of [boxId] dated in [month]. */
+    fun paidIn(l: Ledger, boxId: String, month: String): Long = l.payments.filter { it.boxId == boxId && it.date.startsWith("$month-") }.sumOf { it.kop }
+
+    /** What [boxId] owes at the end of [month] (+ owes, − overpaid): closed charges and the corrections they carry, minus payments. */
+    fun balance(l: Ledger, boxId: String, month: String): Long {
+        val upTo = l.months.filter { it.closed && ym(it.month) <= ym(month) }
+        val charged = upTo.sumOf { it.kop[boxId] ?: 0L } + upTo.flatMap { it.adjustments }.filter { it.boxId == boxId }.sumOf { it.kop }
+        val paid = l.payments.filter { it.boxId == boxId && ym(it.date.take(7)) <= ym(month) }.sumOf { it.kop }
+        return charged - paid
+    }
+
+    fun addPayment(l: Ledger, p: Payment): Ledger = l.copy(payments = (l.payments + p).sortedBy { it.date })
+    fun removePayment(l: Ledger, p: Payment): Ledger = l.copy(payments = l.payments - p)
+
     fun yearly(l: Ledger, year: Int): YearReport {
         val sheets = l.months.filter { it.closed && ym(it.month).year == year }.sortedBy { ym(it.month) }
         val rows = l.boxes.map { b ->
@@ -220,7 +242,9 @@ object Boxes {
             val charged = per.sumOf { it ?: 0L }
             // A correction counts in the year of the month it corrects, wherever it was recorded.
             val adjust = l.months.flatMap { it.adjustments }.filter { it.boxId == b.id && ym(it.forMonth).year == year }.sumOf { it.kop }
-            YearRow(b, per, charged, adjust, charged + adjust, sheets.map { b.id in it.approx || b.id in it.estimated })
+            val paid = l.payments.filter { it.boxId == b.id && it.date.startsWith("$year-") }.sumOf { it.kop }
+            YearRow(b, per, charged, adjust, charged + adjust, sheets.map { b.id in it.approx || b.id in it.estimated },
+                kwh = sheets.sumOf { it.kwh[b.id] ?: 0 }, paidKop = paid, balanceKop = balance(l, b.id, "$year-12"))
         }.filter { !it.box.technical || it.chargedKop != 0L || it.adjustKop != 0L } // the technical box only where it was charged
         return YearReport(rows, sheets.map { it.month })
     }
