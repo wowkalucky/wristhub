@@ -252,15 +252,18 @@ class BoxesActivity : Activity() {
                         if (s.closed) addView(ui.label("пок. " + (r?.toString() ?: "не подав"), 13f, if (r == null) ui.warn else ui.text))
                         else addView(ui.pill(r?.toString() ?: "не подав", r != null, 13f) {
                             commitFields()
-                            pickReading(r ?: Boxes.lastReading(l, b.id, k).second, allowNone = true) { v -> saveFor(k) { it.copy(readings = it.readings + (b.id to v)) }; show() }
+                            pickReading(r ?: Boxes.lastReading(l, b.id, k).second, allowNone = true, previous = Boxes.lastReading(l, b.id, k).second) { v -> saveFor(k) { it.copy(readings = it.readings + (b.id to v)) }; show() }
                         }.apply { minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4)) })
                     }
                     val parts = mutableListOf<String>()
                     result?.let { parts += "${it.kwh[b.id] ?: 0} кВт·год"; if (sum > 0) parts += "${Math.round((kop ?: 0L) * 100.0 / sum)}%" }
                     if (!b.technical) Boxes.paidIn(l, b.id, k).let { parts += if (it > 0) "опл. ${Money.uah(it)}" else "опл. —" }
-                    else parts += "втрати, штрафи"
+                    else parts += if ((result?.kwh?.get(b.id) ?: 0) > 0) "втрати, штрафи" else "штрафи, послуги"
                     addView(ui.label((if (b.technical) "" else "  ") + parts.joinToString(" · "), 13f, ui.muted).apply { maxLines = 2 }, LinearLayout.LayoutParams(0, -2, 1f))
                 })
+                result?.techKop?.get(b.id)?.takeIf { it != 0L }?.let { t ->
+                    addView(ui.label("у т.ч. технічне ${Money.uah(t)} · ${result.techKwh[b.id] ?: 0} кВт·год", 12f, ui.muted).apply { setPadding(ui.dp(18), ui.dp(2), 0, 0) })
+                }
                 if (adj != 0L) addView(ui.label("у т.ч. перерахунок ${Money.uah(adj)}", 12f, if (adj > 0) ui.warn else ui.ok).apply { setPadding(ui.dp(18), 0, 0, 0) })
                 if (!b.technical) setOnClickListener { commitFields(); paymentDialog(b) }
             }
@@ -274,7 +277,7 @@ class BoxesActivity : Activity() {
                     if (r.estimated.isNotEmpty()) " · ≈ — не подав, оцінка" else "", 13f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
             r.adjustments.map { it.note }.distinct().forEach { box.addView(ui.label(it, 12f, ui.muted)) }
         }
-        box.addView(ui.label("% — частка суми місяця · тап по боксу — внести оплату", 12f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
+        box.addView(ui.label("% — частка суми місяця · технічне — частка втрат лічильників · тап по боксу — внести оплату", 12f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
     }
 
     /** Record a payment for [b] (amount, date; shows in the month of its date); this month's payments can be removed. */
@@ -506,24 +509,53 @@ class BoxesActivity : Activity() {
     private companion object { const val IMPORT = 41 }
 
     /** Odometer-style wheels, one per digit (sub-meters show up to 6 digits). */
-    private fun pickReading(initial: Int, allowNone: Boolean, onPick: (Int?) -> Unit) {
+    /**
+     * Odometer wheels starting at [initial] (the previous reading by default). Rolling a wheel past 9 carries into the next one,
+     * and the difference from [previous] is shown live.
+     */
+    private fun pickReading(initial: Int, allowNone: Boolean, previous: Int? = null, onPick: (Int?) -> Unit) {
         val digits = 6
-        val wheels = (0 until digits).map { i ->
+        val diff = ui.label("", 16f, ui.text, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(10), 0, 0) }
+        lateinit var wheels: List<android.widget.NumberPicker>
+        fun value() = wheels.fold(0) { acc, w -> acc * 10 + w.value }
+        fun showDiff() {
+            if (previous == null) { diff.text = ""; return }
+            val d = value() - previous
+            diff.text = "попередній $previous → ${value()} · " + (if (d >= 0) "+$d" else "$d") + " кВт·год"
+            diff.setTextColor(if (d < 0) ui.warn else ui.text)
+        }
+        fun carry(i: Int, step: Int) {
+            if (i < 0) return
+            val w = wheels[i]
+            val v = w.value + step
+            w.value = (v + 10) % 10
+            if (v > 9) carry(i - 1, 1) else if (v < 0) carry(i - 1, -1)
+        }
+        wheels = (0 until digits).map { i ->
             android.widget.NumberPicker(this).apply {
                 minValue = 0; maxValue = 9; wrapSelectorWheel = true
                 value = (initial / Math.pow(10.0, (digits - 1 - i).toDouble()).toInt()) % 10
                 descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                setOnValueChangedListener { _, old, new ->
+                    if (old == 9 && new == 0) carry(i - 1, 1) else if (old == 0 && new == 9) carry(i - 1, -1)
+                    showDiff()
+                }
             }
         }
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(ui.dp(8), ui.dp(12), ui.dp(8), ui.dp(4))
-            wheels.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4))
+            addView(diff)
+            addView(LinearLayout(this@BoxesActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, ui.dp(8), 0, 0)
+                wheels.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
+            })
         }
+        showDiff()
         val d = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Показник, кВт·год")
             .setMessage("Ціла частина з лічильника +1")
-            .setView(row)
-            .setPositiveButton("Готово") { _, _ -> onPick(wheels.fold(0) { acc, w -> acc * 10 + w.value }) }
+            .setView(box)
+            .setPositiveButton("Готово") { _, _ -> onPick(value()) }
             .setNegativeButton("Скасувати", null)
         if (allowNone) d.setNeutralButton("Не подав") { _, _ -> onPick(null) }
         d.show()
@@ -579,7 +611,7 @@ class BoxesActivity : Activity() {
             p.color = white; p.textAlign = Paint.Align.LEFT; c.drawText(r.box.name, lx + 30f, ly, p)
         }
         // table
-        val cols = listOf(400f, 480f, 680f, 830f, 990f, 1216f) // right edges: кВт·год, %, нараховано, перерахунок, оплачено, баланс
+        val cols = listOf(370f, 440f, 640f, 770f, 900f, 1040f, 1216f) // кВт·год, %, нараховано, у т.ч. тех., перерахунок, оплачено, баланс // right edges: кВт·год, %, нараховано, перерахунок, оплачено, баланс
         fun cell(text: String, x: Float, y0: Float, color: Int, bold: Boolean = false, right: Boolean = true) {
             p.color = color; p.isFakeBoldText = bold; p.textSize = 27f; p.textAlign = if (right) Paint.Align.RIGHT else Paint.Align.LEFT
             c.drawText(text, x, y0, p)
@@ -587,7 +619,7 @@ class BoxesActivity : Activity() {
         fun plain(k: Long) = Money.uah(k).removeSuffix(" ₴")
         var yy = tableTop.toFloat()
         cell("Бокс", 24f, yy, muted, right = false)
-        listOf("кВт·год", "%", "нараховано", "перерах.", "оплачено", "баланс").forEachIndexed { i, t -> cell(t, cols[i], yy, if (i == 5) accent else muted, i == 5) }
+        listOf("кВт·год", "%", "нараховано", "у т.ч. тех.", "перерах.", "оплачено", "баланс").forEachIndexed { i, t -> cell(t, cols[i], yy, if (i == 6) accent else muted, i == 6) }
         val total = y.rows.sumOf { it.totalKop }
         y.rows.forEach { r ->
             yy += rowH
@@ -597,15 +629,16 @@ class BoxesActivity : Activity() {
             cell("${r.kwh}", cols[0], yy, white)
             cell(if (total > 0) "${Math.round(r.totalKop * 100.0 / total)}" else "—", cols[1], yy, white)
             cell((if (approx) "≈" else "") + plain(r.chargedKop), cols[2], yy, if (approx) Color.parseColor("#FF9A52") else white)
-            cell(if (r.adjustKop == 0L) "—" else plain(r.adjustKop), cols[3], yy, if (r.adjustKop > 0) Color.parseColor("#FF9A52") else Color.parseColor("#4CC38A"))
-            cell(if (r.box.technical) "" else plain(r.paidKop), cols[4], yy, white)
-            cell(if (r.box.technical) "" else plain(r.balanceKop), cols[5], yy, if (r.balanceKop > 0) accent else Color.parseColor("#4CC38A"), true)
+            cell(if (r.techKop == 0L) "—" else plain(r.techKop), cols[3], yy, muted)
+            cell(if (r.adjustKop == 0L) "—" else plain(r.adjustKop), cols[4], yy, if (r.adjustKop > 0) Color.parseColor("#FF9A52") else Color.parseColor("#4CC38A"))
+            cell(if (r.box.technical) "" else plain(r.paidKop), cols[5], yy, white)
+            cell(if (r.box.technical) "" else plain(r.balanceKop), cols[6], yy, if (r.balanceKop > 0) accent else Color.parseColor("#4CC38A"), true)
         }
         yy += rowH
         cell("Разом", 24f, yy, muted, right = false)
         cell("${y.rows.sumOf { it.kwh }}", cols[0], yy, muted)
         cell(plain(total), cols[2], yy, muted, true)
-        cell(plain(y.rows.sumOf { it.paidKop }), cols[4], yy, muted, true)
+        cell(plain(y.rows.sumOf { it.paidKop }), cols[5], yy, muted, true)
 
         val dir = File(cacheDir, "share").apply { mkdirs() }
         val f = File(dir, "boxes-$year.png")
@@ -615,6 +648,7 @@ class BoxesActivity : Activity() {
         val text = "Гараж · розподіл за $year (${y.months.joinToString(", ") { shortMonths[YearMonth.parse(it).monthValue - 1] }}):\n" +
             y.rows.joinToString("\n") { r ->
                 "${r.box.name} — ${r.kwh} кВт·год, нараховано ${Money.uah(r.totalKop)}" +
+                    (if (r.techKop != 0L && !r.box.technical) " (у т.ч. технічне ${Money.uah(r.techKop)})" else "") +
                     (if (r.adjustKop != 0L) " (у т.ч. перерахунок ${Money.uah(r.adjustKop)})" else "") +
                     if (r.box.technical) "" else ", оплачено ${Money.uah(r.paidKop)}, " + when {
                         r.balanceKop > 0 -> "борг ${Money.uah(r.balanceKop)}"; r.balanceKop < 0 -> "переплата ${Money.uah(-r.balanceKop)}"; else -> "розраховано" }

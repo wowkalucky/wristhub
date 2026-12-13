@@ -92,6 +92,8 @@ data class MonthSheet(
     val resolved: Map<String, List<String>> = emptyMap(), // missed month → boxes whose late reading this close resolved (for reopen)
     val restored: Boolean = false, // imported from the reconstruction of past months
     val approx: Set<String> = emptySet(), // restored: boxes whose charge rests on an estimate («≈»)
+    val techKwh: Map<String, Int> = emptyMap(), // part of a box's kWh that is its share of the meters' difference (losses)
+    val techKop: Map<String, Long> = emptyMap(), // the same part of its charge
 )
 
 /** Money a box handed over. [date]: YYYY-MM-DD — the month it shows in. */
@@ -111,6 +113,7 @@ data class YearRow(
     val box: Box, val perMonthKop: List<Long?>, val chargedKop: Long, val adjustKop: Long, val totalKop: Long,
     val approx: List<Boolean> = emptyList(),
     val kwh: Int = 0, val paidKop: Long = 0, val balanceKop: Long = 0, // kWh and payments in the year; balance at its end (+ = owes)
+    val techKop: Long = 0, // part of the charge that is the box's share of the meters' difference
 )
 data class YearReport(val rows: List<YearRow>, val months: List<String>)
 
@@ -201,8 +204,11 @@ object Boxes {
             }
             months = months.map { if (it.month == g) it.copy(estimated = it.estimated - known.keys, deltas = it.deltas + known) else it }
         }
+        // Everyone reported → what each box got above its own sub-meter is its share of the meters' difference.
+        val techKwh = if (deltas.values.any { it == null }) emptyMap() else kwh.mapValues { (id, k) -> k - (deltas[id] ?: 0) }.filterValues { it != 0 }
+        val techKop = techKwh.mapValues { (id, t) -> val k = kwh.getValue(id); if (k == 0) 0L else Math.round(kop.getValue(id).toDouble() * t / k) }
         val closed = sheet.copy(closed = true, kwh = kwh, kop = kop, estimated = deltas.filterValues { it == null }.keys,
-            adjustments = adjustments, deltas = deltas, resolved = resolved)
+            adjustments = adjustments, deltas = deltas, resolved = resolved, techKwh = techKwh, techKop = techKop)
         return l.copy(months = months.map { if (it.month == month) closed else it })
     }
 
@@ -244,7 +250,7 @@ object Boxes {
             val adjust = l.months.flatMap { it.adjustments }.filter { it.boxId == b.id && ym(it.forMonth).year == year }.sumOf { it.kop }
             val paid = l.payments.filter { it.boxId == b.id && it.date.startsWith("$year-") }.sumOf { it.kop }
             YearRow(b, per, charged, adjust, charged + adjust, sheets.map { b.id in it.approx || b.id in it.estimated },
-                kwh = sheets.sumOf { it.kwh[b.id] ?: 0 }, paidKop = paid, balanceKop = balance(l, b.id, "$year-12"))
+                kwh = sheets.sumOf { it.kwh[b.id] ?: 0 }, paidKop = paid, balanceKop = balance(l, b.id, "$year-12"), techKop = sheets.sumOf { it.techKop[b.id] ?: 0L })
         }.filter { !it.box.technical || it.chargedKop != 0L || it.adjustKop != 0L } // the technical box only where it was charged
         return YearReport(rows, sheets.map { it.month })
     }
@@ -260,6 +266,8 @@ data class RestoredMonth(
     val kwh: Map<String, Int> = emptyMap(),
     val kop: Map<String, Long> = emptyMap(),
     val approx: Set<String> = emptySet(),
+    val techKwh: Map<String, Int> = emptyMap(),
+    val techKop: Map<String, Long> = emptyMap(),
 )
 
 @kotlinx.serialization.Serializable
@@ -294,7 +302,8 @@ object Restore {
             val sheet = MonthSheet(m.month, m.totalKwh, m.priceKopVat,
                 readings = m.readings.filterKeys { it != TECH }.mapKeys { id(it.key) },
                 closed = true, kwh = m.kwh.mapKeys { id(it.key) }, kop = m.kop.mapKeys { id(it.key) },
-                restored = true, approx = m.approx.map { id(it) }.toSet())
+                restored = true, approx = m.approx.map { id(it) }.toSet(),
+                techKwh = m.techKwh.mapKeys { id(it.key) }, techKop = m.techKop.mapKeys { id(it.key) })
             months = months.filter { it.month != m.month } + sheet
             added++
         }
