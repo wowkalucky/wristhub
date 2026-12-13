@@ -76,6 +76,34 @@ object MonthBarsPainter {
     }
 }
 
+/** One month's split: a horizontal bar per box (kWh), with the value and share at its end. */
+object MonthSplitPainter {
+    fun draw(c: Canvas, w: Float, h: Float, rows: List<Triple<String, Int, Float>>, scale: Float, muted: Int) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val shown = rows
+        if (shown.isEmpty()) return
+        val total = shown.sumOf { it.third.toDouble() }.toFloat()
+        val max = (shown.maxOf { it.third }).coerceAtLeast(1f)
+        val rowH = (h / shown.size).coerceAtMost(30f * scale)
+        p.textSize = 11f * scale
+        val nameW = shown.maxOf { p.measureText(it.first) } + 8f * scale
+        val valW = p.measureText("000 кВт·год · 100%") + 6f * scale
+        val barW = (w - nameW - valW).coerceAtLeast(10f)
+        shown.forEachIndexed { i, (name, color, v) ->
+            val cy = rowH * i + rowH / 2
+            p.color = muted; p.textAlign = Paint.Align.LEFT
+            c.drawText(name, 0f, cy + 4f * scale, p)
+            p.color = Color.argb(30, 255, 255, 255)
+            c.drawRoundRect(RectF(nameW, cy - rowH * 0.28f, nameW + barW, cy + rowH * 0.28f), 4f * scale, 4f * scale, p)
+            p.color = color
+            if (v > 0f) c.drawRoundRect(RectF(nameW, cy - rowH * 0.28f, nameW + barW * v / max, cy + rowH * 0.28f), 4f * scale, 4f * scale, p)
+            p.color = Color.WHITE
+            val pct = if (total > 0) Math.round(v * 100 / total) else 0
+            c.drawText("${Math.round(v)} кВт·год · $pct%", nameW + barW + 6f * scale, cy + 4f * scale, p)
+        }
+    }
+}
+
 class MonthBarsView(ctx: Context) : View(ctx) {
     /** [parts]: (colour, kWh) per box, bottom-up. */
     data class Bar(val month: String, val parts: List<Pair<Int, Float>>)
@@ -85,12 +113,16 @@ class MonthBarsView(ctx: Context) : View(ctx) {
     var highlight: String? = null; set(v) { field = v; invalidate() }
     var yearLabels = false; set(v) { field = v; invalidate() }
     var onTap: ((String) -> Unit)? = null
-    var onSwipe: ((Int) -> Unit)? = null // +1 = next year (swipe left), −1 = previous
+    var onSwipe: ((Int) -> Unit)? = null // +1 = swipe left (wider view), −1 = swipe right
+    /** When set, draws one month's split (name, colour, kWh per box) instead of bars. */
+    var split: List<Triple<String, Int, Float>>? = null; set(v) { field = v; invalidate() }
     private var downX = 0f; private var downY = 0f
     private var ranges: List<Pair<Float, Float>> = emptyList()
     private val density = ctx.resources.displayMetrics.density
 
     override fun onDraw(c: Canvas) {
+        val sp = split
+        if (sp != null) { MonthSplitPainter.draw(c, width.toFloat(), height.toFloat(), sp, density, Color.parseColor("#9AA4AF")); ranges = emptyList(); return }
         ranges = MonthBarsPainter.draw(c, width.toFloat(), height.toFloat(), bars, share, highlight, density, Color.parseColor("#9AA4AF"), yearLabels)
     }
 
