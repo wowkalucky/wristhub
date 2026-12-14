@@ -191,7 +191,7 @@ class BoxesActivity : Activity() {
                                 // Second row: the whole garage — every box and the technical charges against all payments.
                                 val runs = l.boxes.map { Boxes.running(l, it.id, months, preview) }
                                 garage.cumulative = MonthBarsView.Cumulative(months, months.indices.map { i -> runs.sumOf { it[i].chargedKop } / 100f },
-                                    months.indices.map { i -> runs.sumOf { it[i].paidKop } / 100f }, Color.WHITE, forecast, fromZero = chartLevel == 2, title = "гараж")
+                                    months.indices.map { i -> runs.sumOf { it[i].paidKop } / 100f }, Color.parseColor("#4FD1E0"), forecast, fromZero = chartLevel == 2, title = "гараж")
                                 garage.yearLabels = chartLevel == 1
                                 garage.highlight = key
                                 garage.visibility = View.VISIBLE
