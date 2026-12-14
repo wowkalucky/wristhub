@@ -250,10 +250,7 @@ class BoxesActivity : Activity() {
                     if (!b.technical) {
                         val r = s.readings[b.id]
                         if (s.closed) addView(ui.label("пок. " + (r?.toString() ?: "не подав"), 13f, if (r == null) ui.warn else ui.text))
-                        else addView(ui.pill(r?.toString() ?: "не подав", r != null, 13f) {
-                            commitFields()
-                            pickReading(r ?: Boxes.lastReading(l, b.id, k).second, allowNone = true, previous = Boxes.lastReading(l, b.id, k).second) { v -> saveFor(k) { it.copy(readings = it.readings + (b.id to v)) }; show() }
-                        }.apply { minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4)) })
+                        else addView(ui.pill(r?.toString() ?: "не подав", r != null, 13f) { commitFields(); boxDialog(b) }.apply { minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4)) })
                     }
                     val parts = mutableListOf<String>()
                     result?.let { parts += "${it.kwh[b.id] ?: 0} кВт·год"; if (sum > 0) parts += "${Math.round((kop ?: 0L) * 100.0 / sum)}%" }
@@ -265,7 +262,7 @@ class BoxesActivity : Activity() {
                     addView(ui.label("у т.ч. технічне ${Money.uah(t)} · ${result.techKwh[b.id] ?: 0} кВт·год", 12f, ui.muted).apply { setPadding(ui.dp(18), ui.dp(2), 0, 0) })
                 }
                 if (adj != 0L) addView(ui.label("у т.ч. перерахунок ${Money.uah(adj)}", 12f, if (adj > 0) ui.warn else ui.ok).apply { setPadding(ui.dp(18), 0, 0, 0) })
-                if (!b.technical) setOnClickListener { commitFields(); paymentDialog(b) }
+                if (!b.technical) setOnClickListener { commitFields(); boxDialog(b) }
             }
             box.addView(row)
         }
@@ -277,40 +274,77 @@ class BoxesActivity : Activity() {
                     if (r.estimated.isNotEmpty()) " · ≈ — не подав, оцінка" else "", 13f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
             r.adjustments.map { it.note }.distinct().forEach { box.addView(ui.label(it, 12f, ui.muted)) }
         }
-        box.addView(ui.label("% — частка суми місяця · технічне — частка втрат лічильників · тап по боксу — внести оплату", 12f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
+        box.addView(ui.label("% — частка суми місяця · технічне — частка втрат лічильників · тап по боксу — показник і оплата", 12f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
     }
 
-    /** Record a payment for [b] (amount, date; shows in the month of its date); this month's payments can be removed. */
-    private fun paymentDialog(b: Box) {
+    /**
+     * One form per box and month: the reading (open month: odometer wheels from the previous reading, live difference, «не подав»)
+     * and the payments (amount, date, note; this month's payments listed, tap to remove).
+     */
+    private fun boxDialog(b: Box) {
         val l = store.ledger
-        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(4)); setBackgroundColor(ui.card) }
-        val bal = Boxes.balance(l, b.id, key)
-        v.addView(ui.label("Баланс на кінець ${name(key)}: " + when { bal > 0 -> "борг ${Money.uah(bal)}"; bal < 0 -> "переплата ${Money.uah(-bal)}"; else -> "0" }, 14f, if (bal > 0) ui.warn else ui.ok))
-        val amount = EditText(this).apply { hint = "Сума, ₴"; inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL; setTextColor(ui.text); setHintTextColor(ui.muted) }
+        val s = sheet(l)
+        val k = key
+        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(4), ui.dp(20), ui.dp(4)); setBackgroundColor(ui.card) }
+        fun section(t: String) = ui.label(t, 13f, ui.muted).apply { setPadding(0, ui.dp(14), 0, ui.dp(2)) }
+
+        // Reading
+        val prev = Boxes.lastReading(l, b.id, k).second
+        var none = !s.closed && s.readings.containsKey(b.id) && s.readings[b.id] == null
+        val noneAtStart = none
+        var wheels: Pair<View, () -> Int>? = null
+        v.addView(section("Показник, кВт·год · попередній $prev (${name(Boxes.lastReading(l, b.id, k).first)})"))
+        if (s.closed) {
+            v.addView(ui.label(s.readings[b.id]?.let { "$it · +${it - prev} кВт·год" } ?: "не подав", 16f, bold = true))
+        } else {
+            val w = readingWheels(s.readings[b.id] ?: prev, prev)
+            wheels = w
+            val noneBtn = android.widget.CheckBox(this).apply { text = "не подав"; setTextColor(ui.text); isChecked = none }
+            w.first.alpha = if (none) 0.35f else 1f
+            noneBtn.setOnCheckedChangeListener { _, c -> none = c; w.first.alpha = if (c) 0.35f else 1f }
+            v.addView(w.first); v.addView(noneBtn)
+            v.addView(ui.label("Ціла частина з лічильника +1", 12f, ui.muted))
+        }
+
+        // Payment
+        val bal = Boxes.balance(l, b.id, k)
+        v.addView(section("Оплата · баланс на кінець ${name(k)}: " + when { bal > 0 -> "борг ${Money.uah(bal)}"; bal < 0 -> "переплата ${Money.uah(-bal)}"; else -> "0" }))
+        fun input(hint: String, type: Int, text: String = "") = EditText(this).apply {
+            setText(text); this.hint = hint; inputType = type; setTextColor(ui.text); setHintTextColor(ui.muted)
+            background = ui.round(ui.field, 10); setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8))
+        }
         val today = java.time.LocalDate.now(OutageCalendar.KYIV)
-        val defaultDate = if (YearMonth.from(today) == month) today else month.atEndOfMonth()
-        val date = EditText(this).apply { setText(defaultDate.toString()); hint = "Дата РРРР-ММ-ДД"; inputType = InputType.TYPE_CLASS_DATETIME; setTextColor(ui.text) }
-        val note = EditText(this).apply { hint = "Примітка (необов'язково)"; setTextColor(ui.text); setHintTextColor(ui.muted) }
-        v.addView(amount); v.addView(date); v.addView(note)
-        val mine = l.payments.filter { it.boxId == b.id && it.date.startsWith("$key-") }
-        if (mine.isNotEmpty()) v.addView(ui.label("Оплати цього місяця (тап — видалити):", 13f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) })
+        val amount = input("Сума, ₴ (порожньо — без оплати)", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        val date = input("Дата РРРР-ММ-ДД", InputType.TYPE_CLASS_DATETIME, (if (YearMonth.from(today) == month) today else month.atEndOfMonth()).toString())
+        val note = input("Примітка (необов'язково)", InputType.TYPE_CLASS_TEXT)
+        listOf(amount, date, note).forEach { v.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) }) }
         var dlg: AlertDialog? = null
+        val mine = l.payments.filter { it.boxId == b.id && it.date.startsWith("$k-") }
+        if (mine.isNotEmpty()) v.addView(section("Оплати цього місяця (тап — видалити)"))
         mine.forEach { p ->
             v.addView(ui.label("${p.date} · ${Money.uah(p.kop)}" + if (p.note.isNotBlank()) " · ${p.note}" else "", 14f).apply {
                 setPadding(0, ui.dp(6), 0, ui.dp(6))
                 setOnClickListener { store.ledger = Boxes.removePayment(store.ledger, p); dlg?.dismiss(); show() }
             })
         }
+
         dlg = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Оплата · ${b.name}")
-            .setView(v)
+            .setTitle("${b.name} · ${name(k)}")
+            .setView(android.widget.ScrollView(this).apply { addView(v) })
             .setPositiveButton("Зберегти") { _, _ ->
-                val uah = amount.text.toString().trim().replace(',', '.').toBigDecimalOrNull()
+                val raw = amount.text.toString().trim()
+                val uah = raw.replace(',', '.').toBigDecimalOrNull()
                 val d = runCatching { java.time.LocalDate.parse(date.text.toString().trim()) }.getOrNull()
-                if (uah == null || uah.signum() <= 0 || d == null) {
-                    android.widget.Toast.makeText(this, "Вкажи суму й дату РРРР-ММ-ДД", android.widget.Toast.LENGTH_LONG).show(); return@setPositiveButton
+                if (raw.isNotEmpty() && (uah == null || uah.signum() <= 0 || d == null)) {
+                    android.widget.Toast.makeText(this, "Оплату не збережено: вкажи суму й дату РРРР-ММ-ДД", android.widget.Toast.LENGTH_LONG).show()
+                } else if (uah != null && d != null) {
+                    store.ledger = Boxes.addPayment(store.ledger, ua.wristhub.core.boxes.Payment(b.id, d.toString(), uah.movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).toLong(), note.text.toString().trim()))
                 }
-                store.ledger = Boxes.addPayment(store.ledger, ua.wristhub.core.boxes.Payment(b.id, d.toString(), uah.movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).toLong(), note.text.toString().trim()))
+                // The reading is saved only when touched: a payment alone must not record «спожив 0».
+                wheels?.let { w ->
+                    val touched = none != noneAtStart || w.second() != (s.readings[b.id] ?: prev)
+                    if (touched || s.readings.containsKey(b.id)) saveFor(k) { it.copy(readings = it.readings + (b.id to if (none) null else w.second())) }
+                }
                 show()
             }
             .setNegativeButton("Скасувати", null).show()
@@ -451,14 +485,14 @@ class BoxesActivity : Activity() {
             rows += Triple(b?.id ?: UUID.randomUUID().toString(), r, used)
             // Two lines per box: the name, then the start reading and its month.
             box.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(10), 0, 0)
+                orientation = LinearLayout.VERTICAL
                 addView(r.first, LinearLayout.LayoutParams(-1, -2))
                 addView(LinearLayout(this@BoxesActivity).apply {
                     orientation = LinearLayout.HORIZONTAL
-                    addView(r.second, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) })
+                    addView(r.second, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(8) })
                     addView(r.third, LinearLayout.LayoutParams(0, -2, 1f))
-                })
-            })
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(18) })
         }
         l.boxes.filter { !it.technical }.forEach { addRow(it) }
         val boxesHolder = box
@@ -509,27 +543,24 @@ class BoxesActivity : Activity() {
     private companion object { const val IMPORT = 41 }
 
     /** Odometer-style wheels, one per digit (sub-meters show up to 6 digits). */
-    /**
-     * Odometer wheels starting at [initial] (the previous reading by default). Rolling a wheel past 9 carries into the next one,
-     * and the difference from [previous] is shown live.
-     */
-    private fun pickReading(initial: Int, allowNone: Boolean, previous: Int? = null, onPick: (Int?) -> Unit) {
+    /** Odometer wheels at [initial]: rolling a wheel past 9 carries into the next; the difference from [previous] shows live. */
+    private fun readingWheels(initial: Int, previous: Int?): Pair<View, () -> Int> {
         val digits = 6
-        val diff = ui.label("", 16f, ui.text, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(10), 0, 0) }
+        val diff = ui.label("", 16f, ui.text, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, 0) }
         lateinit var wheels: List<android.widget.NumberPicker>
         fun value() = wheels.fold(0) { acc, w -> acc * 10 + w.value }
         fun showDiff() {
             if (previous == null) { diff.text = ""; return }
             val d = value() - previous
-            diff.text = "попередній $previous → ${value()} · " + (if (d >= 0) "+$d" else "$d") + " кВт·год"
+            diff.text = "${value()} · " + (if (d >= 0) "+$d" else "$d") + " кВт·год"
             diff.setTextColor(if (d < 0) ui.warn else ui.text)
         }
         fun carry(i: Int, step: Int) {
             if (i < 0) return
             val w = wheels[i]
-            val v = w.value + step
-            w.value = (v + 10) % 10
-            if (v > 9) carry(i - 1, 1) else if (v < 0) carry(i - 1, -1)
+            val nv = w.value + step
+            w.value = (nv + 10) % 10
+            if (nv > 9) carry(i - 1, 1) else if (nv < 0) carry(i - 1, -1)
         }
         wheels = (0 until digits).map { i ->
             android.widget.NumberPicker(this).apply {
@@ -543,18 +574,24 @@ class BoxesActivity : Activity() {
             }
         }
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4))
+            orientation = LinearLayout.VERTICAL
             addView(diff)
             addView(LinearLayout(this@BoxesActivity).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, ui.dp(8), 0, 0)
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, ui.dp(4), 0, 0)
                 wheels.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
             })
         }
         showDiff()
+        return box to { value() }
+    }
+
+    /** A reading on its own (settings: a box's start reading). */
+    private fun pickReading(initial: Int, allowNone: Boolean, previous: Int? = null, onPick: (Int?) -> Unit) {
+        val (view, value) = readingWheels(initial, previous)
         val d = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Показник, кВт·год")
             .setMessage("Ціла частина з лічильника +1")
-            .setView(box)
+            .setView(LinearLayout(this).apply { setPadding(ui.dp(8), 0, ui.dp(8), 0); addView(view, LinearLayout.LayoutParams(-1, -2)) })
             .setPositiveButton("Готово") { _, _ -> onPick(value()) }
             .setNegativeButton("Скасувати", null)
         if (allowNone) d.setNeutralButton("Не подав") { _, _ -> onPick(null) }
