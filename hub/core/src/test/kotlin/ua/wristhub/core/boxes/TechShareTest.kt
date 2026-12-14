@@ -28,4 +28,17 @@ class TechShareTest {
         assertEquals(mapOf("x1" to 2, "x2" to 2), m.techKwh)
         assertEquals(4000L, Boxes.yearly(l, 2026).rows.filter { !it.box.technical }.sumOf { it.techKop })
     }
+
+    @Test fun openMonthShowsExpectedLossesWhenSomeoneIsMissing() {
+        // 0.1 kWh/day × 31 days ≈ 3 kWh of losses; remainder 30 − 15 = 15 → 1 each, the other 12 to b2
+        val l = Ledger(boxes, months = listOf(sheet("2026-10", 30, "b1" to 110, "b2" to null, "b3" to 305)), lossKwhPerDay = 0.1)
+        val s = Boxes.close(l, "2026-10").months.single()
+        assertEquals(mapOf("b1" to 1, "b2" to 1, "b3" to 1), s.techKwh)
+        assertEquals(mapOf("b1" to 11, "b2" to 13, "b3" to 6), s.kwh)
+    }
+
+    @Test fun importSetsTheLossRate() {
+        val l = Restore.apply(Ledger(boxes), RestoredFile(months = emptyList(), lossKwhPerDay = 0.169)).ledger
+        assertEquals(0.169, l.lossKwhPerDay)
+    }
 }

@@ -24,7 +24,8 @@ fun splitInt(total: Long, weights: List<Long>): List<Long> {
     return base
 }
 
-data class Alloc(val kwh: List<Int>)
+/** [tech]: the part of each box's kWh that is its share of the meters' losses (actual or expected). */
+data class Alloc(val kwh: List<Int>, val tech: List<Int> = List(kwh.size) { 0 })
 
 object Allocation {
     /**
@@ -32,21 +33,25 @@ object Allocation {
      * Everyone reported → the difference (total − Σ) is shared by [mode]. Someone missing → the remainder
      * goes equally to the non-reporters; a negative remainder (sub-meters ran ahead) is spread over the reporters.
      */
-    fun month(total: Int, deltas: List<Int?>, mode: DiffMode): Alloc {
+    fun month(total: Int, deltas: List<Int?>, mode: DiffMode, expectedLoss: Int = 0): Alloc {
         val reported = deltas.indices.filter { deltas[it] != null }
         val missing = deltas.indices.filter { deltas[it] == null }
         val out = MutableList(deltas.size) { deltas[it] ?: 0 }
+        val tech = MutableList(deltas.size) { 0 }
         val rem = (total - reported.sumOf { deltas[it]!! }).toLong()
         if (missing.isEmpty()) {
             // A negative difference (sub-meters ran ahead) is taken back by consumption, so nobody goes below zero.
             val weights = if (mode == DiffMode.EQUAL && rem >= 0) deltas.map { 1L } else deltas.map { it!!.toLong() }
-            splitInt(rem, weights).forEachIndexed { i, s -> out[i] += s.toInt() }
+            splitInt(rem, weights).forEachIndexed { i, s -> out[i] += s.toInt(); tech[i] = s.toInt() }
         } else if (rem >= 0) {
-            splitInt(rem, missing.map { 1L }).forEachIndexed { k, s -> out[missing[k]] = s.toInt() }
+            // Someone missing: the expected losses go to everyone as their technical share, the rest to the non-reporters.
+            val loss = minOf(expectedLoss.toLong().coerceAtLeast(0), rem)
+            splitInt(loss, deltas.map { 1L }).forEachIndexed { i, s -> out[i] += s.toInt(); tech[i] = s.toInt() }
+            splitInt(rem - loss, missing.map { 1L }).forEachIndexed { k, s -> out[missing[k]] += s.toInt() }
         } else {
             splitInt(rem, reported.map { deltas[it]!!.toLong() }).forEachIndexed { k, s -> out[reported[k]] += s.toInt() }
         }
-        return Alloc(out)
+        return Alloc(out, tech)
     }
 }
 
@@ -101,7 +106,10 @@ data class MonthSheet(
 data class Payment(val boxId: String, val date: String, val kop: Long, val note: String = "")
 
 @kotlinx.serialization.Serializable
-data class Ledger(val boxes: List<Box>, val mode: DiffMode = DiffMode.EQUAL, val months: List<MonthSheet> = emptyList(), val payments: List<Payment> = emptyList())
+data class Ledger(
+    val boxes: List<Box>, val mode: DiffMode = DiffMode.EQUAL, val months: List<MonthSheet> = emptyList(), val payments: List<Payment> = emptyList(),
+    val lossKwhPerDay: Double = 0.0, // meters' own use and losses, expected while someone has not reported
+)
 
 object LedgerCodec {
     private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
@@ -154,10 +162,15 @@ object Boxes {
         return out
     }
 
-    private fun allocate(l: Ledger, s: MonthSheet, deltas: Map<String, Int?>, ids: List<String>): Pair<Map<String, Int>, Map<String, Long>> {
-        val kwh = Allocation.month(s.totalKwh, ids.map { deltas[it] }, l.mode).kwh
-        val kop = Money.split(Money.bill(s.totalKwh, s.priceKopVat), kwh)
-        return ids.zip(kwh).toMap() to ids.zip(kop).toMap()
+    private fun expectedLoss(l: Ledger, month: String) = Math.round(l.lossKwhPerDay * ym(month).lengthOfMonth()).toInt()
+
+    private fun allocate(l: Ledger, s: MonthSheet, deltas: Map<String, Int?>, ids: List<String>): Pair<Map<String, Int>, Map<String, Long>> =
+        allocateWithTech(l, s, deltas, ids).let { it.first to it.second }
+
+    private fun allocateWithTech(l: Ledger, s: MonthSheet, deltas: Map<String, Int?>, ids: List<String>): Triple<Map<String, Int>, Map<String, Long>, Map<String, Int>> {
+        val a = Allocation.month(s.totalKwh, ids.map { deltas[it] }, l.mode, expectedLoss(l, s.month))
+        val kop = Money.split(Money.bill(s.totalKwh, s.priceKopVat), a.kwh)
+        return Triple(ids.zip(a.kwh).toMap(), ids.zip(kop).toMap(), ids.zip(a.tech).toMap())
     }
 
     /** Closes [month]; a late reading spreads over the missed months and their corrections land here as adjustments. */
@@ -180,7 +193,7 @@ object Boxes {
             deltas[b.id] = parts.last().toInt()
             lateShares[b.id] = gap.map { it.month }.zip(parts.dropLast(1).map { it.toInt() }).toMap()
         }
-        val (kwh, kop) = allocate(l, sheet, deltas, participants.map { it.id })
+        val (kwh, kop, techAlloc) = allocateWithTech(l, sheet, deltas, participants.map { it.id })
         val resolved = mutableMapOf<String, List<String>>()
         val adjustments = mutableListOf<Adjustment>()
         var months = l.months
@@ -205,7 +218,7 @@ object Boxes {
             months = months.map { if (it.month == g) it.copy(estimated = it.estimated - known.keys, deltas = it.deltas + known) else it }
         }
         // Everyone reported → what each box got above its own sub-meter is its share of the meters' difference.
-        val techKwh = if (deltas.values.any { it == null }) emptyMap() else kwh.mapValues { (id, k) -> k - (deltas[id] ?: 0) }.filterValues { it != 0 }
+        val techKwh = techAlloc.filterValues { it != 0 }
         val techKop = techKwh.mapValues { (id, t) -> val k = kwh.getValue(id); if (k == 0) 0L else Math.round(kop.getValue(id).toDouble() * t / k) }
         val closed = sheet.copy(closed = true, kwh = kwh, kop = kop, estimated = deltas.filterValues { it == null }.keys,
             adjustments = adjustments, deltas = deltas, resolved = resolved, techKwh = techKwh, techKop = techKop)
@@ -271,7 +284,7 @@ data class RestoredMonth(
 )
 
 @kotlinx.serialization.Serializable
-data class RestoredFile(val version: Int = 1, val months: List<RestoredMonth>)
+data class RestoredFile(val version: Int = 1, val months: List<RestoredMonth>, val lossKwhPerDay: Double = 0.0)
 
 /** Imports reconstructed past months as closed «відновлено» months. Live months always win; restored ones are replaced. */
 object Restore {
@@ -307,6 +320,6 @@ object Restore {
             months = months.filter { it.month != m.month } + sheet
             added++
         }
-        return Result(l.copy(months = months.sortedBy { it.month }), added, skipped)
+        return Result(l.copy(months = months.sortedBy { it.month }, lossKwhPerDay = if (f.lossKwhPerDay > 0) f.lossKwhPerDay else l.lossKwhPerDay), added, skipped)
     }
 }

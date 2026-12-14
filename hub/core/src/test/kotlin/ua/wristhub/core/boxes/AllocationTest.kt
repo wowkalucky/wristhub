@@ -39,4 +39,20 @@ class AllocationTest {
         assertEquals(listOf(-3L, -2L), splitInt(-5, listOf(1, 1)))
         assertEquals(listOf(2L, 1L, 1L), splitInt(4, listOf(0, 0, 0)))
     }
+
+    @Test fun expectedLossIsSharedByAllWhenSomeoneIsMissing() {
+        // remainder 33 − 16 = 17; expected losses 5 → 1 each; the rest 12 → 6 + 6 to the two non-reporters
+        val a = Allocation.month(33, listOf(10, null, 4, null, 2), DiffMode.EQUAL, expectedLoss = 5)
+        assertEquals(listOf(11, 7, 5, 7, 3), a.kwh); assertEquals(listOf(1, 1, 1, 1, 1), a.tech)
+    }
+
+    @Test fun expectedLossNeverExceedsTheRemainder() {
+        val a = Allocation.month(18, listOf(10, null, 4, null, 2), DiffMode.EQUAL, expectedLoss = 5)
+        assertEquals(18, a.kwh.sum()); assertEquals(2, a.tech.sum()); assertEquals(0, a.kwh[1] - a.tech[1])
+    }
+
+    @Test fun everyoneReportedUsesTheActualDifference() {
+        val a = Allocation.month(33, listOf(10, 5, 4, 2, 7), DiffMode.EQUAL, expectedLoss = 20)
+        assertEquals(listOf(11, 6, 5, 3, 8), a.kwh); assertEquals(listOf(1, 1, 1, 1, 1), a.tech)
+    }
 }

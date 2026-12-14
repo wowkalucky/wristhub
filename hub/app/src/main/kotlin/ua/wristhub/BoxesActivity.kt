@@ -259,7 +259,7 @@ class BoxesActivity : Activity() {
                     addView(ui.label((if (b.technical) "" else "  ") + parts.joinToString(" · "), 13f, ui.muted).apply { maxLines = 2 }, LinearLayout.LayoutParams(0, -2, 1f))
                 })
                 result?.techKop?.get(b.id)?.takeIf { it != 0L }?.let { t ->
-                    addView(ui.label("у т.ч. технічне ${Money.uah(t)} · ${result.techKwh[b.id] ?: 0} кВт·год", 12f, ui.muted).apply { setPadding(ui.dp(18), ui.dp(2), 0, 0) })
+                    addView(ui.label("у т.ч. технічне${if (s.closed) "" else " (очікуване)"} ${Money.uah(t)} · ${result.techKwh[b.id] ?: 0} кВт·год", 12f, ui.muted).apply { setPadding(ui.dp(18), ui.dp(2), 0, 0) })
                 }
                 if (adj != 0L) addView(ui.label("у т.ч. перерахунок ${Money.uah(adj)}", 12f, if (adj > 0) ui.warn else ui.ok).apply { setPadding(ui.dp(18), 0, 0, 0) })
                 if (!b.technical) setOnClickListener { commitFields(); boxDialog(b) }
@@ -467,6 +467,9 @@ class BoxesActivity : Activity() {
         }
         renderMode()
         box.addView(ui.label("Різниця загального й сублічильників", 13f, ui.muted).apply { setPadding(0, ui.dp(12), 0, ui.dp(4)) }); box.addView(modeRow)
+        box.addView(ui.label("Втрати лічильників, кВт·год на добу — поки не всі подали, очікувані втрати місяця діляться порівну як «технічне»", 13f, ui.muted).apply { setPadding(0, ui.dp(12), 0, 0) })
+        val loss = field(if (l.lossKwhPerDay > 0) "%.3f".format(java.util.Locale.ROOT, l.lossKwhPerDay) else "", "0 — не враховувати", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+        box.addView(loss)
 
         box.addView(ui.label("Бокси: назва; під нею — початковий показник і місяць, коли його знято (РРРР-ММ)", 13f, ui.muted).apply { setPadding(0, ui.dp(12), 0, 0) })
         val rows = mutableListOf<Triple<String, Triple<EditText, EditText, EditText>, Boolean>>()
@@ -517,7 +520,8 @@ class BoxesActivity : Activity() {
                     val m = (r.third.tag as? String)?.takeIf { runCatching { YearMonth.parse(it) }.isSuccess } ?: return@mapNotNull null
                     Box(id, n, start, m)
                 }
-                store.ledger = store.ledger.copy(boxes = boxes + store.ledger.boxes.filter { it.technical }, mode = mode)
+                val rate = loss.text.toString().trim().replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
+                store.ledger = store.ledger.copy(boxes = boxes + store.ledger.boxes.filter { it.technical }, mode = mode, lossKwhPerDay = rate)
                 show(); if (store.mayTryCabinet()) fetchCabinet(silent = true)
             }
             .setNegativeButton("Скасувати", null).show()
