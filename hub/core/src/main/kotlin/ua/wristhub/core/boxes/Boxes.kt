@@ -125,6 +125,9 @@ data class YearRow(
 )
 data class YearReport(val rows: List<YearRow>, val months: List<String>)
 
+/** Running totals of one box at a month's end, in kopecks. */
+data class MoneyPoint(val month: String, val chargedKop: Long, val paidKop: Long)
+
 object Boxes {
     private fun ym(s: String) = java.time.YearMonth.parse(s)
     private val monthsUa = listOf("січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень")
@@ -249,6 +252,18 @@ object Boxes {
         val charged = upTo.sumOf { it.kop[boxId] ?: 0L } + upTo.flatMap { it.adjustments }.filter { it.boxId == boxId }.sumOf { it.kop }
         val paid = l.payments.filter { it.boxId == boxId && ym(it.date.take(7)) <= ym(month) }.sumOf { it.kop }
         return charged - paid
+    }
+
+    /** Running totals of [boxId] at the end of each of [months], counted from the start of the history:
+     *  closed charges with their corrections (plus [preview] for an open month) and payments dated up to that month. */
+    fun running(l: Ledger, boxId: String, months: List<String>, preview: MonthSheet? = null): List<MoneyPoint> {
+        val sheets = l.months.filter { it.closed }.let { c -> if (preview != null && c.none { it.month == preview.month }) c + preview else c }
+        return months.map { m ->
+            val upTo = sheets.filter { ym(it.month) <= ym(m) }
+            val charged = upTo.sumOf { it.kop[boxId] ?: 0L } + upTo.flatMap { it.adjustments }.filter { it.boxId == boxId }.sumOf { it.kop }
+            val paid = l.payments.filter { it.boxId == boxId && ym(it.date.take(7)) <= ym(m) }.sumOf { it.kop }
+            MoneyPoint(m, charged, paid)
+        }
     }
 
     fun addPayment(l: Ledger, p: Payment): Ledger = l.copy(payments = (l.payments + p).sortedBy { it.date })

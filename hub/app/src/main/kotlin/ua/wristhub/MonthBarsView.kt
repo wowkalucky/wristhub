@@ -28,7 +28,7 @@ object MonthBarsPainter {
         ticks.forEach { t ->
             val y = topPad + plotH - t / max * plotH
             p.color = Color.argb(40, 255, 255, 255); p.strokeWidth = 1f * scale; c.drawLine(left, y, w, y, p)
-            p.color = muted; c.drawText(if (share) "${t.toInt()}%" else "${Math.round(t)}", left - 4f * scale, y + 4f * scale, p)
+            p.color = muted; c.drawText(if (share) "${t.toInt()}%" else MoneyFmt.axis(t), left - 4f * scale, y + 4f * scale, p)
         }
         val slot = (w - left) / bars.size
         val bw = (slot * 0.72f).coerceAtLeast(2f)
@@ -78,7 +78,7 @@ object MonthBarsPainter {
 
 /** One month's split: a horizontal bar per box (kWh), with the value and share at its end. */
 object MonthSplitPainter {
-    fun draw(c: Canvas, w: Float, h: Float, rows: List<Triple<String, Int, Float>>, scale: Float, muted: Int) {
+    fun draw(c: Canvas, w: Float, h: Float, rows: List<Triple<String, Int, Float>>, scale: Float, muted: Int, money: Boolean = false) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val shown = rows
         if (shown.isEmpty()) return
@@ -87,7 +87,7 @@ object MonthSplitPainter {
         val rowH = (h / shown.size).coerceAtMost(30f * scale)
         p.textSize = 11f * scale
         val nameW = shown.maxOf { p.measureText(it.first) } + 8f * scale
-        val valW = p.measureText("000 кВт·год · 100%") + 6f * scale
+        val valW = p.measureText(if (money) "00 000 ₴ · 100%" else "000 кВт·год · 100%") + 6f * scale
         val barW = (w - nameW - valW).coerceAtLeast(10f)
         shown.forEachIndexed { i, (name, color, v) ->
             val cy = rowH * i + rowH / 2
@@ -99,14 +99,115 @@ object MonthSplitPainter {
             if (v > 0f) c.drawRoundRect(RectF(nameW, cy - rowH * 0.28f, nameW + barW * v / max, cy + rowH * 0.28f), 4f * scale, 4f * scale, p)
             p.color = Color.WHITE
             val pct = if (total > 0) Math.round(v * 100 / total) else 0
-            c.drawText("${Math.round(v)} кВт·год · $pct%", nameW + barW + 6f * scale, cy + 4f * scale, p)
+            c.drawText((if (money) MoneyFmt.uah(v) else "${Math.round(v)} кВт·год") + " · $pct%", nameW + barW + 6f * scale, cy + 4f * scale, p)
         }
+    }
+}
+
+/** Short money labels for charts: «12 480 ₴», axis «12k». */
+object MoneyFmt {
+    fun uah(v: Float): String = "%,d".format(java.util.Locale.ROOT, Math.round(v)).replace(',', '\u00A0') + "\u00A0₴"
+    fun axis(v: Float): String = when {
+        Math.abs(v) >= 10000f -> "${Math.round(v / 1000f)}k"
+        Math.abs(v) >= 1000f -> "%.1fk".format(java.util.Locale.ROOT, v / 1000f).replace(".0k", "k").replace('.', ',')
+        else -> "${Math.round(v)}"
+    }
+}
+
+/** One box over time: running charges against running payments, the gap filled as debt (orange) or overpayment (green),
+ *  a white ring where they meet («вийшли в нуль»). The last point is dashed when it is the open month's forecast. */
+object CumulativePainter {
+    private val debt = Color.parseColor("#FF9A52"); private val over = Color.parseColor("#4CC38A")
+    fun draw(c: Canvas, w: Float, h: Float, cum: MonthBarsView.Cumulative, highlight: String?, scale: Float, muted: Int, yearLabels: Boolean): List<Pair<Float, Float>> {
+        val n = cum.months.size
+        if (n == 0) return emptyList()
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val labelH = 18f * scale; val topPad = 22f * scale; val left = 34f * scale
+        val plotH = h - labelH - topPad
+        val max = (cum.charged + cum.paid).maxOrNull()!!.coerceAtLeast(1f)
+        p.textSize = 10f * scale; p.textAlign = Paint.Align.RIGHT
+        listOf(0f, max / 2, max).forEach { t ->
+            val y = topPad + plotH - t / max * plotH
+            p.color = Color.argb(40, 255, 255, 255); p.strokeWidth = 1f * scale; c.drawLine(left, y, w, y, p)
+            p.color = muted; c.drawText(MoneyFmt.axis(t), left - 4f * scale, y + 4f * scale, p)
+        }
+        val slot = (w - left) / n
+        fun x(i: Int) = left + slot * i + slot / 2
+        fun y(v: Float) = topPad + plotH - v / max * plotH
+        val ranges = (0 until n).map { (left + slot * it) to (left + slot * (it + 1)) }
+        // highlighted month
+        cum.months.indexOf(highlight).takeIf { it >= 0 }?.let { i ->
+            p.color = Color.argb(50, 255, 255, 255); p.strokeWidth = slot.coerceAtMost(14f * scale); c.drawLine(x(i), topPad, x(i), topPad + plotH, p)
+        }
+        // gap between the lines, split where they cross
+        val crossings = mutableListOf<Pair<Float, Float>>()
+        fun quad(x0: Float, c0: Float, p0: Float, x1: Float, c1: Float, p1: Float, col: Int) {
+            val path = android.graphics.Path().apply { moveTo(x0, y(c0)); lineTo(x1, y(c1)); lineTo(x1, y(p1)); lineTo(x0, y(p0)); close() }
+            p.style = Paint.Style.FILL; p.color = col; p.alpha = 70; c.drawPath(path, p); p.alpha = 255
+        }
+        if (n == 1) {
+            val d = cum.charged[0] - cum.paid[0]
+            p.color = if (d > 0) debt else over; p.alpha = 70
+            c.drawRect(x(0) - 4f * scale, y(maxOf(cum.charged[0], cum.paid[0])), x(0) + 4f * scale, y(minOf(cum.charged[0], cum.paid[0])), p); p.alpha = 255
+        }
+        for (i in 0 until n - 1) {
+            val d0 = cum.charged[i] - cum.paid[i]; val d1 = cum.charged[i + 1] - cum.paid[i + 1]
+            if (d0 == 0f && d1 == 0f) continue
+            if (d0 * d1 >= 0f) quad(x(i), cum.charged[i], cum.paid[i], x(i + 1), cum.charged[i + 1], cum.paid[i + 1], if (d0 + d1 > 0) debt else over)
+            else {
+                val f = d0 / (d0 - d1)
+                val xm = x(i) + (x(i + 1) - x(i)) * f; val vm = cum.charged[i] + (cum.charged[i + 1] - cum.charged[i]) * f
+                quad(x(i), cum.charged[i], cum.paid[i], xm, vm, vm, if (d0 > 0) debt else over)
+                quad(xm, vm, vm, x(i + 1), cum.charged[i + 1], cum.paid[i + 1], if (d1 > 0) debt else over)
+                crossings += xm to y(vm)
+            }
+        }
+        // lines: charged in the box colour, paid in white; the open month's segment dashed
+        fun line(vs: List<Float>, col: Int, width: Float) {
+            p.style = Paint.Style.STROKE; p.color = col; p.strokeWidth = width * scale; p.strokeCap = Paint.Cap.ROUND
+            for (i in 0 until n - 1) {
+                p.pathEffect = if (cum.lastIsForecast && i == n - 2) android.graphics.DashPathEffect(floatArrayOf(5f * scale, 4f * scale), 0f) else null
+                c.drawLine(x(i), y(vs[i]), x(i + 1), y(vs[i + 1]), p)
+            }
+            p.pathEffect = null
+            if (n == 1) { p.style = Paint.Style.FILL; c.drawCircle(x(0), y(vs[0]), 2.5f * scale, p) }
+        }
+        line(cum.paid, Color.argb(230, 255, 255, 255), 1.8f)
+        line(cum.charged, cum.color, 2.5f)
+        p.style = Paint.Style.STROKE; p.color = Color.WHITE; p.strokeWidth = 2f * scale
+        crossings.forEach { (cx, cy) -> c.drawCircle(cx, cy, 4.5f * scale, p) }
+        p.style = Paint.Style.FILL
+        // headline: where the box stands at the end of the window
+        val bal = cum.charged.last() - cum.paid.last() + (cum.carry ?: 0f)
+        p.textSize = 11.5f * scale; p.textAlign = Paint.Align.LEFT
+        p.color = if (bal > 0.5f) debt else if (bal < -0.5f) over else Color.WHITE
+        val head = when { bal > 0.5f -> "борг " + MoneyFmt.uah(bal); bal < -0.5f -> "переплата " + MoneyFmt.uah(-bal); else -> "розраховано" }
+        c.drawText(head, left, 13f * scale, p)
+        p.color = muted
+        val carry = cum.carry
+        val tail = if (carry != null && Math.abs(carry) >= 0.5f) (if (carry > 0) "з минулих: борг " else "з минулих: переплата ") + MoneyFmt.uah(Math.abs(carry))
+            else "нар. ${MoneyFmt.uah(cum.charged.last())} · спл. ${MoneyFmt.uah(cum.paid.last())}"
+        p.textAlign = Paint.Align.RIGHT; c.drawText(tail, w, 13f * scale, p)
+        // month labels by step
+        p.textSize = 9.5f * scale; p.textAlign = Paint.Align.CENTER
+        val every = maxOf(1, Math.ceil((p.measureText("жов 26") + 8f * scale) / slot.toDouble()).toInt())
+        cum.months.forEachIndexed { i, m ->
+            if (i % every != 0 && m != highlight) return@forEachIndexed
+            if (m != highlight && cum.months.indexOf(highlight).let { it >= 0 && Math.abs(it - i) < every }) return@forEachIndexed
+            p.color = if (m == highlight) Color.WHITE else muted
+            val tw = p.measureText(MonthBarsPainter.label(m, !yearLabels))
+            c.drawText(MonthBarsPainter.label(m, !yearLabels), x(i).coerceIn(left + tw / 2 - 4f * scale, w - tw / 2), h - 4f * scale, p)
+        }
+        return ranges
     }
 }
 
 class MonthBarsView(ctx: Context) : View(ctx) {
     /** [parts]: (colour, kWh) per box, bottom-up. */
     data class Bar(val month: String, val parts: List<Pair<Int, Float>>)
+    /** One box, ₴: running charges and payments per month (both already in hryvnias). */
+    data class Cumulative(val months: List<String>, val charged: List<Float>, val paid: List<Float>, val color: Int, val lastIsForecast: Boolean,
+        /** Year view: the balance carried in from before 1 January (the lines then start from zero). */ val carry: Float? = null)
 
     var bars: List<Bar> = emptyList(); set(v) { field = v; invalidate() }
     var share = false; set(v) { field = v; invalidate() }
@@ -116,13 +217,18 @@ class MonthBarsView(ctx: Context) : View(ctx) {
     var onSwipe: ((Int) -> Unit)? = null // +1 = swipe left (wider view), −1 = swipe right
     /** When set, draws one month's split (name, colour, kWh per box) instead of bars. */
     var split: List<Triple<String, Int, Float>>? = null; set(v) { field = v; invalidate() }
+    var money = false; set(v) { field = v; invalidate() }
+    /** When set, draws one box's running ₴ instead of bars. */
+    var cumulative: Cumulative? = null; set(v) { field = v; invalidate() }
     private var downX = 0f; private var downY = 0f
     private var ranges: List<Pair<Float, Float>> = emptyList()
     private val density = ctx.resources.displayMetrics.density
 
     override fun onDraw(c: Canvas) {
         val sp = split
-        if (sp != null) { MonthSplitPainter.draw(c, width.toFloat(), height.toFloat(), sp, density, Color.parseColor("#9AA4AF")); ranges = emptyList(); return }
+        if (sp != null) { MonthSplitPainter.draw(c, width.toFloat(), height.toFloat(), sp, density, Color.parseColor("#9AA4AF"), money); ranges = emptyList(); return }
+        val cu = cumulative
+        if (cu != null) { ranges = CumulativePainter.draw(c, width.toFloat(), height.toFloat(), cu, highlight, density, Color.parseColor("#9AA4AF"), yearLabels); return }
         ranges = MonthBarsPainter.draw(c, width.toFloat(), height.toFloat(), bars, share, highlight, density, Color.parseColor("#9AA4AF"), yearLabels)
     }
 
@@ -136,7 +242,8 @@ class MonthBarsView(ctx: Context) : View(ctx) {
                 if (Math.abs(dx) > 48 * density && Math.abs(dx) > Math.abs(e.y - downY)) onSwipe?.invoke(if (dx < 0) 1 else -1)
                 else {
                     val i = ranges.indexOfFirst { e.x >= it.first && e.x < it.second }
-                    if (i >= 0 && bars[i].parts.any { it.second > 0f }) { performClick(); onTap?.invoke(bars[i].month) }
+                    val months = cumulative?.months ?: bars.map { it.month }
+                    if (i >= 0 && (cumulative != null || bars[i].parts.any { it.second > 0f })) { performClick(); onTap?.invoke(months[i]) }
                 }
             }
         }

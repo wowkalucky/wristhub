@@ -139,45 +139,82 @@ class BoxesActivity : Activity() {
         refreshPreview()
 
         // Chart in three zoom levels — month (split by box) › year (12 months) › all history; swipe ← / → or the pills switch.
+        // Units: kWh, ₴ (charges; on year/all one box can be picked to see running charges against payments) or % of kWh.
         body.addView(ui.cardBox().apply {
             val chart = MonthBarsView(this@BoxesActivity)
             val all = monthBars(l)
+            val allUah = monthBars(l, money = true)
             val levels = listOf("місяць", "рік", "усе")
             val modeRow = LinearLayout(this@BoxesActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val boxRow = LinearLayout(this@BoxesActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(6), 0, 0) }
             val title = ui.label("", 15f, ui.muted)
+            val money = chartUnit == 1
+            fun window(): List<String> = when (chartLevel) {
+                1 -> (1..12).map { YearMonth.of(month.year, it).toString() }
+                else -> all.map { it.month }
+            }
             fun refresh() {
-                chart.share = chartShare
+                chart.share = chartUnit == 2
+                chart.money = money
                 chart.yearLabels = chartLevel == 1
+                chart.cumulative = null
                 when (chartLevel) {
                     0 -> {
                         val m = previewSheet(l)
                         chart.split = l.boxes.filter { !it.technical || (m != null && it.id in m.kop) }
-                            .map { b -> Triple(b.name.split(' ').take(2).joinToString(" "), colorOf(l, b), (m?.kwh?.get(b.id) ?: 0).toFloat()) }
+                            .map { b -> Triple(b.name.split(' ').take(2).joinToString(" "), colorOf(l, b),
+                                if (money) ((m?.kop?.get(b.id) ?: 0L) + (m?.adjustments?.filter { it.boxId == b.id }?.sumOf { it.kop } ?: 0L)) / 100f
+                                else (m?.kwh?.get(b.id) ?: 0).toFloat()) }
                         title.text = name(key)
                     }
-                    1 -> {
+                    else -> {
                         chart.split = null
-                        chart.bars = (1..12).map { mo ->
-                            val mm = YearMonth.of(month.year, mo).toString()
-                            all.firstOrNull { it.month == mm } ?: MonthBarsView.Bar(mm, emptyList())
+                        val src = if (money) allUah else all
+                        chart.bars = if (chartLevel == 1) window().map { mm -> src.firstOrNull { it.month == mm } ?: MonthBarsView.Bar(mm, emptyList()) } else src
+                        title.text = if (chartLevel == 1) "${month.year}" else "уся історія"
+                        val b = l.boxes.firstOrNull { it.id == chartBox }
+                        if (money && b != null) {
+                            val preview = if (sheet(l).closed) null else previewSheet(l)
+                            val last = (l.months.filter { it.closed }.map { it.month } + listOfNotNull(preview?.month)).maxOrNull()
+                            val months = window().filter { last != null && it <= last && it >= (all.firstOrNull()?.month ?: it) }
+                            val run = Boxes.running(l, b.id, months, preview)
+                            // Year: both lines start from 1 January; what was owed before it is shown apart.
+                            val base = if (chartLevel == 1) Boxes.running(l, b.id, listOf(YearMonth.of(month.year - 1, 12).toString())).single() else null
+                            chart.cumulative = MonthBarsView.Cumulative(months,
+                                run.map { (it.chargedKop - (base?.chargedKop ?: 0L)) / 100f }, run.map { (it.paidKop - (base?.paidKop ?: 0L)) / 100f },
+                                colorOf(l, b), preview != null && months.lastOrNull() == preview.month,
+                                carry = base?.let { (it.chargedKop - it.paidKop) / 100f })
                         }
-                        title.text = "${month.year}"
                     }
-                    else -> { chart.split = null; chart.bars = all; title.text = "уся історія" }
                 }
             }
             fun renderModes() {
                 modeRow.removeAllViews()
                 modeRow.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
                 levels.forEachIndexed { i, t -> modeRow.addView(ui.pill(t, chartLevel == i, 12f) { chartLevel = i; refresh(); renderModes() }) }
-                if (chartLevel > 0) modeRow.addView(ui.pill(if (chartShare) "%" else "кВт", false, 12f) { chartShare = !chartShare; refresh(); renderModes() },
-                    LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ui.dp(8) })
+                val units = if (chartLevel > 0) listOf("кВт", "₴", "%") else listOf("кВт", "₴")
+                modeRow.addView(ui.pill(units[chartUnit.coerceAtMost(units.size - 1)], false, 12f) {
+                    chartUnit = (chartUnit.coerceAtMost(units.size - 1) + 1) % units.size; show()
+                }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ui.dp(8) })
+                boxRow.removeAllViews()
+                boxRow.visibility = if (money && chartLevel > 0) View.VISIBLE else View.GONE
+                if (money && chartLevel > 0) {
+                    boxRow.addView(ui.pill("усі", chartBox == null, 12f) { chartBox = null; refresh(); renderModes() })
+                    l.boxes.filter { !it.technical }.forEach { b ->
+                        val label = android.text.SpannableString("●\u00A0" + (Regex("\\d+").find(b.name)?.value ?: b.name.take(3)))
+                        label.setSpan(android.text.style.ForegroundColorSpan(colorOf(l, b)), 0, 1, 0)
+                        boxRow.addView(ui.pill("", chartBox == b.id, 12f) { chartBox = if (chartBox == b.id) null else b.id; refresh(); renderModes() }.apply { text = label },
+                            LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ui.dp(4) })
+                    }
+                }
             }
+            if (chartUnit == 2 && chartLevel == 0) chartUnit = 0
             renderModes(); refresh()
             addView(modeRow)
+            addView(boxRow)
             chart.highlight = key
             chart.onTap = { m -> commitFields(); month = YearMonth.parse(m); show() }
-            chart.onSwipe = { dir -> val n = (chartLevel + dir).coerceIn(0, 2); if (n != chartLevel) { chartLevel = n; refresh(); renderModes() } }
+            chart.onSwipe = { dir -> val n = (chartLevel + dir).coerceIn(0, 2); if (n != chartLevel) { chartLevel = n; if (chartUnit == 2 && n == 0) chartUnit = 0; refresh(); renderModes() } }
             addView(chart, LinearLayout.LayoutParams(-1, ui.dp(190)))
             addView(ui.label("", 12f, ui.muted).apply { text = legend(l); setPadding(0, ui.dp(6), 0, 0) })
         })
@@ -190,7 +227,8 @@ class BoxesActivity : Activity() {
 
     private var rows: LinearLayout? = null
     private var chartLevel = 0 // 0 month, 1 year, 2 all history
-    private var chartShare = false
+    private var chartUnit = 0 // 0 kWh, 1 ₴, 2 % of kWh
+    private var chartBox: String? = null // ₴ on year/all: one box's running charges vs payments
 
     private val palette = listOf("#5B8DEF", "#4CC38A", "#FF9A52", "#C77DFF", "#FFC940", "#EF6B73", "#4FD1E0").map { Color.parseColor(it) }
     private val techColor = Color.parseColor("#8B95A1")
@@ -207,11 +245,12 @@ class BoxesActivity : Activity() {
         return sb
     }
 
-    /** Closed months plus this month's preview, as stacked kWh per box. */
-    private fun monthBars(l: Ledger): List<MonthBarsView.Bar> {
+    /** Closed months plus this month's preview, as stacked kWh (or ₴ with corrections) per box. */
+    private fun monthBars(l: Ledger, money: Boolean = false): List<MonthBarsView.Bar> {
         val sheets = l.months.filter { it.closed }.toMutableList()
         previewSheet(l)?.let { p -> sheets.removeAll { it.month == p.month }; sheets += p }
-        return sheets.sortedBy { it.month }.map { m -> MonthBarsView.Bar(m.month, l.boxes.map { b -> colorOf(l, b) to (m.kwh[b.id] ?: 0).toFloat() }) }
+        return sheets.sortedBy { it.month }.map { m -> MonthBarsView.Bar(m.month, l.boxes.map { b -> colorOf(l, b) to
+            if (money) ((m.kop[b.id] ?: 0L) + m.adjustments.filter { it.boxId == b.id }.sumOf { it.kop }) / 100f else (m.kwh[b.id] ?: 0).toFloat() }) }
     }
 
     /** What closing this month would give (null when it can't be computed yet). */
