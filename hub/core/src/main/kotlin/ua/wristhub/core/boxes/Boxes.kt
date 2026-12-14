@@ -98,12 +98,13 @@ data class MonthSheet(
     val restored: Boolean = false, // imported from the reconstruction of past months
     val approx: Set<String> = emptySet(), // restored: boxes whose charge rests on an estimate («≈»)
     val techKwh: Map<String, Int> = emptyMap(), // part of a box's kWh that is its share of the meters' difference (losses)
+    val techAssign: Map<String, Long> = emptyMap(), // fines/services put explicitly on boxes (+), taken off the technical box (−)
     val techKop: Map<String, Long> = emptyMap(), // the same part of its charge
 )
 
 /** Money a box handed over. [date]: YYYY-MM-DD — the month it shows in. */
 @kotlinx.serialization.Serializable
-data class Payment(val boxId: String, val date: String, val kop: Long, val note: String = "")
+data class Payment(val boxId: String, val date: String, val kop: Long, val note: String = "", val restored: Boolean = false)
 
 @kotlinx.serialization.Serializable
 data class Ledger(
@@ -124,6 +125,9 @@ data class YearRow(
     val techKop: Long = 0, // part of the charge that is the box's share of the meters' difference
 )
 data class YearReport(val rows: List<YearRow>, val months: List<String>)
+
+/** Running totals of one box at a month's end, in kopecks. */
+data class MoneyPoint(val month: String, val chargedKop: Long, val paidKop: Long)
 
 object Boxes {
     private fun ym(s: String) = java.time.YearMonth.parse(s)
@@ -246,9 +250,38 @@ object Boxes {
     /** What [boxId] owes at the end of [month] (+ owes, − overpaid): closed charges and the corrections they carry, minus payments. */
     fun balance(l: Ledger, boxId: String, month: String): Long {
         val upTo = l.months.filter { it.closed && ym(it.month) <= ym(month) }
-        val charged = upTo.sumOf { it.kop[boxId] ?: 0L } + upTo.flatMap { it.adjustments }.filter { it.boxId == boxId }.sumOf { it.kop }
+        val charged = upTo.sumOf { charge(it, boxId) } + upTo.flatMap { it.adjustments }.filter { it.boxId == boxId }.sumOf { it.kop }
         val paid = l.payments.filter { it.boxId == boxId && ym(it.date.take(7)) <= ym(month) }.sumOf { it.kop }
         return charged - paid
+    }
+
+    /** Running totals of [boxId] at the end of each of [months], counted from the start of the history:
+     *  closed charges with their corrections (plus [preview] for an open month) and payments dated up to that month. */
+    fun running(l: Ledger, boxId: String, months: List<String>, preview: MonthSheet? = null): List<MoneyPoint> {
+        val sheets = l.months.filter { it.closed }.let { c -> if (preview != null && c.none { it.month == preview.month }) c + preview else c }
+        return months.map { m ->
+            val upTo = sheets.filter { ym(it.month) <= ym(m) }
+            val charged = upTo.sumOf { charge(it, boxId) } + upTo.flatMap { it.adjustments }.filter { it.boxId == boxId }.sumOf { it.kop }
+            val paid = l.payments.filter { it.boxId == boxId && ym(it.date.take(7)) <= ym(m) }.sumOf { it.kop }
+            MoneyPoint(m, charged, paid)
+        }
+    }
+
+    /** What [boxId] is charged in [m]: its own charge plus the technical charges (fines, services) put on it;
+     *  the technical box keeps only what nobody was made to carry. */
+    fun charge(m: MonthSheet, boxId: String): Long = (m.kop[boxId] ?: 0L) + (m.techAssign[boxId] ?: 0L)
+
+    /** Puts the technical charge of [month] on [boxIds], split equally (an empty set takes it back to the technical box). */
+    fun assignTech(l: Ledger, month: String, boxIds: Set<String>): Ledger {
+        val tech = l.boxes.firstOrNull { it.technical } ?: return l
+        val on = l.boxes.filter { !it.technical && it.id in boxIds }
+        return l.copy(months = l.months.map { m ->
+            if (m.month != month) return@map m
+            val total = m.kop[tech.id] ?: 0L
+            if (on.isEmpty() || total == 0L) return@map m.copy(techAssign = emptyMap())
+            val parts = splitInt(total, on.map { 1L })
+            m.copy(techAssign = on.zip(parts).associate { (b, k) -> b.id to k } + (tech.id to -total))
+        })
     }
 
     fun addPayment(l: Ledger, p: Payment): Ledger = l.copy(payments = (l.payments + p).sortedBy { it.date })
@@ -257,7 +290,7 @@ object Boxes {
     fun yearly(l: Ledger, year: Int): YearReport {
         val sheets = l.months.filter { it.closed && ym(it.month).year == year }.sortedBy { ym(it.month) }
         val rows = l.boxes.map { b ->
-            val per = sheets.map { it.kop[b.id] }
+            val per = sheets.map { s -> s.kop[b.id]?.let { charge(s, b.id) } ?: s.techAssign[b.id] }
             val charged = per.sumOf { it ?: 0L }
             // A correction counts in the year of the month it corrects, wherever it was recorded.
             val adjust = l.months.flatMap { it.adjustments }.filter { it.boxId == b.id && ym(it.forMonth).year == year }.sumOf { it.kop }
@@ -284,12 +317,16 @@ data class RestoredMonth(
 )
 
 @kotlinx.serialization.Serializable
-data class RestoredFile(val version: Int = 1, val months: List<RestoredMonth>, val lossKwhPerDay: Double = 0.0)
+data class RestoredFile(val version: Int = 1, val months: List<RestoredMonth>, val lossKwhPerDay: Double = 0.0, val payments: List<RestoredPayment> = emptyList())
+
+/** A known past payment: [box] is the box number ("1".."N"). */
+@kotlinx.serialization.Serializable
+data class RestoredPayment(val box: String, val date: String, val kop: Long, val note: String = "")
 
 /** Imports reconstructed past months as closed «відновлено» months. Live months always win; restored ones are replaced. */
 object Restore {
     const val TECH = "tech"
-    data class Result(val ledger: Ledger, val added: Int, val skipped: Int)
+    data class Result(val ledger: Ledger, val added: Int, val skipped: Int, val payments: Int = 0)
 
     private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
     fun parse(s: String): RestoredFile = json.decodeFromString(RestoredFile.serializer(), s)
@@ -316,10 +353,17 @@ object Restore {
                 readings = m.readings.filterKeys { it != TECH }.mapKeys { id(it.key) },
                 closed = true, kwh = m.kwh.mapKeys { id(it.key) }, kop = m.kop.mapKeys { id(it.key) },
                 restored = true, approx = m.approx.map { id(it) }.toSet(),
-                techKwh = m.techKwh.mapKeys { id(it.key) }, techKop = m.techKop.mapKeys { id(it.key) })
+                techKwh = m.techKwh.mapKeys { id(it.key) }, techKop = m.techKop.mapKeys { id(it.key) },
+                techAssign = existing?.techAssign ?: emptyMap()) // who carries a fine is decided here, not in the file
             months = months.filter { it.month != m.month } + sheet
             added++
         }
-        return Result(l.copy(months = months.sortedBy { it.month }, lossKwhPerDay = if (f.lossKwhPerDay > 0) f.lossKwhPerDay else l.lossKwhPerDay), added, skipped)
+        // Payments: a file that carries them replaces the ones imported before; payments entered by hand stay.
+        val payments = if (f.payments.isEmpty()) l.payments else {
+            f.payments.forEach { require(it.kop > 0) { "${it.date}: оплата має бути додатною" } }
+            (f.payments.map { Payment(id(it.box), it.date, it.kop, it.note, restored = true) } + l.payments.filter { !it.restored }).sortedBy { it.date }
+        }
+        return Result(l.copy(months = months.sortedBy { it.month }, payments = payments,
+            lossKwhPerDay = if (f.lossKwhPerDay > 0) f.lossKwhPerDay else l.lossKwhPerDay), added, skipped, f.payments.size)
     }
 }
