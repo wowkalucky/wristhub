@@ -149,6 +149,7 @@ class BoxesActivity : Activity() {
             val boxRow = LinearLayout(this@BoxesActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(6), 0, 0) }
             val title = ui.label("", 15f, ui.muted)
             val money = chartUnit == 1
+            val garage = MonthBarsView(this@BoxesActivity)
             fun window(): List<String> = when (chartLevel) {
                 1 -> (1..12).map { YearMonth.of(month.year, it).toString() }
                 else -> all.map { it.month }
@@ -158,13 +159,16 @@ class BoxesActivity : Activity() {
                 chart.money = money
                 chart.yearLabels = chartLevel == 1
                 chart.cumulative = null
+                chart.splitPaid = null
+                garage.visibility = View.GONE
                 when (chartLevel) {
                     0 -> {
                         val m = previewSheet(l)
                         chart.split = l.boxes.filter { !it.technical || (m != null && it.id in m.kop) }
                             .map { b -> Triple(b.name.split(' ').take(2).joinToString(" "), colorOf(l, b),
-                                if (money) ((m?.kop?.get(b.id) ?: 0L) + (m?.adjustments?.filter { it.boxId == b.id }?.sumOf { it.kop } ?: 0L)) / 100f
+                                if (money) ((m?.let { Boxes.charge(it, b.id) } ?: 0L) + (m?.adjustments?.filter { it.boxId == b.id }?.sumOf { it.kop } ?: 0L)) / 100f
                                 else (m?.kwh?.get(b.id) ?: 0).toFloat()) }
+                        if (money) chart.splitPaid = l.boxes.filter { !it.technical || (m != null && it.id in m.kop) }.map { Boxes.paidIn(l, it.id, key) / 100f }
                         title.text = name(key)
                     }
                     else -> {
@@ -173,17 +177,25 @@ class BoxesActivity : Activity() {
                         chart.bars = if (chartLevel == 1) window().map { mm -> src.firstOrNull { it.month == mm } ?: MonthBarsView.Bar(mm, emptyList()) } else src
                         title.text = if (chartLevel == 1) "${month.year}" else "уся історія"
                         val b = l.boxes.firstOrNull { it.id == chartBox }
-                        if (money && b != null) {
+                        if (money) {
+                            // Running totals from the very start of the history; the year view only narrows the window.
                             val preview = if (sheet(l).closed) null else previewSheet(l)
                             val last = (l.months.filter { it.closed }.map { it.month } + listOfNotNull(preview?.month)).maxOrNull()
                             val months = window().filter { last != null && it <= last && it >= (all.firstOrNull()?.month ?: it) }
-                            val run = Boxes.running(l, b.id, months, preview)
-                            // Year: both lines start from 1 January; what was owed before it is shown apart.
-                            val base = if (chartLevel == 1) Boxes.running(l, b.id, listOf(YearMonth.of(month.year - 1, 12).toString())).single() else null
-                            chart.cumulative = MonthBarsView.Cumulative(months,
-                                run.map { (it.chargedKop - (base?.chargedKop ?: 0L)) / 100f }, run.map { (it.paidKop - (base?.paidKop ?: 0L)) / 100f },
-                                colorOf(l, b), preview != null && months.lastOrNull() == preview.month,
-                                carry = base?.let { (it.chargedKop - it.paidKop) / 100f })
+                            val forecast = preview != null && months.lastOrNull() == preview.month
+                            if (b != null) {
+                                val run = Boxes.running(l, b.id, months, preview)
+                                chart.cumulative = MonthBarsView.Cumulative(months, run.map { it.chargedKop / 100f }, run.map { it.paidKop / 100f },
+                                    colorOf(l, b), forecast, fromZero = chartLevel == 2)
+                            } else if (months.isNotEmpty()) {
+                                // Second row: the whole garage — every box and the technical charges against all payments.
+                                val runs = l.boxes.map { Boxes.running(l, it.id, months, preview) }
+                                garage.cumulative = MonthBarsView.Cumulative(months, months.indices.map { i -> runs.sumOf { it[i].chargedKop } / 100f },
+                                    months.indices.map { i -> runs.sumOf { it[i].paidKop } / 100f }, Color.WHITE, forecast, fromZero = chartLevel == 2, title = "гараж")
+                                garage.yearLabels = chartLevel == 1
+                                garage.highlight = key
+                                garage.visibility = View.VISIBLE
+                            }
                         }
                     }
                 }
@@ -216,6 +228,8 @@ class BoxesActivity : Activity() {
             chart.onTap = { m -> commitFields(); month = YearMonth.parse(m); show() }
             chart.onSwipe = { dir -> val n = (chartLevel + dir).coerceIn(0, 2); if (n != chartLevel) { chartLevel = n; if (chartUnit == 2 && n == 0) chartUnit = 0; refresh(); renderModes() } }
             addView(chart, LinearLayout.LayoutParams(-1, ui.dp(190)))
+            garage.onTap = chart.onTap
+            addView(garage, LinearLayout.LayoutParams(-1, ui.dp(170)).apply { topMargin = ui.dp(10) })
             addView(ui.label("", 12f, ui.muted).apply { text = legend(l); setPadding(0, ui.dp(6), 0, 0) })
         })
 
@@ -250,7 +264,7 @@ class BoxesActivity : Activity() {
         val sheets = l.months.filter { it.closed }.toMutableList()
         previewSheet(l)?.let { p -> sheets.removeAll { it.month == p.month }; sheets += p }
         return sheets.sortedBy { it.month }.map { m -> MonthBarsView.Bar(m.month, l.boxes.map { b -> colorOf(l, b) to
-            if (money) ((m.kop[b.id] ?: 0L) + m.adjustments.filter { it.boxId == b.id }.sumOf { it.kop }) / 100f else (m.kwh[b.id] ?: 0).toFloat() }) }
+            if (money) (Boxes.charge(m, b.id) + m.adjustments.filter { it.boxId == b.id }.sumOf { it.kop }) / 100f else (m.kwh[b.id] ?: 0).toFloat() }) }
     }
 
     /** What closing this month would give (null when it can't be computed yet). */
@@ -273,7 +287,7 @@ class BoxesActivity : Activity() {
         val sum = result?.let { r -> r.kop.values.sum() + r.adjustments.sumOf { it.kop } } ?: 0L
         l.boxes.filter { !it.technical || (result != null && it.id in result.kop) }.forEach { b ->
             val adj = result?.adjustments?.filter { it.boxId == b.id }?.sumOf { it.kop } ?: 0L
-            val kop = result?.let { (it.kop[b.id] ?: 0L) + adj }
+            val kop = result?.let { Boxes.charge(it, b.id) + adj }
             val est = result != null && (b.id in result.estimated || b.id in result.approx)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(6))
@@ -294,14 +308,25 @@ class BoxesActivity : Activity() {
                     val parts = mutableListOf<String>()
                     result?.let { parts += "${it.kwh[b.id] ?: 0} кВт·год"; if (sum > 0) parts += "${Math.round((kop ?: 0L) * 100.0 / sum)}%" }
                     if (!b.technical) Boxes.paidIn(l, b.id, k).let { parts += if (it > 0) "опл. ${Money.uah(it)}" else "опл. —" }
-                    else parts += if ((result?.kwh?.get(b.id) ?: 0) > 0) "втрати, штрафи" else "штрафи, послуги"
+                    else {
+                        parts += if ((result?.kwh?.get(b.id) ?: 0) > 0) "втрати, штрафи" else "штрафи, послуги"
+                        val on = l.boxes.filter { !it.technical && (result?.techAssign?.get(it.id) ?: 0L) > 0 }
+                        if (on.isNotEmpty()) parts += "на " + on.joinToString(", ") { boxShort(it) }
+                        else if ((result?.kop?.get(b.id) ?: 0L) > 0) parts += "нікому не призначено"
+                    }
                     addView(ui.label((if (b.technical) "" else "  ") + parts.joinToString(" · "), 13f, ui.muted).apply { maxLines = 2 }, LinearLayout.LayoutParams(0, -2, 1f))
                 })
                 result?.techKop?.get(b.id)?.takeIf { it != 0L }?.let { t ->
                     addView(ui.label("у т.ч. технічне${if (s.closed) "" else " (очікуване)"} ${Money.uah(t)} · ${result.techKwh[b.id] ?: 0} кВт·год", 12f, ui.muted).apply { setPadding(ui.dp(18), ui.dp(2), 0, 0) })
                 }
+                result?.techAssign?.get(b.id)?.takeIf { it > 0 && !b.technical }?.let { f ->
+                    addView(ui.label("у т.ч. штрафи й послуги ${Money.uah(f)}", 12f, ui.warn).apply { setPadding(ui.dp(18), ui.dp(2), 0, 0) })
+                }
+                if (b.technical && (result?.kop?.get(b.id) ?: 0L) > 0)
+                    addView(ui.label("усього ${Money.uah(result!!.kop[b.id]!!)} · тап — на які бокси падає", 12f, ui.muted).apply { setPadding(ui.dp(18), ui.dp(2), 0, 0) })
                 if (adj != 0L) addView(ui.label("у т.ч. перерахунок ${Money.uah(adj)}", 12f, if (adj > 0) ui.warn else ui.ok).apply { setPadding(ui.dp(18), 0, 0, 0) })
                 if (!b.technical) setOnClickListener { commitFields(); boxDialog(b) }
+                else if (result != null && s.closed && (result.kop[b.id] ?: 0L) > 0) setOnClickListener { techDialog() }
             }
             box.addView(row)
         }
@@ -314,6 +339,25 @@ class BoxesActivity : Activity() {
             r.adjustments.map { it.note }.distinct().forEach { box.addView(ui.label(it, 12f, ui.muted)) }
         }
         box.addView(ui.label("% — частка суми місяця · технічне — частка втрат лічильників · тап по боксу — показник і оплата", 12f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
+    }
+
+    private fun boxShort(b: Box) = Regex("\\d+").find(b.name)?.value?.let { "Б$it" } ?: b.name
+
+    /** Fines and services of a closed month: which boxes carry them (split equally); none ticked — they stay technical. */
+    private fun techDialog() {
+        val l = store.ledger
+        val m = l.months.firstOrNull { it.month == key && it.closed } ?: return
+        val tech = l.boxes.firstOrNull { it.technical } ?: return
+        val regular = l.boxes.filter { !it.technical }
+        val checked = regular.map { (m.techAssign[it.id] ?: 0L) > 0 }.toBooleanArray()
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Штрафи й послуги · ${name(key)} · ${Money.uah(m.kop[tech.id] ?: 0L)}")
+            .setMultiChoiceItems(regular.map { it.name }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton("Зберегти") { _, _ ->
+                store.ledger = Boxes.assignTech(store.ledger, key, regular.filterIndexed { i, _ -> checked[i] }.map { it.id }.toSet()); show()
+            }
+            .setNegativeButton("Скасувати", null)
+            .show()
     }
 
     /**
@@ -577,7 +621,7 @@ class BoxesActivity : Activity() {
             val r = ua.wristhub.core.boxes.Restore.apply(store.ledger, ua.wristhub.core.boxes.Restore.parse(text))
             store.ledger = r.ledger
             HubLog.add("бокси: імпорт історії — ${r.added} міс., пропущено ${r.skipped}")
-            "Імпортовано ${r.added} міс." + if (r.skipped > 0) " · ${r.skipped} пропущено (уже є живі дані)" else ""
+            "Імпортовано ${r.added} міс." + (if (r.payments > 0) " · ${r.payments} оплат" else "") + if (r.skipped > 0) " · ${r.skipped} пропущено (уже є живі дані)" else ""
         } catch (e: Exception) { "Не вдалося імпортувати: ${e.message ?: e.javaClass.simpleName}" }
         android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
         show()

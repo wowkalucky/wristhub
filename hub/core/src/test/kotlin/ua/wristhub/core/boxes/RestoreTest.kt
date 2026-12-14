@@ -69,4 +69,15 @@ class RestoreTest {
         val json = """{"version":1,"months":[{"month":"2026-08","totalKwh":20,"priceKopVat":1000.0,"readings":{"1":410},"kwh":{"1":20},"kop":{"1":20000},"approx":["1"]}]}"""
         assertEquals("2026-08", Restore.parse(json).months.single().month)
     }
+
+    @Test fun importsPaymentsAndReimportReplacesOnlyRestoredOnes() {
+        val own = Payment("x1", "2026-10-05", 500, "вручну")
+        val withPay = file.copy(payments = listOf(RestoredPayment("1", "2026-08-10", 7000, "таблиця"), RestoredPayment("2", "2026-09-01", 3000)))
+        val r1 = Restore.apply(Ledger(boxes, payments = listOf(own)), withPay)
+        assertEquals(2, r1.payments)
+        assertEquals(listOf(Payment("x1", "2026-08-10", 7000, "таблиця", restored = true), Payment("x2", "2026-09-01", 3000, restored = true), own), r1.ledger.payments)
+        val r2 = Restore.apply(r1.ledger, withPay.copy(payments = listOf(RestoredPayment("1", "2026-08-10", 6500))))
+        assertEquals(listOf(Payment("x1", "2026-08-10", 6500, restored = true), own), r2.ledger.payments)
+        assertEquals(r1.ledger.payments, Restore.apply(r1.ledger, file).ledger.payments) // a file without payments leaves them alone
+    }
 }
