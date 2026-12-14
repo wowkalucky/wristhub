@@ -556,6 +556,9 @@ class BoxesActivity : Activity() {
 
         box.addView(ui.label("Бокси: назва; під нею — початковий показник і місяць, коли його знято (РРРР-ММ)", 13f, ui.muted).apply { setPadding(0, ui.dp(12), 0, 0) })
         val rows = mutableListOf<Triple<String, Triple<EditText, EditText, EditText>, Boolean>>()
+        // The box rows live in their own list, so «+ бокс» appends right under the last box (not under the import below).
+        val boxesHolder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.addView(boxesHolder)
         fun addRow(b: Box?) {
             val used = b != null && l.months.any { it.closed }
             val r = Triple(field(b?.name ?: "Бокс ${rows.size + 1}", "Назва", InputType.TYPE_CLASS_TEXT),
@@ -570,7 +573,7 @@ class BoxesActivity : Activity() {
             if (used) { r.second.isEnabled = false; r.third.isEnabled = false } // history depends on them
             rows += Triple(b?.id ?: UUID.randomUUID().toString(), r, used)
             // Two lines per box: the name, then the start reading and its month.
-            box.addView(LinearLayout(this).apply {
+            boxesHolder.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(r.first, LinearLayout.LayoutParams(-1, -2))
                 addView(LinearLayout(this@BoxesActivity).apply {
@@ -581,8 +584,8 @@ class BoxesActivity : Activity() {
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(18) })
         }
         l.boxes.filter { !it.technical }.forEach { addRow(it) }
-        val boxesHolder = box
-        box.addView(ui.pill("+ бокс", false, 13f) { addRow(null); boxesHolder.removeView(it0); boxesHolder.addView(it0) }.also { it0 = it })
+        box.addView(ui.pill("+ бокс", false, 13f) { addRow(null); rows.last().second.first.requestFocus() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(14) })
 
         box.addView(ui.label("Відновлена історія: файл JSON з розрахунку минулих місяців. Повторний імпорт замінює лише відновлені місяці.", 13f, ui.muted).apply { setPadding(0, ui.dp(16), 0, ui.dp(4)) })
         box.addView(ui.pill("Імпорт відновленої історії…", false, 13f) {
@@ -609,7 +612,6 @@ class BoxesActivity : Activity() {
             }
             .setNegativeButton("Скасувати", null).show()
     }
-    private var it0: View? = null
 
     @Deprecated("platform Activity API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
