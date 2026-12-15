@@ -337,6 +337,9 @@ class SvitloActivity : Activity() {
         guideSteps = Guide.steps.filter { targetView(it.target) != null }
         guideWasTomorrow = showTomorrow; guideWasExpanded = settingsBody.visibility == android.view.View.VISIBLE
         demo = true; guideAt = 0
+        // Freeze the page under the overlay: no keyboard, no typing into settings, TalkBack only sees the bubble.
+        currentFocus?.let { f -> f.clearFocus(); getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(f.windowToken, 0) }
+        scroll.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         overlay.onNext = { if (guideAt >= guideSteps.size - 1) finishGuide() else { guideAt++; showStep() } }
         overlay.onSkip = { finishGuide() }
         overlay.onMore = { SvitloHelpActivity.open(this, guideSteps[guideAt].helpId) }
@@ -351,6 +354,7 @@ class SvitloActivity : Activity() {
         show()
         val v = targetView(t) ?: return
         scroll.post {
+            if (guideAt < 0 || guideSteps.getOrNull(guideAt) !== step) return@post // the guide ended or moved on meanwhile
             // Bring the target to about a quarter from the top (or as far as the page scrolls).
             val loc = IntArray(2); v.getLocationInWindow(loc); val sl = IntArray(2); scroll.getLocationInWindow(sl)
             val y = scroll.scrollY + (loc[1] - sl[1]) - (topInset() + if (v.height > scroll.height / 3) ui.dp(16) else scroll.height / 4) // tall targets to the top, so the bubble fits below
@@ -367,10 +371,12 @@ class SvitloActivity : Activity() {
         if (guideAt < 0) return
         getSharedPreferences(GUIDE_PREFS, MODE_PRIVATE).edit().putInt("seen", Guide.VERSION).apply()
         guideAt = -1; demo = false; overlay.dismiss()
+        scroll.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         showTomorrow = guideWasTomorrow
         setExpanded(settings.get() == null || guideWasExpanded)
-        scroll.scrollTo(0, 0)
         show()
+        // First run: end where the person enters their account or queue (spec); otherwise back to the top.
+        if (settings.get() == null) scroll.post { scroll.smoothScrollTo(0, settingsBox.top) } else scroll.scrollTo(0, 0)
     }
 
     @Deprecated("Back finishes the guide first")
