@@ -100,6 +100,7 @@ data class MonthSheet(
     val techKwh: Map<String, Int> = emptyMap(), // part of a box's kWh that is its share of the meters' difference (losses)
     val techAssign: Map<String, Long> = emptyMap(), // fines/services put explicitly on boxes (+), taken off the technical box (−)
     val techKop: Map<String, Long> = emptyMap(), // the same part of its charge
+    val supplierBalanceKop: Long? = null, // the supplier's balance for the whole garage at the month's end, from the receipt (+ debt)
 )
 
 /** Money a box handed over. [date]: YYYY-MM-DD — the month it shows in. */
@@ -132,6 +133,19 @@ data class StatementRow(
     val ownKop: Long, val lossKop: Long, val feesKop: Long, val adjustKop: Long, val chargedKop: Long,
     val paidKop: Long, val balanceKop: Long, val approx: Boolean, val forecast: Boolean,
 )
+
+/**
+ * The whole garage in one month, for reconciling with the supplier. [chargedKop]: every box's charge (technical included)
+ * with the month's corrections; [balanceKop]: running from the start of the history; [deltaKop]: ours − the receipt's.
+ */
+data class GarageRow(
+    val month: String, val totalKwh: Int, val cabinetKwh: Int?, val boxesKwh: Int, val techKwh: Int,
+    val billKop: Long, val feesKop: Long, val chargedKop: Long, val paidKop: Long, val balanceKop: Long,
+    val supplierBalanceKop: Long?, val deltaKop: Long?, val deltaStarts: Boolean, val kwhMismatch: Boolean, val forecast: Boolean,
+)
+
+/** One box over a period: kWh, charges and payments in it, balance at its end. */
+data class GarageBoxRow(val box: Box, val kwh: Int, val chargedKop: Long, val paidKop: Long, val balanceKop: Long)
 
 /** Running totals of one box at a month's end, in kopecks. */
 data class MoneyPoint(val month: String, val chargedKop: Long, val paidKop: Long)
@@ -242,7 +256,7 @@ object Boxes {
         require(s.closed && l.months.filter { it.closed }.maxByOrNull { ym(it.month) }?.month == month) { "можна скасувати лише останнє закриття" }
         return l.copy(months = l.months.map { m ->
             when {
-                m.month == month -> MonthSheet(m.month, m.totalKwh, m.priceKopVat, m.readings)
+                m.month == month -> MonthSheet(m.month, m.totalKwh, m.priceKopVat, m.readings, supplierBalanceKop = m.supplierBalanceKop)
                 m.month in s.resolved -> s.resolved.getValue(m.month).let { ids ->
                     m.copy(estimated = m.estimated + ids, deltas = m.deltas + ids.associateWith { null })
                 }
@@ -293,6 +307,53 @@ object Boxes {
                 s != null && (boxId in s.approx || boxId in s.estimated), closed == null && s != null)
         }
     }
+
+    /** Charges of every box in [m] (technical included) with the corrections booked in it — what the supplier bills. */
+    private fun garageCharged(m: MonthSheet): Long = m.kop.keys.union(m.techAssign.keys).sumOf { charge(m, it) } + m.adjustments.sumOf { it.kop }
+
+    /**
+     * Reconciliation rows for the [months] that have a closed sheet, plus [preview]'s month as a forecast. Balance is running
+     * from the start of the history (payments before or between sheets land in the next row). [cabinet]: kWh from the
+     * distribution operator's cabinet; a missing month is not a mismatch.
+     */
+    fun garage(l: Ledger, months: List<String>, cabinet: Map<String, Int>, preview: MonthSheet? = null): List<GarageRow> {
+        val closed = l.months.filter { it.closed }
+        val sheets = if (preview != null && closed.none { it.month == preview.month }) closed + preview else closed
+        val regular = l.boxes.filter { !it.technical }.map { it.id }.toSet()
+        var lastDelta: Long? = null
+        return months.mapNotNull { m ->
+            val s = sheets.firstOrNull { it.month == m } ?: return@mapNotNull null
+            val forecast = !s.closed
+            val charged = sheets.filter { ym(it.month) <= ym(m) }.sumOf { garageCharged(it) }
+            val paid = l.payments.filter { ym(it.date.take(7)) <= ym(m) }.sumOf { it.kop }
+            val balance = charged - paid
+            val boxesKwh = if (s.restored || s.deltas.isEmpty()) s.kwh.filterKeys { it in regular }.values.sum()
+                else s.deltas.filterKeys { it in regular }.values.sumOf { it ?: 0 }
+            val supplier = s.supplierBalanceKop
+            val delta = if (supplier != null && !forecast) balance - supplier else null
+            val starts = delta != null && delta != 0L && (lastDelta ?: 0L) == 0L
+            if (delta != null) lastDelta = delta
+            GarageRow(m, s.totalKwh, cabinet[m], boxesKwh, s.totalKwh - boxesKwh,
+                s.kop.values.sum(), s.techAssign.values.filter { it > 0 }.sum(), garageCharged(s),
+                l.payments.filter { it.date.startsWith("$m-") }.sumOf { it.kop }, balance,
+                supplier, delta, starts, (cabinet[m]?.let { it != s.totalKwh } ?: false) || boxesKwh > s.totalKwh, forecast)
+        }
+    }
+
+    /** Every regular box over [months]: kWh, charges and payments in the window, balance at its end. */
+    fun garageBoxes(l: Ledger, months: List<String>, preview: MonthSheet? = null): List<GarageBoxRow> =
+        l.boxes.filter { !it.technical }.map { b ->
+            val rows = statement(l, b.id, months, preview)
+            GarageBoxRow(b, rows.sumOf { it.kwh }, rows.sumOf { it.chargedKop }, rows.sumOf { it.paidKop }, rows.lastOrNull()?.balanceKop ?: 0L)
+        }
+
+    /** All boxes' payments summed per day. */
+    fun paymentDays(l: Ledger): Map<String, Long> =
+        l.payments.groupBy { it.date }.mapValues { (_, ps) -> ps.sumOf { it.kop } }.toSortedMap()
+
+    /** Puts (or with null clears) the supplier's receipt balance on [month]. */
+    fun setSupplierBalance(l: Ledger, month: String, kop: Long?): Ledger =
+        l.copy(months = l.months.map { if (it.month == month) it.copy(supplierBalanceKop = kop) else it })
 
     /** Payments of [boxId] summed per day (ISO date → kopecks). */
     fun paymentDays(l: Ledger, boxId: String): Map<String, Long> =
@@ -381,7 +442,8 @@ object Restore {
                 closed = true, kwh = m.kwh.mapKeys { id(it.key) }, kop = m.kop.mapKeys { id(it.key) },
                 restored = true, approx = m.approx.map { id(it) }.toSet(),
                 techKwh = m.techKwh.mapKeys { id(it.key) }, techKop = m.techKop.mapKeys { id(it.key) },
-                techAssign = existing?.techAssign ?: emptyMap()) // who carries a fine is decided here, not in the file
+                techAssign = existing?.techAssign ?: emptyMap(), // who carries a fine is decided here, not in the file
+                supplierBalanceKop = existing?.supplierBalanceKop) // so is the receipt's balance
             months = months.filter { it.month != m.month } + sheet
             added++
         }
