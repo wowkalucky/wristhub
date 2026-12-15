@@ -39,7 +39,7 @@ internal fun BoxActivity.renderGarage(body: LinearLayout, report: Boolean) {
     val cabinet = store.cabinet
     val everything = Boxes.garage(l, all, cabinet, pv)
     val rows = everything.filter { it.month in win }
-    val now = everything.lastOrNull()?.balanceKop ?: 0L
+    val now = Boxes.garageBalance(l, all.last(), pv) // includes payments in months with no sheet yet
     val receipt = everything.lastOrNull { it.deltaKop != null }
     val period = when (level) { 0 -> name(month.toString()); 1 -> "${month.year} рік"; else -> "уся історія" }
     val title = when (level) { 0 -> short(month.toString()); 1 -> "${month.year}"; else -> "уся історія" }

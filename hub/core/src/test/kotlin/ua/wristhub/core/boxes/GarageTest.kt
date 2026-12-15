@@ -105,4 +105,17 @@ class GarageTest {
         val l = Boxes.reopen(Boxes.setSupplierBalance(ledger, "2026-10", 700L), "2026-10")
         assertEquals(700L, l.months.single { it.month == "2026-10" }.supplierBalanceKop)
     }
+
+    @Test fun garageBalanceCountsPaymentsAfterTheLastRow() {
+        val l = ledger.copy(payments = ledger.payments + Payment("b1", "2026-11-03", 700))
+        // No sheet for November: the row balance stops at October, «now» must include the November payment.
+        assertEquals(Boxes.garage(l, months, emptyMap()).last().balanceKop - 700L, Boxes.garageBalance(l, "2026-11"))
+        assertEquals(boxes.sumOf { Boxes.balance(l, it.id, "2026-11") }, Boxes.garageBalance(l, "2026-11"))
+    }
+
+    @Test fun restoredMonthNeverShowsNegativeFees() {
+        val odd = oct.copy(priceKopVat = 1100.0) // 4 kWh × 11 ₴ = 44 ₴ > 40 ₴ charged
+        val r = Boxes.garage(ledger.copy(months = listOf(aug, sep, odd)), months, emptyMap()).last()
+        assertEquals(0L, r.feesKop); assertEquals(4000L, r.billKop)
+    }
 }

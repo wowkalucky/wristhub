@@ -330,16 +330,26 @@ object Boxes {
             val boxesKwh = if (s.restored || s.deltas.isEmpty()) s.kwh.filterKeys { it in regular }.values.sum()
                 else s.deltas.filterKeys { it in regular }.values.sumOf { it ?: 0 }
             // The kWh bill; whatever was charged on top of it (fines, reconnection, services) is the fees.
-            val bill = if (s.priceKopVat > 0 && s.totalKwh >= 0) Money.bill(s.totalKwh, s.priceKopVat) else s.kop.values.sum()
+            // A restored month's charges can sit below kWh × price (estimates, rounding): then it is all bill, no fees.
+            val onTop = garageCharged(s) - s.adjustments.sumOf { it.kop }
+            val bill = if (s.priceKopVat > 0 && s.totalKwh >= 0) minOf(Money.bill(s.totalKwh, s.priceKopVat), onTop) else s.kop.values.sum()
             val supplier = s.supplierBalanceKop
             val delta = if (supplier != null && !forecast) balance - supplier else null
             val starts = delta != null && delta != 0L && (lastDelta ?: 0L) == 0L
             if (delta != null) lastDelta = delta
             GarageRow(m, s.totalKwh, cabinet[m], boxesKwh, s.totalKwh - boxesKwh,
-                bill, garageCharged(s) - s.adjustments.sumOf { it.kop } - bill, garageCharged(s),
+                bill, onTop - bill, garageCharged(s),
                 l.payments.filter { it.date.startsWith("$m-") }.sumOf { it.kop }, balance,
                 supplier, delta, starts, (cabinet[m]?.let { it != s.totalKwh } ?: false) || boxesKwh > s.totalKwh, forecast)
         }
+    }
+
+    /** The garage's balance at the end of [month]: closed charges (plus [preview]) minus every payment up to then —
+     *  also those in months that have no sheet yet, so it agrees with the sum of the boxes' balances. */
+    fun garageBalance(l: Ledger, month: String, preview: MonthSheet? = null): Long {
+        val closed = l.months.filter { it.closed }
+        val sheets = if (preview != null && closed.none { it.month == preview.month }) closed + preview else closed
+        return sheets.filter { ym(it.month) <= ym(month) }.sumOf { garageCharged(it) } - l.payments.filter { ym(it.date.take(7)) <= ym(month) }.sumOf { it.kop }
     }
 
     /** Every regular box over [months]: kWh, charges and payments in the window, balance at its end. */

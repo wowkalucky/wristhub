@@ -37,8 +37,7 @@ class BoxesActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // A pinned shortcut must not open a Lab feature that was switched off: go to the hub instead.
-        if (intent?.action == ACTION && !Lab.on(this, "boxes")) {
+        if (!Lab.on(this, "boxes")) { // exported for the shortcut: never open past a switched-off Lab feature
             startActivity(Intent(this, MainActivity::class.java)); finish(); return
         }
         ui = Ui(this); window.statusBarColor = ui.bg
