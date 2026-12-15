@@ -338,7 +338,8 @@ class SvitloActivity : Activity() {
         guideWasTomorrow = showTomorrow; guideWasExpanded = settingsBody.visibility == android.view.View.VISIBLE
         demo = true; guideAt = 0
         // Freeze the page under the overlay: no keyboard, no typing into settings, TalkBack only sees the bubble.
-        currentFocus?.let { f -> f.clearFocus(); getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(f.windowToken, 0) }
+        scroll.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS // or closing the «?» menu refocuses the field
+        hideKeyboard()
         scroll.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         overlay.onNext = { if (guideAt >= guideSteps.size - 1) finishGuide() else { guideAt++; showStep() } }
         overlay.onSkip = { finishGuide() }
@@ -355,12 +356,26 @@ class SvitloActivity : Activity() {
         val v = targetView(t) ?: return
         scroll.post {
             if (guideAt < 0 || guideSteps.getOrNull(guideAt) !== step) return@post // the guide ended or moved on meanwhile
+            hideKeyboard()
             // Bring the target to about a quarter from the top (or as far as the page scrolls).
             val loc = IntArray(2); v.getLocationInWindow(loc); val sl = IntArray(2); scroll.getLocationInWindow(sl)
             val y = scroll.scrollY + (loc[1] - sl[1]) - (topInset() + if (v.height > scroll.height / 3) ui.dp(16) else scroll.height / 4) // tall targets to the top, so the bubble fits below
             if (t == ua.wristhub.core.svitlo.GuideTarget.HELP || t == ua.wristhub.core.svitlo.GuideTarget.REFRESH) scroll.scrollTo(0, 0) else scroll.scrollTo(0, maxOf(0, y))
             overlay.show(v, step.title, step.body, "${guideAt + 1} / ${guideSteps.size}", guideAt == guideSteps.size - 1)
         }
+    }
+
+    // The «?» menu holds window focus while startGuide runs; the keyboard can only be hidden once it returns.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && guideAt >= 0) hideKeyboard()
+    }
+
+    /** Drop focus from a settings field and close the keyboard (the page blocks focus while the guide runs). */
+    private fun hideKeyboard() {
+        currentFocus?.clearFocus()
+        getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
+        if (android.os.Build.VERSION.SDK_INT >= 30) window.insetsController?.hide(android.view.WindowInsets.Type.ime())
     }
 
     /** Status-bar height even before the page has applied its insets (first frame after a cold start). */
@@ -372,6 +387,7 @@ class SvitloActivity : Activity() {
         getSharedPreferences(GUIDE_PREFS, MODE_PRIVATE).edit().putInt("seen", Guide.VERSION).apply()
         guideAt = -1; demo = false; overlay.dismiss()
         scroll.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        scroll.descendantFocusability = android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
         showTomorrow = guideWasTomorrow
         setExpanded(settings.get() == null || guideWasExpanded)
         show()
