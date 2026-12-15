@@ -38,6 +38,9 @@ class BoxActivity : Activity() {
     companion object {
         fun open(ctx: Context, boxId: String, month: String) =
             ctx.startActivity(Intent(ctx, BoxActivity::class.java).putExtra("box", boxId).putExtra("month", month))
+        /** The «Гараж» tab: the whole garage, for reconciling with the supplier. */
+        const val GARAGE = "__garage"
+        fun openGarage(ctx: Context, month: String) = open(ctx, GARAGE, month)
     }
 
     private lateinit var ui: Ui
