@@ -157,7 +157,7 @@ internal fun BoxActivity.renderGarage(body: LinearLayout, report: Boolean) {
         fun plain(k: Long) = if (k == 0L) "—" else Money.uah(k).removeSuffix(" ₴")
         row(listOf("бокс", "кВт", "нарах.", "опл.", "сальдо"), List(5) { ui.muted })
         boxes.forEach { g ->
-            row(listOf(g.box.name, "${g.kwh}", plain(g.chargedKop), plain(g.paidKop), plain(g.balanceKop)),
+            row(listOf(Regex("\\d+").find(g.box.name)?.let { "Бокс ${it.value}" } ?: g.box.name, "${g.kwh}", plain(g.chargedKop), plain(g.paidKop), plain(g.balanceKop)),
                 listOf(BoxPalette.of(l, g.box), ui.text, ui.text, if (g.paidKop > 0) ui.ok else ui.muted, balanceColor(g.balanceKop)),
                 click = if (report) null else ({ boxId = g.box.id; show() }))
         }
@@ -203,10 +203,12 @@ private fun BoxActivity.garageTable(card: LinearLayout, rows: List<GarageRow>, r
         cells.forEachIndexed { i, s -> addView(ui.label(s, if (withReceipt) 11f else 12f, colors[i], bold = bold).apply { gravity = if (i == 0) Gravity.START else Gravity.END; maxLines = 1; fontFeatureSettings = "tnum" }, LinearLayout.LayoutParams(0, -2, w[i])) }
         click?.let { setOnClickListener { it() } }
     })
-    fun plain(k: Long) = if (k == 0L) "0" else Money.uah(k).removeSuffix(" ₴")
+    // With the receipt columns the table is 7 wide: whole hryvnias and the month alone (the year is in the title) to fit.
+    fun plain(k: Long) = if (k == 0L) "0" else if (withReceipt) "%,d".format(java.util.Locale.ROOT, Math.round(k / 100.0)).replace(',', '\u202F') else Money.uah(k).removeSuffix(" ₴")
+    fun mon(m: String) = if (withReceipt && level == 1) short(m).substringBefore(' ') else short(m)
     row(listOf("місяць", "кВт", "нарах.", "опл.", "сальдо") + if (withReceipt) listOf("квит.", "Δ") else emptyList(), List(if (withReceipt) 7 else 5) { ui.muted })
     rows.forEach { r ->
-        val cells = mutableListOf(short(r.month) + if (r.deltaStarts) " !" else "", "${r.totalKwh}", (if (r.forecast) "≈" else "") + plain(r.chargedKop), plain(r.paidKop), plain(r.balanceKop))
+        val cells = mutableListOf(mon(r.month) + if (r.deltaStarts) " !" else "", "${r.totalKwh}", (if (r.forecast) "≈" else "") + plain(r.chargedKop), plain(r.paidKop), plain(r.balanceKop))
         val colors = mutableListOf(if (r.deltaStarts) ui.warn else ui.text, if (r.kwhMismatch) ui.warn else ui.text, if (r.feesKop > 0) ui.warn else ui.text,
             if (r.paidKop > 0) ui.ok else ui.muted, balanceColor(r.balanceKop))
         if (withReceipt) {

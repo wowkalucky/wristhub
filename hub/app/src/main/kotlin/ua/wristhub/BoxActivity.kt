@@ -57,6 +57,7 @@ class BoxActivity : Activity() {
         store = BoxesStore(this)
         boxId = intent.getStringExtra("box") ?: run { finish(); return }
         intent.getStringExtra("month")?.let { month = YearMonth.parse(it) }
+        if (boxId == GARAGE) level = 0 // opened from a month's bill: that month
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)); setBackgroundColor(ui.bg) }
         setContentView(ui.page(body))
         show()

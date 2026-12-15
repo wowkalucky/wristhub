@@ -29,7 +29,8 @@ class GarageTest {
 
     @Test fun chargedIsAllBoxChargesWithFeesAndAdjustments() {
         val r = Boxes.garage(ledger, months, emptyMap())
-        assertEquals(10900L, r[0].chargedKop); assertEquals(10900L, r[0].billKop); assertEquals(900L, r[0].feesKop)
+        assertEquals(10900L, r[0].chargedKop); assertEquals(10000L, r[0].billKop); assertEquals(900L, r[0].feesKop) // bill = kWh × price
+        assertEquals(0L, r[1].feesKop)
         assertEquals(5000L, r[1].chargedKop) // adjustments net to zero
         assertEquals(4000L, r[2].chargedKop)
     }

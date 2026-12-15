@@ -310,7 +310,7 @@ class BoxesActivity : Activity() {
                         if (!b.technical) setOnClickListener { commitFields(); BoxActivity.open(this@BoxesActivity, b.id, key) } // the box screen
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                     kwhTotal?.let { kw ->
-                        val txt = if (!b.technical && tKwh != 0) "${kw - tKwh}(+$tKwh)* кВт·год" else "$kw кВт·год"
+                        val txt = if (!b.technical && tKwh != 0) "${kw - tKwh}(+$tKwh)* кВт" else "$kw кВт"
                         addView(ui.label(txt, 13f, ui.muted).apply { setPadding(ui.dp(8), 0, ui.dp(10), 0); fontFeatureSettings = "tnum" })
                     }
                     addView(ui.label(kop?.let { (if (est) "≈ " else "") + Money.uah(it) } ?: "—", 16f, if (est) ui.warn else ui.text, bold = true).apply { fontFeatureSettings = "tnum" })
