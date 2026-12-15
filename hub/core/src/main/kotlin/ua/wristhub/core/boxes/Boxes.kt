@@ -126,6 +126,13 @@ data class YearRow(
 )
 data class YearReport(val rows: List<YearRow>, val months: List<String>)
 
+/** One month of a box's statement. charged = own + loss + fees + adjust; balance = running charged − paid at the month's end (+ owes). */
+data class StatementRow(
+    val month: String, val reading: Int?, val kwh: Int,
+    val ownKop: Long, val lossKop: Long, val feesKop: Long, val adjustKop: Long, val chargedKop: Long,
+    val paidKop: Long, val balanceKop: Long, val approx: Boolean, val forecast: Boolean,
+)
+
 /** Running totals of one box at a month's end, in kopecks. */
 data class MoneyPoint(val month: String, val chargedKop: Long, val paidKop: Long)
 
@@ -270,6 +277,26 @@ object Boxes {
     /** What [boxId] is charged in [m]: its own charge plus the technical charges (fines, services) put on it;
      *  the technical box keeps only what nobody was made to carry. */
     fun charge(m: MonthSheet, boxId: String): Long = (m.kop[boxId] ?: 0L) + (m.techAssign[boxId] ?: 0L)
+
+    /** The box's statement for [months] ([preview]: the open month's would-be close, shown as a forecast). */
+    fun statement(l: Ledger, boxId: String, months: List<String>, preview: MonthSheet? = null): List<StatementRow> {
+        val run = running(l, boxId, months, preview)
+        return months.mapIndexed { i, m ->
+            val closed = l.months.firstOrNull { it.month == m && it.closed }
+            val s = closed ?: preview?.takeIf { it.month == m }
+            val loss = s?.techKop?.get(boxId) ?: 0L
+            val fees = (s?.techAssign?.get(boxId) ?: 0L).coerceAtLeast(0L)
+            val adjust = s?.adjustments?.filter { it.boxId == boxId }?.sumOf { it.kop } ?: 0L
+            val own = (s?.kop?.get(boxId) ?: 0L) - loss
+            StatementRow(m, (s ?: l.months.firstOrNull { it.month == m })?.readings?.get(boxId), s?.kwh?.get(boxId) ?: 0,
+                own, loss, fees, adjust, own + loss + fees + adjust, paidIn(l, boxId, m), run[i].chargedKop - run[i].paidKop,
+                s != null && (boxId in s.approx || boxId in s.estimated), closed == null && s != null)
+        }
+    }
+
+    /** Payments of [boxId] summed per day (ISO date → kopecks). */
+    fun paymentDays(l: Ledger, boxId: String): Map<String, Long> =
+        l.payments.filter { it.boxId == boxId }.groupBy { it.date }.mapValues { (_, ps) -> ps.sumOf { it.kop } }.toSortedMap()
 
     /** Puts the technical charge of [month] on [boxIds], split equally (an empty set takes it back to the technical box). */
     fun assignTech(l: Ledger, month: String, boxIds: Set<String>): Ledger {

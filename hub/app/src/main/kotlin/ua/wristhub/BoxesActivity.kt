@@ -218,6 +218,7 @@ class BoxesActivity : Activity() {
                         boxRow.addView(ui.pill("", chartBox == b.id, 12f) { chartBox = if (chartBox == b.id) null else b.id; refresh(); renderModes() }.apply { text = label },
                             LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ui.dp(4) })
                     }
+                    chartBox?.let { id -> boxRow.addView(ui.pill("›", false, 12f) { BoxActivity.open(this@BoxesActivity, id, key) }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ui.dp(4) }) }
                 }
             }
             if (chartUnit == 2 && chartLevel == 0) chartUnit = 0
@@ -244,9 +245,7 @@ class BoxesActivity : Activity() {
     private var chartUnit = 0 // 0 kWh, 1 ₴, 2 % of kWh
     private var chartBox: String? = null // ₴ on year/all: one box's running charges vs payments
 
-    private val palette = listOf("#5B8DEF", "#4CC38A", "#FF9A52", "#C77DFF", "#FFC940", "#EF6B73", "#4FD1E0").map { Color.parseColor(it) }
-    private val techColor = Color.parseColor("#8B95A1")
-    private fun colorOf(l: Ledger, b: Box): Int = if (b.technical) techColor else palette[l.boxes.filter { !it.technical }.indexOf(b).coerceAtLeast(0) % palette.size]
+    private fun colorOf(l: Ledger, b: Box): Int = BoxPalette.of(l, b)
 
     /** «● Бокс 1  ● Бокс 2 …» with coloured dots. */
     private fun legend(l: Ledger): CharSequence {
@@ -295,7 +294,10 @@ class BoxesActivity : Activity() {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                     addView(View(this@BoxesActivity).apply { background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(colorOf(l, b)) } },
                         LinearLayout.LayoutParams(ui.dp(10), ui.dp(10)).apply { rightMargin = ui.dp(8) })
-                    addView(ui.label(b.name, 16f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(ui.label(if (b.technical) b.name else b.name + " ›", 16f, bold = true).apply {
+                        maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                        if (!b.technical) setOnClickListener { commitFields(); BoxActivity.open(this@BoxesActivity, b.id, key) } // the box screen
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
                     addView(ui.label(kop?.let { (if (est) "≈ " else "") + Money.uah(it) } ?: "—", 16f, if (est) ui.warn else ui.text, bold = true))
                 })
                 addView(LinearLayout(this@BoxesActivity).apply {
