@@ -37,12 +37,17 @@ class BoxesActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A pinned shortcut must not open a Lab feature that was switched off: go to the hub instead.
+        if (intent?.action == ACTION && !Lab.on(this, "boxes")) {
+            startActivity(Intent(this, MainActivity::class.java)); finish(); return
+        }
         ui = Ui(this); window.statusBarColor = ui.bg
         store = BoxesStore(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(ui.label("←", 26f).apply { setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() } })
+            addView(android.widget.ImageView(this@BoxesActivity).apply { setImageResource(R.mipmap.ic_boxes) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { rightMargin = ui.dp(10) })
             addView(ui.label("Бокси", 26f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
             addView(ui.label("⚙", 24f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4)); setOnClickListener { settings() } })
         })
@@ -590,6 +595,14 @@ class BoxesActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(14) })
 
         box.addView(ui.label("Відновлена історія: файл JSON з розрахунку минулих місяців. Повторний імпорт замінює лише відновлені місяці.", 13f, ui.muted).apply { setPadding(0, ui.dp(16), 0, ui.dp(4)) })
+        getSystemService(android.content.pm.ShortcutManager::class.java)?.takeIf { it.isRequestPinShortcutSupported }?.let { sm ->
+            box.addView(ui.pill("Ярлик на робочий стіл", false, 13f) {
+                sm.requestPinShortcut(android.content.pm.ShortcutInfo.Builder(this, "boxes-pin")
+                    .setShortLabel("Бокси").setIcon(android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_boxes))
+                    .setIntent(Intent(this, BoxesActivity::class.java).setAction(ACTION).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                    .build(), null)
+            }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) } })
+        }
         box.addView(ui.pill("Імпорт відновленої історії…", false, 13f) {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }, IMPORT)
         })
@@ -631,7 +644,7 @@ class BoxesActivity : Activity() {
         show()
     }
 
-    private companion object { const val IMPORT = 41 }
+    companion object { private const val IMPORT = 41; const val ACTION = "ua.wristhub.BOXES" }
 
     /** Odometer-style wheels, one per digit (sub-meters show up to 6 digits). */
     /** Odometer wheels at [initial]: rolling a wheel past 9 carries into the next; the difference from [previous] shows live. */

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- «Бокси»: a donut chart of five shares (one per box), yellow → orange like «Світло». 108dp canvas, 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFC940" android:strokeWidth="9" android:strokeLineCap="butt" android:pathData="M55.81,28.06 A26,26 0 0 1 79.86,56.72" />
+    <path android:strokeColor="#FFB733" android:strokeWidth="9" android:strokeLineCap="butt" android:pathData="M79.23,60.29 A26,26 0 0 1 55.81,79.94" />
+    <path android:strokeColor="#FFA226" android:strokeWidth="9" android:strokeLineCap="butt" android:pathData="M52.19,79.94 A26,26 0 0 1 30.25,64.58" />
+    <path android:strokeColor="#FF8E1F" android:strokeWidth="9" android:strokeLineCap="butt" android:pathData="M29.01,61.17 A26,26 0 0 1 32.97,38.72" />
+    <path android:strokeColor="#FF7A1A" android:strokeWidth="9" android:strokeLineCap="butt" android:pathData="M35.30,35.94 A26,26 0 0 1 52.19,28.06" />
+</vector>

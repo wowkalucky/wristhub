@@ -47,7 +47,13 @@
         <activity android:name=".TarifyActivity" android:label="Тарифи" android:exported="false" />
         <activity android:name=".TarifyHistoryActivity" android:label="Історія цін" android:exported="false" />
         <activity android:name=".BoxActivity" android:label="Бокс" android:exported="false" />
-        <activity android:name=".BoxesActivity" android:label="Бокси" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <!-- «Бокси»: exported only for the pinned home-screen shortcut (opens the hub when the Lab feature is off). -->
+        <activity android:name=".BoxesActivity" android:label="Бокси" android:icon="@mipmap/ic_boxes" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="ua.wristhub.BOXES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <provider
             android:name="androidx.core.content.FileProvider"
