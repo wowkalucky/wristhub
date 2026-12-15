@@ -84,8 +84,10 @@ class BoxActivity : Activity() {
         else -> all
     }
 
-    private fun show() {
-        body.removeAllViews()
+    private fun show() { body.removeAllViews(); render(body, report = false) }
+
+    /** Fills [body]: the interactive screen, or ([report]) a clean statement for sharing — no buttons, no private notes. */
+    private fun render(body: LinearLayout, report: Boolean) {
         val l = store.ledger
         val b = l.boxes.firstOrNull { it.id == boxId && !it.technical } ?: run { finish(); return }
         val color = BoxPalette.of(l, b)
@@ -98,6 +100,20 @@ class BoxActivity : Activity() {
         val days = Boxes.paymentDays(l, b.id)
         val balanceNow = Boxes.statement(l, b.id, listOf(all.last()), pv).single().balanceKop
 
+        val title = when (level) { 0 -> short(month.toString()); 1 -> "${month.year}"; else -> "уся історія" }
+        if (report) {
+            body.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                addView(View(this@BoxActivity).apply { background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(color) } },
+                    LinearLayout.LayoutParams(ui.dp(12), ui.dp(12)).apply { rightMargin = ui.dp(8) })
+                addView(ui.label(b.name, 22f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            })
+            val period = when (level) { 0 -> name(month.toString()); 1 -> "${month.year} рік"; else -> "уся історія" }
+            val end = rows.lastOrNull()?.balanceKop ?: 0L
+            body.addView(ui.label("Виписка · $period", 14f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
+            body.addView(ui.label("на кінець періоду: ${balanceText(end)}" + if (end != balanceNow) " · зараз: ${balanceText(balanceNow)}" else "",
+                15f, balanceColor(balanceNow), bold = true).apply { setPadding(0, ui.dp(4), 0, ui.dp(4)) })
+        } else {
         // Header: back, name, where the box stands now, share.
         body.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -118,11 +134,12 @@ class BoxActivity : Activity() {
                 addView(ui.pill("", o.id == b.id, 12f) { boxId = o.id; show() }.apply { text = t }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(4) })
             }
         })
+        }
 
         // Charts.
         body.addView(ui.cardBox().apply {
-            val title = when (level) { 0 -> short(month.toString()); 1 -> "${month.year}"; else -> "уся історія" }
-            addView(LinearLayout(this@BoxActivity).apply {
+            if (report) addView(ui.label(if (money) "₴ з ПДВ" else "кВт·год", 13f, ui.muted))
+            else addView(LinearLayout(this@BoxActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 if (level < 2) addView(ui.label("‹", 22f, ui.muted).apply { setPadding(0, 0, ui.dp(8), 0); setOnClickListener { step(-1, all) } })
                 addView(ui.label(title, 15f, ui.muted).apply { maxLines = 2 }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -172,14 +189,15 @@ class BoxActivity : Activity() {
                 onDay = { d -> month = YearMonth.parse(d.take(7)); level = 0; show() }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
             if (level == 0) l.payments.filter { it.boxId == b.id && it.date.startsWith(month.toString()) }.forEach { p ->
-                addView(ui.label("${p.date.substring(8)}.${p.date.substring(5, 7)} · ${Money.uah(p.kop)}" + if (p.note.isNotBlank()) " · ${p.note}" else "", 13f, ui.text).apply { setPadding(0, ui.dp(4), 0, 0) })
+                addView(ui.label("${p.date.substring(8)}.${p.date.substring(5, 7)} · ${Money.uah(p.kop)}" + if (p.note.isNotBlank() && !report) " · ${p.note}" else "", 13f, ui.text).apply { setPadding(0, ui.dp(4), 0, 0) })
             }
         })
 
         // Statement.
         body.addView(ui.cardBox().apply {
-            if (level == 0) monthDetail(this, l, b, rows.single(), all) else statement(this, rows)
+            if (level == 0) monthDetail(this, l, b, rows.single(), all) else statement(this, rows, report)
         })
+        if (report) body.addView(ui.label("WristHub · «Бокси» · станом на ${java.time.LocalDate.now(OutageCalendar.KYIV).let { "%02d.%02d.%d".format(it.dayOfMonth, it.monthValue, it.year) }}", 11.5f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) })
     }
 
     private fun step(dir: Int, all: List<String>) {
@@ -213,7 +231,7 @@ class BoxActivity : Activity() {
     }
 
     /** Year / all: a row per month (tap — that month) and the totals. */
-    private fun statement(card: LinearLayout, rows: List<StatementRow>) {
+    private fun statement(card: LinearLayout, rows: List<StatementRow>, report: Boolean = false) {
         val w = listOf(1.0f, 0.7f, 0.55f, 1.45f, 1.4f, 1.45f)
         fun row(cells: List<String>, colors: List<Int>, bold: Boolean = false, click: (() -> Unit)? = null) = card.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(5), 0, ui.dp(5))
@@ -231,15 +249,18 @@ class BoxActivity : Activity() {
         val last = rows.lastOrNull() ?: return
         row(listOf("разом", "", "${rows.sumOf { it.kwh }}", plain(rows.sumOf { it.chargedKop }), plain(rows.sumOf { it.paidKop }), plain(last.balanceKop)),
             listOf(ui.text, ui.text, ui.text, ui.text, ui.ok, balanceColor(last.balanceKop)), bold = true)
-        card.addView(ui.label("≈ — оцінка або прогноз · помаранчеве — є штрафи й послуги · сальдо наскрізне від початку історії · тап по рядку — місяць", 11.5f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) })
+        card.addView(ui.label("≈ — оцінка або прогноз · помаранчеве — є штрафи й послуги · сальдо наскрізне від початку історії" + if (report) "" else " · тап по рядку — місяць", 11.5f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) })
     }
 
     /** The current view as a picture, for Viber. */
     private fun share(b: Box) {
-        val w = body.width; val h = body.height
-        if (w <= 0 || h <= 0) return
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp); c.drawColor(ui.bg); body.draw(c)
+        val w = body.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        val sheet = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16)); setBackgroundColor(ui.bg) }
+        render(sheet, report = true)
+        sheet.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        sheet.layout(0, 0, sheet.measuredWidth, sheet.measuredHeight)
+        val bmp = Bitmap.createBitmap(sheet.measuredWidth, sheet.measuredHeight, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp); c.drawColor(ui.bg); sheet.draw(c)
         val dir = File(cacheDir, "share").apply { mkdirs() }
         val f = File(dir, "box-${Regex("\\d+").find(b.name)?.value ?: "x"}.png")
         f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
