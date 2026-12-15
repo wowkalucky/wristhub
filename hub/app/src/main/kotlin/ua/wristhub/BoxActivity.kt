@@ -43,13 +43,13 @@ class BoxActivity : Activity() {
         fun openGarage(ctx: Context, month: String) = open(ctx, GARAGE, month)
     }
 
-    private lateinit var ui: Ui
-    private lateinit var store: BoxesStore
-    private lateinit var body: LinearLayout
-    private lateinit var boxId: String
-    private var month: YearMonth = YearMonth.now(OutageCalendar.KYIV)
-    private var level = 1 // 0 month, 1 year, 2 all history
-    private var money = true
+    internal lateinit var ui: Ui
+    internal lateinit var store: BoxesStore
+    internal lateinit var body: LinearLayout
+    internal lateinit var boxId: String
+    internal var month: YearMonth = YearMonth.now(OutageCalendar.KYIV)
+    internal var level = 1 // 0 month, 1 year, 2 all history
+    internal var money = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,11 +62,11 @@ class BoxActivity : Activity() {
         show()
     }
 
-    private fun name(m: String) = Boxes.monthName(m)
-    private fun short(m: String) = MonthBarsPainter.label(m)
+    internal fun name(m: String) = Boxes.monthName(m)
+    internal fun short(m: String) = MonthBarsPainter.label(m)
 
     /** The open month's would-be close (a forecast), when it can be computed. */
-    private fun preview(l: Ledger): MonthSheet? {
+    internal fun preview(l: Ledger): MonthSheet? {
         val s = l.months.filter { !it.closed }.maxByOrNull { it.month } ?: return null
         if (s.totalKwh < 0 || Boxes.problems(l, s.month).isNotEmpty()) return null
         return Boxes.close(l, s.month).months.first { it.month == s.month }.copy(closed = false)
@@ -81,17 +81,18 @@ class BoxActivity : Activity() {
         return out
     }
 
-    private fun window(all: List<String>): List<String> = when (level) {
+    internal fun window(all: List<String>): List<String> = when (level) {
         0 -> listOf(month.toString())
         1 -> all.filter { YearMonth.parse(it).year == month.year }
         else -> all
     }
 
-    private fun show() { body.removeAllViews(); render(body, report = false) }
+    internal fun show() { body.removeAllViews(); render(body, report = false) }
 
     /** Fills [body]: the interactive screen, or ([report]) a clean statement for sharing — no buttons, no private notes. */
-    private fun render(body: LinearLayout, report: Boolean) {
+    internal fun render(body: LinearLayout, report: Boolean) {
         val l = store.ledger
+        if (boxId == GARAGE) { renderGarage(body, report); return }
         val b = l.boxes.firstOrNull { it.id == boxId && !it.technical } ?: run { finish(); return }
         val color = BoxPalette.of(l, b)
         val pv = preview(l)
@@ -124,19 +125,11 @@ class BoxActivity : Activity() {
             addView(View(this@BoxActivity).apply { background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(color) } },
                 LinearLayout.LayoutParams(ui.dp(12), ui.dp(12)).apply { rightMargin = ui.dp(8) })
             addView(ui.label(b.name, 22f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(ui.label("⤴", 24f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4)); setOnClickListener { share(b) } })
+            addView(shareIcon { share(b.name, "box-" + (Regex("\\d+").find(b.name)?.value ?: "x"), "${b.name} · ${balanceText(balanceNow)}") })
         })
         body.addView(ui.label(balanceText(balanceNow) + " · зараз", 15f, balanceColor(balanceNow), bold = true).apply { setPadding(ui.dp(38), ui.dp(2), 0, ui.dp(8)) })
 
-        // Other boxes.
-        body.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            l.boxes.filter { !it.technical }.forEach { o ->
-                val t = android.text.SpannableString("● " + (Regex("\\d+").find(o.name)?.value ?: o.name.take(3)))
-                t.setSpan(android.text.style.ForegroundColorSpan(BoxPalette.of(l, o)), 0, 1, 0)
-                addView(ui.pill("", o.id == b.id, 12f) { boxId = o.id; show() }.apply { text = t }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(4) })
-            }
-        })
+        body.addView(tabs(l))
         }
 
         // Charts.
@@ -203,15 +196,15 @@ class BoxActivity : Activity() {
         if (report) body.addView(ui.label("WristHub · «Бокси» · станом на ${java.time.LocalDate.now(OutageCalendar.KYIV).let { "%02d.%02d.%d".format(it.dayOfMonth, it.monthValue, it.year) }}", 11.5f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) })
     }
 
-    private fun step(dir: Int, all: List<String>) {
+    internal fun step(dir: Int, all: List<String>) {
         val next = if (level == 0) month.plusMonths(dir.toLong()) else month.plusYears(dir.toLong())
         val first = YearMonth.parse(all.first()); val last = YearMonth.parse(all.last())
         month = when { next < first -> first; next > last -> last; else -> next }
         show()
     }
 
-    private fun balanceText(k: Long) = when { k > 0 -> "борг ${Money.uah(k)}"; k < 0 -> "переплата ${Money.uah(-k)}"; else -> "розраховано" }
-    private fun balanceColor(k: Long) = when { k > 0 -> ui.warn; k < 0 -> ui.ok; else -> ui.text }
+    internal fun balanceText(k: Long) = when { k > 0 -> "борг ${Money.uah(k)}"; k < 0 -> "переплата ${Money.uah(-k)}"; else -> "розраховано" }
+    internal fun balanceColor(k: Long) = when { k > 0 -> ui.warn; k < 0 -> ui.ok; else -> ui.text }
 
     /** Month: reading and difference, the charge broken down, payments and the balance at the start and the end. */
     private fun monthDetail(card: LinearLayout, l: Ledger, b: Box, r: StatementRow, all: List<String>) {
@@ -255,8 +248,32 @@ class BoxActivity : Activity() {
         card.addView(ui.label("≈ — оцінка або прогноз · помаранчеве — є штрафи й послуги · сальдо наскрізне від початку історії" + if (report) "" else " · тап по рядку — місяць", 11.5f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) })
     }
 
+    /** «Гараж» and every box as tabs; the current one is filled. */
+    internal fun tabs(l: Ledger): View = android.widget.HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false
+        addView(LinearLayout(this@BoxActivity).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(ui.pill("Гараж", boxId == GARAGE, 12f) { boxId = GARAGE; show() }.apply {
+                setCompoundDrawablesRelative(getDrawable(R.mipmap.ic_boxes)!!.apply { setBounds(0, 0, ui.dp(20), ui.dp(20)) }, null, null, null)
+                compoundDrawablePadding = ui.dp(2)
+            }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(4) })
+            l.boxes.filter { !it.technical }.forEach { o ->
+                val t = android.text.SpannableString("● " + (Regex("\\d+").find(o.name)?.value ?: o.name.take(3)))
+                t.setSpan(android.text.style.ForegroundColorSpan(BoxPalette.of(l, o)), 0, 1, 0)
+                addView(ui.pill("", o.id == boxId, 12f) { boxId = o.id; show() }.apply { text = t }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(4) })
+            }
+        })
+    }
+
+    /** The standard «share» icon, 44dp to tap. */
+    internal fun shareIcon(onClick: () -> Unit) = android.widget.ImageView(this).apply {
+        setImageResource(R.drawable.ic_share); contentDescription = "Поділитися"
+        setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10)); setOnClickListener { onClick() }
+        layoutParams = LinearLayout.LayoutParams(ui.dp(44), ui.dp(44))
+    }
+
     /** The current view as a picture, for Viber. */
-    private fun share(b: Box) {
+    internal fun share(title: String, file: String, text: String) {
         val w = body.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
         val sheet = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16)); setBackgroundColor(ui.bg) }
         render(sheet, report = true)
@@ -265,16 +282,13 @@ class BoxActivity : Activity() {
         val bmp = Bitmap.createBitmap(sheet.measuredWidth, sheet.measuredHeight, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp); c.drawColor(ui.bg); sheet.draw(c)
         val dir = File(cacheDir, "share").apply { mkdirs() }
-        val f = File(dir, "box-${Regex("\\d+").find(b.name)?.value ?: "x"}.png")
+        val f = File(dir, "$file.png")
         f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         val uri = FileProvider.getUriForFile(this, "ua.wristhub.files", f)
-        val l = store.ledger
-        val all = history(l, b)
-        val now = Boxes.statement(l, b.id, listOf(all.last()), preview(l)).single().balanceKop
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
             type = "image/png"; putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_TEXT, "${b.name} · ${balanceText(now)}")
+            putExtra(Intent.EXTRA_TEXT, text)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }, "Поділитися випискою"))
+        }, "Поділитися: $title"))
     }
 }
