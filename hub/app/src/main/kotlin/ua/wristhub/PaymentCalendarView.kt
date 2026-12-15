@@ -26,15 +26,15 @@ object PaymentCalendarPainter {
     private fun color(lv: Int) = if (lv == 0) Color.argb(28, 255, 255, 255) else (listOf(0, 90, 150, 205, 255)[lv] shl 24) or GREEN
 
     private fun cellOf(w: Float, mode: Mode, scale: Float): Float = when (mode) {
-        is Mode.Month -> ((w - 6f * 6 * scale) / 7).coerceAtMost(44f * scale)
+        is Mode.Month -> ((w - 6f * 6 * scale) / 7).coerceAtMost(36f * scale)
         is Mode.Years -> (w - 30f * scale) / 53f
     }
 
     fun height(w: Float, mode: Mode, scale: Float): Float {
         val cell = cellOf(w, mode, scale)
         return when (mode) {
-            is Mode.Month -> 16f * scale + 6 * (cell + 6f * scale)
-            is Mode.Years -> 14f * scale + mode.years.size * (7 * cell + 12f * scale)
+            is Mode.Month -> 16f * scale + Math.ceil((mode.ym.atDay(1).dayOfWeek.value - 1 + mode.ym.lengthOfMonth()) / 7.0).toFloat() * (cell + 6f * scale)
+            is Mode.Years -> 14f * scale + mode.years.size * (7 * cell + 12f * scale) - 10f * scale
         }
     }
 

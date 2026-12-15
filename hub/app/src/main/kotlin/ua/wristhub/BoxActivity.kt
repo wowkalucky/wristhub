@@ -93,6 +93,7 @@ class BoxActivity : Activity() {
         val all = history(l, b)
         if (month.toString() !in all && all.isNotEmpty()) month = YearMonth.parse(all.last())
         val win = window(all)
+        val inUah = money // read outside view builders: MonthBarsView has its own «money»
         val rows = Boxes.statement(l, b.id, win, pv)
         val days = Boxes.paymentDays(l, b.id)
         val balanceNow = Boxes.statement(l, b.id, listOf(all.last()), pv).single().balanceKop
@@ -120,7 +121,7 @@ class BoxActivity : Activity() {
 
         // Charts.
         body.addView(ui.cardBox().apply {
-            val title = when (level) { 0 -> name(month.toString()); 1 -> "${month.year}"; else -> "уся історія" }
+            val title = when (level) { 0 -> short(month.toString()); 1 -> "${month.year}"; else -> "уся історія" }
             addView(LinearLayout(this@BoxActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 if (level < 2) addView(ui.label("‹", 22f, ui.muted).apply { setPadding(0, 0, ui.dp(8), 0); setOnClickListener { step(-1, all) } })
@@ -139,11 +140,12 @@ class BoxActivity : Activity() {
                     Triple("штрафи", ui.warn, r.feesKop / 100f), Triple("перерах.", Color.parseColor("#C77DFF"), r.adjustKop / 100f),
                     Triple("оплачено", Color.WHITE, r.paidKop / 100f))
                 else listOf(Triple("власне", color, (r.kwh - lossKwh).toFloat()), Triple("втрати", BoxPalette.tech, lossKwh.toFloat()))
-                addView(MonthBarsView(this@BoxActivity).apply { this.money = money; if (money) splitPaid = emptyList(); split = parts.filter { it.third != 0f || it.first == "власне" }; onSwipe = swipe },
-                    LinearLayout.LayoutParams(-1, ui.dp(if (money) 160 else 70)).apply { topMargin = ui.dp(8) })
+                val shown = parts.filter { it.third != 0f || it.first == "власне" }
+                addView(MonthBarsView(this@BoxActivity).apply { this.money = inUah; if (inUah) splitPaid = emptyList(); split = shown; onSwipe = swipe },
+                    LinearLayout.LayoutParams(-1, ui.dp(30 * shown.size + 4)).apply { topMargin = ui.dp(8) })
             } else {
                 addView(MonthBarsView(this@BoxActivity).apply {
-                    bars = rows.map { MonthBarsView.Bar(it.month, listOf(color to (if (money) it.chargedKop / 100f else it.kwh.toFloat()))) }
+                    bars = rows.map { MonthBarsView.Bar(it.month, listOf(color to (if (inUah) it.chargedKop / 100f else it.kwh.toFloat()))) }
                     yearLabels = level == 1; highlight = month.toString()
                     onTap = { m -> month = YearMonth.parse(m); level = 0; show() }; onSwipe = swipe
                 }, LinearLayout.LayoutParams(-1, ui.dp(170)).apply { topMargin = ui.dp(8) })
@@ -166,7 +168,7 @@ class BoxActivity : Activity() {
             addView(PaymentCalendarView(this@BoxActivity).apply {
                 mode = if (level == 0) PaymentCalendarPainter.Mode.Month(month)
                     else PaymentCalendarPainter.Mode.Years(win.map { YearMonth.parse(it).year }.distinct())
-                this.days = days; highlight = if (level == 0) null else month.toString()
+                this.days = days
                 onDay = { d -> month = YearMonth.parse(d.take(7)); level = 0; show() }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
             if (level == 0) l.payments.filter { it.boxId == b.id && it.date.startsWith(month.toString()) }.forEach { p ->
@@ -202,7 +204,7 @@ class BoxActivity : Activity() {
         line("сальдо на початок", balanceText(before), balanceColor(before))
         line("показник", (r.reading?.toString() ?: "не подав") + " · ${r.kwh} кВт·год" + if (r.approx) " · ≈" else "")
         line("власне споживання", Money.uah(r.ownKop))
-        if (r.lossKop != 0L) line("у т.ч. технічне (втрати)", Money.uah(r.lossKop))
+        if (r.lossKop != 0L) line("частка втрат лічильників", Money.uah(r.lossKop))
         if (r.feesKop != 0L) line("штрафи й послуги", Money.uah(r.feesKop), ui.warn)
         if (r.adjustKop != 0L) line("перерахунок", Money.uah(r.adjustKop), if (r.adjustKop > 0) ui.warn else ui.ok)
         line("нараховано", Money.uah(r.chargedKop) + if (r.forecast) " (прогноз)" else "")
@@ -212,10 +214,10 @@ class BoxActivity : Activity() {
 
     /** Year / all: a row per month (tap — that month) and the totals. */
     private fun statement(card: LinearLayout, rows: List<StatementRow>) {
-        val w = listOf(1.1f, 0.9f, 0.7f, 1.2f, 1.2f, 1.4f)
+        val w = listOf(1.0f, 0.7f, 0.55f, 1.45f, 1.4f, 1.45f)
         fun row(cells: List<String>, colors: List<Int>, bold: Boolean = false, click: (() -> Unit)? = null) = card.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(5), 0, ui.dp(5))
-            cells.forEachIndexed { i, s -> addView(ui.label(s, 12.5f, colors[i], bold = bold).apply { gravity = if (i == 0) Gravity.START else Gravity.END; maxLines = 1 }, LinearLayout.LayoutParams(0, -2, w[i])) }
+            cells.forEachIndexed { i, s -> addView(ui.label(s, 12f, colors[i], bold = bold).apply { gravity = if (i == 0) Gravity.START else Gravity.END; maxLines = 1 }, LinearLayout.LayoutParams(0, -2, w[i])) }
             click?.let { setOnClickListener { it() } }
         })
         fun plain(k: Long) = if (k == 0L) "—" else Money.uah(k).removeSuffix(" ₴")
