@@ -121,7 +121,8 @@ internal fun BoxActivity.renderGarage(body: LinearLayout, report: Boolean) {
     // All payments.
     val days = Boxes.paymentDays(l)
     val payments = l.payments.filter { p -> win.any { p.date.startsWith(it) } }.sortedBy { it.date }
-    fun boxName(id: String) = l.boxes.firstOrNull { it.id == id }?.name ?: "?"
+    // «Бокс N» only: the picture goes to neighbours and the supplier, so no personal names from box titles.
+    fun boxName(id: String) = l.boxes.firstOrNull { it.id == id }?.name?.let { n -> Regex("\\d+").find(n)?.let { "Бокс ${it.value}" } ?: n } ?: "?"
     body.addView(ui.cardBox().apply {
         addView(ui.label("Оплати · ${Money.uah(payments.sumOf { it.kop })} · ${payments.size} платежів", 15f, ui.muted))
         addView(PaymentCalendarView(this@renderGarage).apply {
