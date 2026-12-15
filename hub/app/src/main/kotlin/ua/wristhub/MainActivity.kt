@@ -116,7 +116,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
             isClickable = true; isFocusable = true
             background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
-            addView(ui.label("🚗", 26f).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { rightMargin = ui.dp(12) })
+            addView(android.widget.ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_boxes) }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { rightMargin = ui.dp(12) })
             val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
             col.addView(ui.label("Бокси", 16f, bold = true))
             col.addView(ui.label("лабораторія · розподіл рахунку гаража", 13f, ui.muted))

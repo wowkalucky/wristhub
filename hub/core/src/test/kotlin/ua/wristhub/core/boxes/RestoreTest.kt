@@ -80,4 +80,11 @@ class RestoreTest {
         assertEquals(listOf(Payment("x1", "2026-08-10", 6500, restored = true), own), r2.ledger.payments)
         assertEquals(r1.ledger.payments, Restore.apply(r1.ledger, file).ledger.payments) // a file without payments leaves them alone
     }
+
+    @Test fun reimportKeepsSupplierBalance() {
+        val once = Restore.apply(Ledger(boxes), file).ledger
+        val withReceipt = Boxes.setSupplierBalance(once, "2026-08", 12345L)
+        val again = Restore.apply(withReceipt, file).ledger
+        assertEquals(12345L, again.months.first { it.month == "2026-08" }.supplierBalanceKop)
+    }
 }

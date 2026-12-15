@@ -27,7 +27,7 @@ import java.time.YearMonth
 import java.time.ZonedDateTime
 import java.util.UUID
 
-/** Лабораторія «Бокси»: the garage bill split between sub-metered boxes, month by month, with a yearly report. */
+/** Лабораторія «Бокси»: the garage bill split between sub-metered boxes, month by month (the garage as a whole: BoxActivity «Гараж»). */
 class BoxesActivity : Activity() {
     private lateinit var ui: Ui
     private lateinit var store: BoxesStore
@@ -37,12 +37,16 @@ class BoxesActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!Lab.on(this, "boxes")) { // exported for the shortcut: never open past a switched-off Lab feature
+            startActivity(Intent(this, MainActivity::class.java)); finish(); return
+        }
         ui = Ui(this); window.statusBarColor = ui.bg
         store = BoxesStore(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(ui.label("←", 26f).apply { setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() } })
+            addView(android.widget.ImageView(this@BoxesActivity).apply { setImageResource(R.mipmap.ic_boxes) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { rightMargin = ui.dp(10) })
             addView(ui.label("Бокси", 26f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
             addView(ui.label("⚙", 24f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4)); setOnClickListener { settings() } })
         })
@@ -112,9 +116,9 @@ class BoxesActivity : Activity() {
             addView(LinearLayout(this@BoxesActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 addView(ui.label("Загальне, кВт·год", 15f), LinearLayout.LayoutParams(0, -2, 1f))
+                if (!s.closed) addView(ui.label("⟳", 22f, ui.muted).apply { setPadding(ui.dp(12), 0, ui.dp(12), 0); setOnClickListener { fetchCabinet(silent = false) } })
                 if (s.closed) addView(ui.label("${s.totalKwh}", 18f, bold = true))
                 else addView(numberField(if (s.totalKwh >= 0) s.totalKwh.toString() else "") { v -> saveFor(k) { it.copy(totalKwh = v ?: -1) } })
-                if (!s.closed) addView(ui.label("⟳", 22f, ui.muted).apply { setPadding(ui.dp(12), 0, 0, 0); setOnClickListener { fetchCabinet(silent = false) } })
             })
             if (!s.closed) addView(ui.label(when {
                 busy -> "отримую з кабінету…"
@@ -131,6 +135,9 @@ class BoxesActivity : Activity() {
                 else addView(decimalField(uah) { v -> saveFor(k) { it.copy(priceKopVat = (v ?: 0.0) * 100) } })
             })
             if (!s.closed) addView(ui.label(if (tarifyPrice(month) != null) "з «Тарифів»: ІІ клас, ${name(key)}" else "у «Тарифах» немає ціни на цей місяць — введи з рахунку", 12f, ui.muted))
+            // The month's sum: the bill (or, for a restored month, what the boxes were charged); tap — the garage tab.
+            billRow = LinearLayout(this@BoxesActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(10), 0, 0) }
+            addView(billRow)
         })
 
         // One card: per box — reading, kWh, ₴, share of the month and payments; tap a box to record a payment.
@@ -237,10 +244,10 @@ class BoxesActivity : Activity() {
         if (!s.closed) body.addView(ui.pill("Закрити місяць", true) { closeMonth() }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) } })
         else if (l.months.filter { it.closed }.maxByOrNull { it.month }?.month == key)
             body.addView(ui.pill("Скасувати закриття", false, 14f) { reopen() }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) } })
-        body.addView(ui.pill("Звіт за ${month.year} → поділитися", false) { share(month.year) }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) } })
     }
 
     private var rows: LinearLayout? = null
+    private var billRow: LinearLayout? = null
     private var chartLevel = 0 // 0 month, 1 year, 2 all history
     private var chartUnit = 0 // 0 kWh, 1 ₴, 2 % of kWh
     private var chartBox: String? = null // ₴ on year/all: one box's running charges vs payments
@@ -288,38 +295,47 @@ class BoxesActivity : Activity() {
             val adj = result?.adjustments?.filter { it.boxId == b.id }?.sumOf { it.kop } ?: 0L
             val kop = result?.let { Boxes.charge(it, b.id) + adj }
             val est = result != null && (b.id in result.estimated || b.id in result.approx)
+            val tKwh = result?.techKwh?.get(b.id) ?: 0
+            val kwhTotal = result?.kwh?.get(b.id)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(6))
+                // Line 1: dot, name, sum.
                 addView(LinearLayout(this@BoxesActivity).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                     addView(View(this@BoxesActivity).apply { background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(colorOf(l, b)) } },
                         LinearLayout.LayoutParams(ui.dp(10), ui.dp(10)).apply { rightMargin = ui.dp(8) })
-                    addView(ui.label(if (b.technical) b.name else b.name + " ›", 16f, bold = true).apply {
+                    addView(ui.label(if (b.technical) "Технічне" else b.name + " ›", 16f, bold = true).apply {
                         maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
                         if (!b.technical) setOnClickListener { commitFields(); BoxActivity.open(this@BoxesActivity, b.id, key) } // the box screen
                     }, LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(ui.label(kop?.let { (if (est) "≈ " else "") + Money.uah(it) } ?: "—", 16f, if (est) ui.warn else ui.text, bold = true))
+                    addView(ui.label(kop?.let { (if (est) "≈ " else "") + Money.uah(it) } ?: "—", 16f, if (est) ui.warn else ui.text, bold = true).apply { fontFeatureSettings = "tnum" })
                 })
-                addView(LinearLayout(this@BoxesActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(18), ui.dp(2), 0, 0)
-                    if (!b.technical) {
-                        val r = s.readings[b.id]
-                        if (s.closed) addView(ui.label("пок. " + (r?.toString() ?: "не подав"), 13f, if (r == null) ui.warn else ui.text))
-                        else addView(ui.pill(r?.toString() ?: "не подав", r != null, 13f) { commitFields(); boxDialog(b) }.apply { minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4)) })
-                    }
-                    val parts = mutableListOf<String>()
-                    result?.let { parts += "${it.kwh[b.id] ?: 0} кВт·год"; if (sum > 0) parts += "${Math.round((kop ?: 0L) * 100.0 / sum)}%" }
-                    if (!b.technical) Boxes.paidIn(l, b.id, k).let { parts += if (it > 0) "опл. ${Money.uah(it)}" else "опл. —" }
-                    else {
-                        parts += if ((result?.kwh?.get(b.id) ?: 0) > 0) "втрати, штрафи" else "штрафи, послуги"
-                        val on = l.boxes.filter { !it.technical && (result?.techAssign?.get(it.id) ?: 0L) > 0 }
-                        if (on.isNotEmpty()) parts += "на " + on.joinToString(", ") { boxShort(it) }
-                        else if ((result?.kop?.get(b.id) ?: 0L) > 0) parts += "нікому не призначено"
-                    }
-                    addView(ui.label((if (b.technical) "" else "  ") + parts.joinToString(" · "), 13f, ui.muted).apply { maxLines = 2 }, LinearLayout.LayoutParams(0, -2, 1f))
+                fun sub(left: List<View>, right: String?) = addView(LinearLayout(this@BoxesActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(18), ui.dp(3), 0, 0)
+                    left.forEach { addView(it) }
+                    addView(View(this@BoxesActivity), LinearLayout.LayoutParams(0, 1, 1f))
+                    right?.let { addView(ui.label(it, 11.5f, ui.muted).apply { fontFeatureSettings = "tnum"; setPadding(ui.dp(8), 0, 0, 0) }) }
                 })
-                result?.techKop?.get(b.id)?.takeIf { it != 0L }?.let { t ->
-                    addView(ui.label("у т.ч. технічне${if (s.closed) "" else " (очікуване)"} ${Money.uah(t)} · ${result.techKwh[b.id] ?: 0} кВт·год", 12f, ui.muted).apply { setPadding(ui.dp(18), ui.dp(2), 0, 0) })
+                val share = if (result != null && sum > 0) "${Math.round((kop ?: 0L) * 100.0 / sum)}%" else null
+                val kwhText = kwhTotal?.let { kw -> if (!b.technical && tKwh != 0) "${kw - tKwh}(+$tKwh)* кВт·год" else "$kw кВт·год" }
+                if (!b.technical) {
+                    // Line 2: the reading and the kWh it gives; the share of the month's sum under the sum.
+                    val r = s.readings[b.id]
+                    val reading = if (s.closed) ui.label("пок. " + (r?.toString() ?: "не подав"), 13f, if (r == null) ui.warn else ui.text)
+                        else ui.pill(r?.toString() ?: "не подав", r != null, 13f) { commitFields(); boxDialog(b) }.apply { minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4)) }
+                    sub(listOfNotNull(reading, kwhText?.let { ui.label("  $it", 13f, ui.muted).apply { fontFeatureSettings = "tnum" } }), share)
+                    // Line 3: the payment; the technical part of the sum, small, on the right.
+                    val paid = Boxes.paidIn(l, b.id, k)
+                    sub(listOf(ui.label(if (paid > 0) "опл. ${Money.uah(paid)}" else "опл. —", 13f, if (paid > 0) ui.ok else ui.muted)),
+                        result?.techKop?.get(b.id)?.takeIf { it != 0L }?.let { "тех. " + Money.uah(it).removeSuffix(" ₴") })
+                } else {
+                    val left = mutableListOf<String>()
+                    kwhText?.let { left += it }
+                    left += if ((result?.kwh?.get(b.id) ?: 0) > 0) "втрати, штрафи" else "штрафи, послуги"
+                    val on = l.boxes.filter { !it.technical && (result?.techAssign?.get(it.id) ?: 0L) > 0 }
+                    if (on.isNotEmpty()) left += "на " + on.joinToString(", ") { boxShort(it) }
+                    else if ((result?.kop?.get(b.id) ?: 0L) > 0) left += "нікому не призначено"
+                    sub(listOf(ui.label(left.joinToString(" · "), 13f, ui.muted).apply { maxLines = 2 }), share)
                 }
                 result?.techAssign?.get(b.id)?.takeIf { it > 0 && !b.technical }?.let { f ->
                     addView(ui.label("у т.ч. штрафи й послуги ${Money.uah(f)}", 12f, ui.warn).apply { setPadding(ui.dp(18), ui.dp(2), 0, 0) })
@@ -333,14 +349,34 @@ class BoxesActivity : Activity() {
             box.addView(row)
         }
         if (problems.isNotEmpty()) box.addView(ui.label(problems.joinToString("\n"), 13f, ui.warn).apply { setPadding(0, ui.dp(6), 0, 0) })
-        result?.let { r ->
-            box.addView(ui.label(if (r.restored) "Разом: ${Money.uah(r.kop.values.sum())} · відновлено з фото лічильників" +
-                    (if (r.approx.isNotEmpty()) " · ≈ — оцінка між фото" else "")
-                else "Рахунок: ${Money.uah(Money.bill(r.totalKwh, r.priceKopVat))}" +
-                    if (r.estimated.isNotEmpty()) " · ≈ — не подав, оцінка" else "", 13f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
-            r.adjustments.map { it.note }.distinct().forEach { box.addView(ui.label(it, 12f, ui.muted)) }
+        result?.adjustments?.map { it.note }?.distinct()?.forEach { box.addView(ui.label(it, 12f, ui.muted)) }
+        box.addView(ui.label((if (result?.techKwh?.values?.any { it != 0 } == true) "* (+N) — ${if (s.closed) "технічне" else "очікуване технічне"}: частка втрат лічильника, уже в сумі · " else "") +
+            "% — частка суми місяця · тап по боксу — показник і оплата", 12f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
+        renderBill(result)
+    }
+
+    /** «Рахунок» (or «Разом» for a restored month) in the first card; tap — the garage tab on this month. */
+    private fun renderBill(r: MonthSheet?) {
+        val holder = billRow ?: return
+        holder.removeAllViews()
+        val s = sheet(store.ledger)
+        val (title, sum) = when {
+            r?.restored == true -> "Разом" to Money.uah(r.kop.values.sum())
+            s.totalKwh >= 0 && s.priceKopVat > 0 -> "Рахунок" to Money.uah(Money.bill(s.totalKwh, s.priceKopVat))
+            else -> "Рахунок" to "—"
         }
-        box.addView(ui.label("% — частка суми місяця · технічне — частка втрат лічильників · тап по боксу — показник і оплата", 12f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
+        holder.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(ui.label("$title ›", 15f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ui.label(sum, 18f, bold = true).apply { fontFeatureSettings = "tnum" })
+            setOnClickListener { commitFields(); BoxActivity.openGarage(this@BoxesActivity, key) }
+        })
+        val note = when {
+            r?.restored == true -> "відновлено з фото лічильників" + if (r.approx.isNotEmpty()) " · ≈ — оцінка між фото" else ""
+            r != null && r.estimated.isNotEmpty() -> "≈ — не подав, оцінка"
+            else -> null
+        }
+        note?.let { holder.addView(ui.label(it, 12f, ui.muted)) }
     }
 
     private fun boxShort(b: Box) = Regex("\\d+").find(b.name)?.value?.let { "Б$it" } ?: b.name
@@ -590,6 +626,14 @@ class BoxesActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(14) })
 
         box.addView(ui.label("Відновлена історія: файл JSON з розрахунку минулих місяців. Повторний імпорт замінює лише відновлені місяці.", 13f, ui.muted).apply { setPadding(0, ui.dp(16), 0, ui.dp(4)) })
+        getSystemService(android.content.pm.ShortcutManager::class.java)?.takeIf { it.isRequestPinShortcutSupported }?.let { sm ->
+            box.addView(ui.pill("Ярлик на робочий стіл", false, 13f) {
+                sm.requestPinShortcut(android.content.pm.ShortcutInfo.Builder(this, "boxes-pin")
+                    .setShortLabel("Бокси").setIcon(android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_boxes))
+                    .setIntent(Intent(this, BoxesActivity::class.java).setAction(ACTION).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                    .build(), null)
+            }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) } })
+        }
         box.addView(ui.pill("Імпорт відновленої історії…", false, 13f) {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }, IMPORT)
         })
@@ -631,7 +675,7 @@ class BoxesActivity : Activity() {
         show()
     }
 
-    private companion object { const val IMPORT = 41 }
+    companion object { private const val IMPORT = 41; const val ACTION = "ua.wristhub.BOXES" }
 
     /** Odometer-style wheels, one per digit (sub-meters show up to 6 digits). */
     /** Odometer wheels at [initial]: rolling a wheel past 9 carries into the next; the difference from [previous] shows live. */
@@ -706,84 +750,4 @@ class BoxesActivity : Activity() {
     }
 
     /** PNG report: months chart + per-box table (kWh · % · нараховано · перерахунок · оплачено · баланс) and a short text → Viber. */
-    private fun share(year: Int) {
-        val l = store.ledger
-        val y = Boxes.yearly(l, year)
-        if (y.months.isEmpty()) { android.widget.Toast.makeText(this, "За $year ще немає закритих місяців", android.widget.Toast.LENGTH_SHORT).show(); return }
-        val sc = 2.6f
-        val w = 1240; val rowH = 66; val chartH = 520; val headH = 130
-        val legendH = 56 * ((l.boxes.size + 2) / 3)
-        val tableTop = headH + chartH + legendH + 40
-        val h = tableTop + rowH * (y.rows.size + 2) + 90
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp); c.drawColor(Color.parseColor("#14161A"))
-        val muted = Color.parseColor("#9AA4AF"); val white = Color.WHITE; val accent = Color.parseColor("#FF7A1A")
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = white; textSize = 44f; isFakeBoldText = true }
-        c.drawText("Гараж · розподіл за $year", 24f, 64f, p)
-        p.textSize = 26f; p.isFakeBoldText = false; p.color = muted
-        c.drawText("кВт·год по місяцях · ₴ з ПДВ · ≈ — оцінка · баланс за весь час на кінець року: + борг, − переплата", 24f, 106f, p)
-        // chart
-        val bars = (1..12).map { mo ->
-            val m = YearMonth.of(year, mo).toString()
-            val sh = l.months.firstOrNull { it.closed && it.month == m }
-            MonthBarsView.Bar(m, if (sh == null) emptyList() else l.boxes.map { b -> colorOf(l, b) to (sh.kwh[b.id] ?: 0).toFloat() })
-        }
-        c.save(); c.translate(24f, headH.toFloat())
-        MonthBarsPainter.draw(c, (w - 48).toFloat(), chartH.toFloat(), bars, false, null, sc, muted, yearLabels = true)
-        c.restore()
-        // legend
-        p.textSize = 28f
-        y.rows.forEachIndexed { i, r ->
-            val lx = 24f + (i % 3) * 400f; val ly = headH + chartH + 44f + (i / 3) * 56f
-            p.color = colorOf(l, r.box); c.drawCircle(lx + 10f, ly - 9f, 10f, p)
-            p.color = white; p.textAlign = Paint.Align.LEFT; c.drawText(r.box.name, lx + 30f, ly, p)
-        }
-        // table
-        val cols = listOf(370f, 440f, 640f, 770f, 900f, 1040f, 1216f) // кВт·год, %, нараховано, у т.ч. тех., перерахунок, оплачено, баланс // right edges: кВт·год, %, нараховано, перерахунок, оплачено, баланс
-        fun cell(text: String, x: Float, y0: Float, color: Int, bold: Boolean = false, right: Boolean = true) {
-            p.color = color; p.isFakeBoldText = bold; p.textSize = 27f; p.textAlign = if (right) Paint.Align.RIGHT else Paint.Align.LEFT
-            c.drawText(text, x, y0, p)
-        }
-        fun plain(k: Long) = Money.uah(k).removeSuffix(" ₴")
-        var yy = tableTop.toFloat()
-        cell("Бокс", 24f, yy, muted, right = false)
-        listOf("кВт·год", "%", "нараховано", "у т.ч. тех.", "перерах.", "оплачено", "баланс").forEachIndexed { i, t -> cell(t, cols[i], yy, if (i == 6) accent else muted, i == 6) }
-        val total = y.rows.sumOf { it.totalKop }
-        y.rows.forEach { r ->
-            yy += rowH
-            val approx = r.approx.any { it }
-            p.color = colorOf(l, r.box); c.drawCircle(34f, yy - 9f, 9f, p)
-            cell(r.box.name, 54f, yy, white, true, right = false)
-            cell("${r.kwh}", cols[0], yy, white)
-            cell(if (total > 0) "${Math.round(r.totalKop * 100.0 / total)}" else "—", cols[1], yy, white)
-            cell((if (approx) "≈" else "") + plain(r.chargedKop), cols[2], yy, if (approx) Color.parseColor("#FF9A52") else white)
-            cell(if (r.techKop == 0L) "—" else plain(r.techKop), cols[3], yy, muted)
-            cell(if (r.adjustKop == 0L) "—" else plain(r.adjustKop), cols[4], yy, if (r.adjustKop > 0) Color.parseColor("#FF9A52") else Color.parseColor("#4CC38A"))
-            cell(if (r.box.technical) "" else plain(r.paidKop), cols[5], yy, white)
-            cell(if (r.box.technical) "" else plain(r.balanceKop), cols[6], yy, if (r.balanceKop > 0) accent else Color.parseColor("#4CC38A"), true)
-        }
-        yy += rowH
-        cell("Разом", 24f, yy, muted, right = false)
-        cell("${y.rows.sumOf { it.kwh }}", cols[0], yy, muted)
-        cell(plain(total), cols[2], yy, muted, true)
-        cell(plain(y.rows.sumOf { it.paidKop }), cols[5], yy, muted, true)
-
-        val dir = File(cacheDir, "share").apply { mkdirs() }
-        val f = File(dir, "boxes-$year.png")
-        f.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        val uri = FileProvider.getUriForFile(this, "ua.wristhub.files", f)
-        val shortMonths = listOf("січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру")
-        val text = "Гараж · розподіл за $year (${y.months.joinToString(", ") { shortMonths[YearMonth.parse(it).monthValue - 1] }}):\n" +
-            y.rows.joinToString("\n") { r ->
-                "${r.box.name} — ${r.kwh} кВт·год, нараховано ${Money.uah(r.totalKop)}" +
-                    (if (r.techKop != 0L && !r.box.technical) " (у т.ч. технічне ${Money.uah(r.techKop)})" else "") +
-                    (if (r.adjustKop != 0L) " (у т.ч. перерахунок ${Money.uah(r.adjustKop)})" else "") +
-                    if (r.box.technical) "" else ", оплачено ${Money.uah(r.paidKop)}, " + when {
-                        r.balanceKop > 0 -> "борг ${Money.uah(r.balanceKop)}"; r.balanceKop < 0 -> "переплата ${Money.uah(-r.balanceKop)}"; else -> "розраховано" }
-            }
-        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-            type = "image/png"; putExtra(Intent.EXTRA_STREAM, uri); putExtra(Intent.EXTRA_TEXT, text)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }, "Поділитися звітом"))
-    }
 }
