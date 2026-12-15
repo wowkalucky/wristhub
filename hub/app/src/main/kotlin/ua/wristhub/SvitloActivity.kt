@@ -14,7 +14,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
-import ua.wristhub.core.svitlo.DayPlan
+import ua.wristhub.core.svitlo.Guide
 import ua.wristhub.core.svitlo.OutageCalendar
 import ua.wristhub.core.svitlo.PowerState
 import ua.wristhub.core.svitlo.ScreenModel
@@ -29,6 +29,7 @@ class SvitloActivity : Activity() {
     private lateinit var data: SvitloStore
     private lateinit var cal: CalendarPrefs
     private lateinit var ring: RingView
+    private lateinit var rows: DayRows
     private lateinit var line1: TextView
     private lateinit var line2: TextView
     private lateinit var elapsed: TextView
@@ -41,6 +42,21 @@ class SvitloActivity : Activity() {
     private var operator = Operators.PE
     private var refreshing = false
     private var showTomorrow = false
+    /** True while the guide runs: the screen draws [Guide.demoDays] instead of the stored schedule. */
+    private var demo = false
+    private lateinit var scroll: android.widget.ScrollView
+    private lateinit var nowCard: LinearLayout
+    private lateinit var settingsBox: LinearLayout
+    private lateinit var settingsBody: LinearLayout
+    private lateinit var settingsHead: TextView
+    private lateinit var calBlock: LinearLayout
+    private var shortcutBtn: android.view.View? = null
+    private lateinit var helpIcon: TextView
+    private val overlay by lazy { CoachOverlay(this, ui) }
+    private var guideSteps: List<ua.wristhub.core.svitlo.GuideStep> = emptyList()
+    private var guideAt = -1 // index into [guideSteps]; -1 = no guide
+    private var guideWasTomorrow = false
+    private var guideWasExpanded = false
     private lateinit var todayCard: LinearLayout
     private lateinit var tomorrowCard: LinearLayout
     private lateinit var todayRows: LinearLayout
@@ -52,7 +68,7 @@ class SvitloActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = Ui(this); window.statusBarColor = ui.bg
-        settings = PrefsSettingsStore(this); data = SvitloStore(this); cal = CalendarPrefs(this)
+        settings = PrefsSettingsStore(this); data = SvitloStore(this); cal = CalendarPrefs(this); rows = DayRows(this, ui)
         mode = settings.get()?.mode ?: "account"
         operator = settings.get()?.operator ?: Operators.PE
         build()
@@ -67,6 +83,12 @@ class SvitloActivity : Activity() {
             })
             addView(android.widget.ImageView(this@SvitloActivity).apply { setImageResource(R.mipmap.ic_svitlo) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { rightMargin = ui.dp(10) })
             addView(ui.label("Світло", 26f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            helpIcon = ui.label("?", 20f, ui.muted, bold = true).apply {
+                gravity = Gravity.CENTER; contentDescription = "Допомога"
+                background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card, 22))
+                setOnClickListener { v -> helpMenu(v) }
+            }
+            addView(helpIcon, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)).apply { rightMargin = ui.dp(4) })
             refreshIcon = android.widget.ImageView(this@SvitloActivity).apply {
                 setImageResource(R.drawable.ic_refresh); contentDescription = "Оновити"
                 setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10))
@@ -76,7 +98,7 @@ class SvitloActivity : Activity() {
             addView(refreshIcon, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
         })
 
-        val now = ui.cardBox()
+        val now = ui.cardBox(); nowCard = now
         ring = RingView(this)
         now.addView(ring, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = ui.dp(24); rightMargin = ui.dp(24) })
         line1 = ui.label("", 20f, bold = true).apply { gravity = Gravity.CENTER }
@@ -103,9 +125,11 @@ class SvitloActivity : Activity() {
         tomorrowCard.addView(tomorrow); root.addView(tomorrowCard)
 
 
-        root.addView(settingsCard())
-        setContentView(ui.page(root))
+        settingsBox = settingsCard(); root.addView(settingsBox)
+        scroll = ui.page(root)
+        setContentView(scroll)
         show()
+        if (Guide.shouldAutoShow(getSharedPreferences(GUIDE_PREFS, MODE_PRIVATE).getInt("seen", 0))) root.postDelayed({ startGuide() }, 300)
     }
 
     private fun pin(sm: ShortcutManager) {
@@ -118,12 +142,14 @@ class SvitloActivity : Activity() {
 
     /** Draws the stored schedule against the current time (ScreenModel mirrors the watch's view.js). */
     private fun show() {
-        val now = ZonedDateTime.now(OutageCalendar.KYIV)
-        val stored = data.load()
+        // Demo (during the guide): its own schedule at a fixed 14:20, never read from or written to any store.
+        val realNow = ZonedDateTime.now(OutageCalendar.KYIV)
+        val now = if (demo) realNow.toLocalDate().atTime(Guide.DEMO_NOW_MIN / 60, Guide.DEMO_NOW_MIN % 60).atZone(OutageCalendar.KYIV) else realNow
+        val stored = if (demo) Triple("6.2", Guide.demoDays(now.toLocalDate()), now.toInstant().toEpochMilli()) else data.load()
         val queue = stored?.first ?: data.resolved ?: settings.get()?.queue ?: ""
-        val st = PowerState.compute(stored?.second, now.toLocalDate(), now.hour * 60 + now.minute, System.currentTimeMillis(), stored?.third)
+        val st = PowerState.compute(stored?.second, now.toLocalDate(), now.hour * 60 + now.minute, if (demo) stored!!.third else System.currentTimeMillis(), stored?.third)
         val sc = if (showTomorrow) ScreenModel.tomorrow(queue, stored?.second, stored?.third, now)
-            else ScreenModel.build(settings.get() != null, queue, stored?.second, stored?.third, now, refreshing, data.error)
+            else ScreenModel.build(demo || settings.get() != null, queue, stored?.second, stored?.third, now, refreshing && !demo, if (demo) null else data.error)
         fun outline(card: LinearLayout, on: Boolean) {
             card.background = ui.round(ui.card).apply { if (on) setStroke(ui.dp(2), ui.accent) }
         }
@@ -139,65 +165,16 @@ class SvitloActivity : Activity() {
         elapsed.visibility = if (sc.elapsed == null) android.view.View.GONE else android.view.View.VISIBLE
         legend.visibility = if (sc.arcs.any { it.dashed }) android.view.View.VISIBLE else android.view.View.GONE
         val beta = settings.get()?.operator == Operators.POE
-        source.text = if (beta) "Полтаваобленерго · beta" else ""
-        source.visibility = if (beta) android.view.View.VISIBLE else android.view.View.GONE
-        SvitloWidget.updateAll(this)
+        source.text = if (demo) "Демо-розклад" else if (beta) "Полтаваобленерго · beta" else ""
+        source.setTextColor(if (demo) ui.accent else ui.muted)
+        source.visibility = if (demo || beta) android.view.View.VISIBLE else android.view.View.GONE
+        if (!demo) SvitloWidget.updateAll(this)
 
         val stale = stored != null && st.reason == "stale"
-        renderDay(todayRows, now.toLocalDate(), stored?.second, now.hour * 60 + now.minute, stale)
-        renderDay(tomorrow, now.toLocalDate().plusDays(1), stored?.second, null, stale)
+        rows.render(todayRows, now.toLocalDate(), stored?.second, now.hour * 60 + now.minute, stale)
+        rows.render(tomorrow, now.toLocalDate().plusDays(1), stored?.second, null, stale)
 
         refreshFound()
-    }
-
-    /** One day as rows: outage time (+ switching tail), its hours, and power hours until the next one. Past rows dimmed. */
-    private fun renderDay(box: LinearLayout, date: java.time.LocalDate, days: List<ua.wristhub.core.svitlo.Day>?, nowMin: Int?, stale: Boolean) {
-        box.removeAllViews()
-        val day = days?.firstOrNull { it.date == date.toString() }
-        val head = "%02d.%02d".format(date.dayOfMonth, date.monthValue)
-        when {
-            day == null -> box.addView(ui.label("$head · розкладу ще немає", 15f, ui.muted))
-            day.outages.isEmpty() -> box.addView(ui.label("$head · відключень не заплановано", 15f, ui.ok))
-            else -> {
-                val rows = DayPlan.rows(day.outages, day.maybe)
-                box.addView(ui.label("$head · без світла ${DayPlan.hours(rows.sumOf { it.offMinutes })} год", 14f, ui.muted))
-                rows.forEach { r ->
-                    val past = nowMin != null && r.tailTo <= nowMin
-                    val row = LinearLayout(this).apply {
-                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0)
-                        alpha = if (past) 0.4f else 1f
-                    }
-                    row.addView(ui.label("", 18f, ui.accent, bold = true).apply {
-                        // Switching tail («може не бути»): small «⋯13:00» after the certain end.
-                        val main = "${PowerState.hhmm(r.outage.from)} – ${PowerState.hhmm(r.outage.to)}"
-                        text = if (r.tailTo == r.outage.to) main else android.text.SpannableString("$main ⋯${PowerState.hhmm(r.tailTo)}").apply {
-                            setSpan(android.text.style.RelativeSizeSpan(0.62f), main.length, length, 0)
-                            setSpan(android.text.style.ForegroundColorSpan(ui.warn), main.length, length, 0)
-                        }
-                        maxLines = 1; setAutoSizeTextTypeUniformWithConfiguration(12, 18, 1, android.util.TypedValue.COMPLEX_UNIT_SP) // narrow phones: shrink, never wrap
-                    }, LinearLayout.LayoutParams(0, ui.dp(26), 1f))
-                    row.addView(hoursCell(R.drawable.ic_bulb_off, DayPlan.hours(r.offMinutes), Color.parseColor("#FF5A4F"), plusSlot = false, plus = false))
-                    row.addView(if (r.lightMinutes > 0) hoursCell(R.drawable.ic_bulb_on, DayPlan.hours(r.lightMinutes), ui.ok, plusSlot = true, plus = r.openEnded)
-                        else hoursCell(null, "", ui.ok, plusSlot = true, plus = false))
-                    box.addView(row)
-                }
-            }
-        }
-        if (stale && day != null) box.addView(ui.label("дані застарілі — може змінитися", 13f, ui.warn).apply { setPadding(0, ui.dp(6), 0, 0) })
-    }
-
-    /**
-     * Fixed-width cell: bulb + hours, right-aligned with tabular digits so columns line up for any value
-     * ("2.0", "13.5"). The power column keeps a slot for "+" in every row, so the digits never shift.
-     */
-    private fun hoursCell(icon: Int?, text: String, color: Int, plusSlot: Boolean, plus: Boolean) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        layoutParams = LinearLayout.LayoutParams(ui.dp(if (plusSlot) 84 else 72), -2)
-        if (icon != null) addView(android.widget.ImageView(this@SvitloActivity).apply { setImageResource(icon) },
-            LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)).apply { rightMargin = ui.dp(4) })
-        addView(ui.label(text, 16f, color, bold = true).apply { fontFeatureSettings = "tnum"; maxLines = 1 })
-        if (plusSlot) addView(ui.label(if (plus) "+" else "", 16f, color, bold = true).apply { gravity = Gravity.START },
-            LinearLayout.LayoutParams(ui.dp(12), -2))
     }
 
     private fun refresh(force: Boolean) {
@@ -216,6 +193,7 @@ class SvitloActivity : Activity() {
         val card = ui.cardBox()
         val sv = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(4), 0, 0) }
         val head = ui.label("", 17f, bold = true).apply { setPadding(0, ui.dp(2), 0, ui.dp(2)) }
+        settingsBody = sv; settingsHead = head
         fun showHead() { head.text = if (sv.visibility == android.view.View.VISIBLE) "Налаштування  ▾" else "Налаштування  ▸" }
         sv.visibility = if (settings.get() == null) android.view.View.VISIBLE else android.view.View.GONE // first run: open
         head.setOnClickListener { sv.visibility = if (sv.visibility == android.view.View.VISIBLE) android.view.View.GONE else android.view.View.VISIBLE; showHead() }
@@ -305,9 +283,10 @@ class SvitloActivity : Activity() {
                 sync()
             }
         })
-        sv.addView(calRow)
-        sv.addView(ui.label("Подія для кожного відключення в календарі «Світло» — видно у віджеті календаря на годиннику.", 12f, ui.muted))
-        sv.addView(ui.label("Нагадати за", 14f, ui.muted).apply { setPadding(0, ui.dp(12), 0, ui.dp(6)) })
+        calBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        calBlock.addView(calRow)
+        calBlock.addView(ui.label("Подія для кожного відключення в календарі «Світло» — видно у віджеті календаря на годиннику.", 12f, ui.muted))
+        calBlock.addView(ui.label("Нагадати за", 14f, ui.muted).apply { setPadding(0, ui.dp(12), 0, ui.dp(6)) })
         val remRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun renderReminders() {
             remRow.removeAllViews()
@@ -318,14 +297,107 @@ class SvitloActivity : Activity() {
             }
         }
         renderReminders()
-        sv.addView(remRow)
+        calBlock.addView(remRow)
+        sv.addView(calBlock)
 
         sv.addView(save.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(14) } })
         val sm = getSystemService(ShortcutManager::class.java)
         if (sm != null && sm.isRequestPinShortcutSupported) {
-            sv.addView(ui.pill("Ярлик на робочий стіл", false, 14f) { pin(sm) }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) } })
+            shortcutBtn = ui.pill("Ярлик на робочий стіл", false, 14f) { pin(sm) }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) } }
+            sv.addView(shortcutBtn)
         }
         return card
+    }
+
+    private fun helpMenu(anchor: android.view.View) = android.widget.PopupMenu(this, anchor).apply {
+        menu.add(0, 1, 0, "Показати гід"); menu.add(0, 2, 1, "Інструкція")
+        setOnMenuItemClickListener { if (it.itemId == 1) startGuide() else SvitloHelpActivity.open(this@SvitloActivity, null); true }
+    }.show()
+
+    private fun setExpanded(on: Boolean) {
+        settingsBody.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
+        settingsHead.text = if (on) "Налаштування  ▾" else "Налаштування  ▸"
+    }
+
+    private fun targetView(t: ua.wristhub.core.svitlo.GuideTarget): android.view.View? = when (t) {
+        ua.wristhub.core.svitlo.GuideTarget.RING -> nowCard
+        ua.wristhub.core.svitlo.GuideTarget.LEGEND -> legend
+        ua.wristhub.core.svitlo.GuideTarget.TODAY -> todayCard
+        ua.wristhub.core.svitlo.GuideTarget.TOMORROW -> tomorrowCard
+        ua.wristhub.core.svitlo.GuideTarget.REFRESH -> refreshIcon
+        ua.wristhub.core.svitlo.GuideTarget.SETTINGS -> settingsBox
+        ua.wristhub.core.svitlo.GuideTarget.CALENDAR -> calBlock
+        ua.wristhub.core.svitlo.GuideTarget.SHORTCUT -> shortcutBtn
+        ua.wristhub.core.svitlo.GuideTarget.HELP -> helpIcon
+    }
+
+    /** Coach marks over the real screen, drawn on the demo schedule; the stores are never touched. */
+    private fun startGuide() {
+        if (guideAt >= 0) return
+        guideSteps = Guide.steps.filter { targetView(it.target) != null }
+        guideWasTomorrow = showTomorrow; guideWasExpanded = settingsBody.visibility == android.view.View.VISIBLE
+        demo = true; guideAt = 0
+        // Freeze the page under the overlay: no keyboard, no typing into settings, TalkBack only sees the bubble.
+        scroll.descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS // or closing the «?» menu refocuses the field
+        hideKeyboard()
+        scroll.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        overlay.onNext = { if (guideAt >= guideSteps.size - 1) finishGuide() else { guideAt++; showStep() } }
+        overlay.onSkip = { finishGuide() }
+        overlay.onMore = { SvitloHelpActivity.open(this, guideSteps[guideAt].helpId) }
+        showStep()
+    }
+
+    private fun showStep() {
+        val step = guideSteps[guideAt]
+        val t = step.target
+        showTomorrow = t == ua.wristhub.core.svitlo.GuideTarget.TOMORROW
+        setExpanded(t in listOf(ua.wristhub.core.svitlo.GuideTarget.SETTINGS, ua.wristhub.core.svitlo.GuideTarget.CALENDAR, ua.wristhub.core.svitlo.GuideTarget.SHORTCUT) || guideWasExpanded)
+        show()
+        val v = targetView(t) ?: return
+        scroll.post {
+            if (guideAt < 0 || guideSteps.getOrNull(guideAt) !== step) return@post // the guide ended or moved on meanwhile
+            hideKeyboard()
+            // Bring the target to about a quarter from the top (or as far as the page scrolls).
+            val loc = IntArray(2); v.getLocationInWindow(loc); val sl = IntArray(2); scroll.getLocationInWindow(sl)
+            val y = scroll.scrollY + (loc[1] - sl[1]) - (topInset() + if (v.height > scroll.height / 3) ui.dp(16) else scroll.height / 4) // tall targets to the top, so the bubble fits below
+            if (t == ua.wristhub.core.svitlo.GuideTarget.HELP || t == ua.wristhub.core.svitlo.GuideTarget.REFRESH) scroll.scrollTo(0, 0) else scroll.scrollTo(0, maxOf(0, y))
+            overlay.show(v, step.title, step.body, "${guideAt + 1} / ${guideSteps.size}", guideAt == guideSteps.size - 1)
+        }
+    }
+
+    // The «?» menu holds window focus while startGuide runs; the keyboard can only be hidden once it returns.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && guideAt >= 0) hideKeyboard()
+    }
+
+    /** Drop focus from a settings field and close the keyboard (the page blocks focus while the guide runs). */
+    private fun hideKeyboard() {
+        currentFocus?.clearFocus()
+        getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
+        if (android.os.Build.VERSION.SDK_INT >= 30) window.insetsController?.hide(android.view.WindowInsets.Type.ime())
+    }
+
+    /** Status-bar height even before the page has applied its insets (first frame after a cold start). */
+    private fun topInset(): Int = maxOf(scroll.paddingTop,
+        if (android.os.Build.VERSION.SDK_INT >= 30) window.decorView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.systemBars())?.top ?: 0 else 0)
+
+    private fun finishGuide() {
+        if (guideAt < 0) return
+        getSharedPreferences(GUIDE_PREFS, MODE_PRIVATE).edit().putInt("seen", Guide.VERSION).apply()
+        guideAt = -1; demo = false; overlay.dismiss()
+        scroll.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        scroll.descendantFocusability = android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS
+        showTomorrow = guideWasTomorrow
+        setExpanded(settings.get() == null || guideWasExpanded)
+        show()
+        // First run: end where the person enters their account or queue (spec); otherwise back to the top.
+        if (settings.get() == null) scroll.post { scroll.smoothScrollTo(0, settingsBox.top) } else scroll.scrollTo(0, 0)
+    }
+
+    @Deprecated("Back finishes the guide first")
+    override fun onBackPressed() {
+        if (guideAt >= 0) finishGuide() else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     private fun refreshFound() {
@@ -342,6 +414,7 @@ class SvitloActivity : Activity() {
         super.onResume()
         HubLog.listener = { runOnUiThread { if (data.ranAt >= refreshStartedAt) refreshing = false; show() } }
         show()
+        if (guideAt >= 0) showStep()
         refresh(force = false)
         ticker.postDelayed(tick, 60_000L - System.currentTimeMillis() % 60_000L)
     }
@@ -364,6 +437,7 @@ class SvitloActivity : Activity() {
 
     companion object {
         const val ACTION = "ua.wristhub.SVITLO"
+        private const val GUIDE_PREFS = "guide"
         private const val FRESH_MS = 15 * 60 * 1000L
     }
 }

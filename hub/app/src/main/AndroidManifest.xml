@@ -43,6 +43,7 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".SvitloHelpActivity" android:label="Як користуватися" android:exported="false" />
         <activity android:name=".TarifyActivity" android:label="Тарифи" android:exported="false" />
         <activity android:name=".TarifyHistoryActivity" android:label="Історія цін" android:exported="false" />
         <activity android:name=".BoxActivity" android:label="Бокс" android:exported="false" />
