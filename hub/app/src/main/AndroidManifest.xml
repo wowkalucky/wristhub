@@ -45,6 +45,7 @@
 
         <activity android:name=".TarifyActivity" android:label="Тарифи" android:exported="false" />
         <activity android:name=".TarifyHistoryActivity" android:label="Історія цін" android:exported="false" />
+        <activity android:name=".BoxActivity" android:label="Бокс" android:exported="false" />
         <activity android:name=".BoxesActivity" android:label="Бокси" android:exported="false" android:windowSoftInputMode="adjustResize" />
 
         <provider
