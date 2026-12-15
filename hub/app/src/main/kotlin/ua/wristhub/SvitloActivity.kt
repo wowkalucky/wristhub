@@ -45,6 +45,7 @@ class SvitloActivity : Activity() {
     /** True while the guide runs: the screen draws [Guide.demoDays] instead of the stored schedule. */
     private var demo = false
     private lateinit var scroll: android.widget.ScrollView
+    private lateinit var nowCard: LinearLayout
     private lateinit var settingsBox: LinearLayout
     private lateinit var settingsBody: LinearLayout
     private lateinit var settingsHead: TextView
@@ -97,7 +98,7 @@ class SvitloActivity : Activity() {
             addView(refreshIcon, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
         })
 
-        val now = ui.cardBox()
+        val now = ui.cardBox(); nowCard = now
         ring = RingView(this)
         now.addView(ring, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = ui.dp(24); rightMargin = ui.dp(24) })
         line1 = ui.label("", 20f, bold = true).apply { gravity = Gravity.CENTER }
@@ -128,7 +129,7 @@ class SvitloActivity : Activity() {
         scroll = ui.page(root)
         setContentView(scroll)
         show()
-        if (Guide.shouldAutoShow(getSharedPreferences(GUIDE_PREFS, MODE_PRIVATE).getInt("seen", 0))) root.post { startGuide() }
+        if (Guide.shouldAutoShow(getSharedPreferences(GUIDE_PREFS, MODE_PRIVATE).getInt("seen", 0))) root.postDelayed({ startGuide() }, 300)
     }
 
     private fun pin(sm: ShortcutManager) {
@@ -319,7 +320,7 @@ class SvitloActivity : Activity() {
     }
 
     private fun targetView(t: ua.wristhub.core.svitlo.GuideTarget): android.view.View? = when (t) {
-        ua.wristhub.core.svitlo.GuideTarget.RING -> ring
+        ua.wristhub.core.svitlo.GuideTarget.RING -> nowCard
         ua.wristhub.core.svitlo.GuideTarget.LEGEND -> legend
         ua.wristhub.core.svitlo.GuideTarget.TODAY -> todayCard
         ua.wristhub.core.svitlo.GuideTarget.TOMORROW -> tomorrowCard
@@ -352,11 +353,15 @@ class SvitloActivity : Activity() {
         scroll.post {
             // Bring the target to about a quarter from the top (or as far as the page scrolls).
             val loc = IntArray(2); v.getLocationInWindow(loc); val sl = IntArray(2); scroll.getLocationInWindow(sl)
-            val y = scroll.scrollY + (loc[1] - sl[1]) - scroll.height / 4
+            val y = scroll.scrollY + (loc[1] - sl[1]) - (topInset() + if (v.height > scroll.height / 3) ui.dp(16) else scroll.height / 4) // tall targets to the top, so the bubble fits below
             if (t == ua.wristhub.core.svitlo.GuideTarget.HELP || t == ua.wristhub.core.svitlo.GuideTarget.REFRESH) scroll.scrollTo(0, 0) else scroll.scrollTo(0, maxOf(0, y))
             overlay.show(v, step.title, step.body, "${guideAt + 1} / ${guideSteps.size}", guideAt == guideSteps.size - 1)
         }
     }
+
+    /** Status-bar height even before the page has applied its insets (first frame after a cold start). */
+    private fun topInset(): Int = maxOf(scroll.paddingTop,
+        if (android.os.Build.VERSION.SDK_INT >= 30) window.decorView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.systemBars())?.top ?: 0 else 0)
 
     private fun finishGuide() {
         if (guideAt < 0) return
