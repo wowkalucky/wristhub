@@ -299,7 +299,7 @@ class BoxesActivity : Activity() {
             val kwhTotal = result?.kwh?.get(b.id)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(6))
-                // Line 1: dot, name, kWh as own(+technical)*, sum.
+                // Line 1: dot, name, sum.
                 addView(LinearLayout(this@BoxesActivity).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                     addView(View(this@BoxesActivity).apply { background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(colorOf(l, b)) } },
@@ -308,33 +308,35 @@ class BoxesActivity : Activity() {
                         maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
                         if (!b.technical) setOnClickListener { commitFields(); BoxActivity.open(this@BoxesActivity, b.id, key) } // the box screen
                     }, LinearLayout.LayoutParams(0, -2, 1f))
-                    kwhTotal?.let { kw ->
-                        val txt = if (!b.technical && tKwh != 0) "${kw - tKwh}(+$tKwh)* кВт" else "$kw кВт"
-                        addView(ui.label(txt, 13f, ui.muted).apply { setPadding(ui.dp(8), 0, ui.dp(10), 0); fontFeatureSettings = "tnum" })
-                    }
                     addView(ui.label(kop?.let { (if (est) "≈ " else "") + Money.uah(it) } ?: "—", 16f, if (est) ui.warn else ui.text, bold = true).apply { fontFeatureSettings = "tnum" })
                 })
-                // Line 2: reading and payment (or, for the technical box, what it is and who carries it); share and technical ₴ small on the right.
-                addView(LinearLayout(this@BoxesActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(18), ui.dp(2), 0, 0)
-                    val left = mutableListOf<String>()
-                    if (!b.technical) {
-                        val r = s.readings[b.id]
-                        if (s.closed) addView(ui.label("пок. " + (r?.toString() ?: "не подав"), 13f, if (r == null) ui.warn else ui.text))
-                        else addView(ui.pill(r?.toString() ?: "не подав", r != null, 13f) { commitFields(); boxDialog(b) }.apply { minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4)) })
-                        Boxes.paidIn(l, b.id, k).let { left += if (it > 0) "опл. ${Money.uah(it)}" else "опл. —" }
-                    } else {
-                        left += if ((result?.kwh?.get(b.id) ?: 0) > 0) "втрати, штрафи" else "штрафи, послуги"
-                        val on = l.boxes.filter { !it.technical && (result?.techAssign?.get(it.id) ?: 0L) > 0 }
-                        if (on.isNotEmpty()) left += "на " + on.joinToString(", ") { boxShort(it) }
-                        else if ((result?.kop?.get(b.id) ?: 0L) > 0) left += "нікому не призначено"
-                    }
-                    addView(ui.label((if (b.technical) "" else "  ") + left.joinToString(" · "), 13f, ui.muted).apply { maxLines = 2 }, LinearLayout.LayoutParams(0, -2, 1f))
-                    val right = mutableListOf<String>()
-                    if (result != null && sum > 0) right += "${Math.round((kop ?: 0L) * 100.0 / sum)}%"
-                    result?.techKop?.get(b.id)?.takeIf { it != 0L && !b.technical }?.let { right += "тех. " + Money.uah(it).removeSuffix(" ₴") }
-                    if (right.isNotEmpty()) addView(ui.label(right.joinToString(" · "), 11.5f, ui.muted).apply { fontFeatureSettings = "tnum"; setPadding(ui.dp(8), 0, 0, 0) })
+                fun sub(left: List<View>, right: String?) = addView(LinearLayout(this@BoxesActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(18), ui.dp(3), 0, 0)
+                    left.forEach { addView(it) }
+                    addView(View(this@BoxesActivity), LinearLayout.LayoutParams(0, 1, 1f))
+                    right?.let { addView(ui.label(it, 11.5f, ui.muted).apply { fontFeatureSettings = "tnum"; setPadding(ui.dp(8), 0, 0, 0) }) }
                 })
+                val share = if (result != null && sum > 0) "${Math.round((kop ?: 0L) * 100.0 / sum)}%" else null
+                val kwhText = kwhTotal?.let { kw -> if (!b.technical && tKwh != 0) "${kw - tKwh}(+$tKwh)* кВт·год" else "$kw кВт·год" }
+                if (!b.technical) {
+                    // Line 2: the reading and the kWh it gives; the share of the month's sum under the sum.
+                    val r = s.readings[b.id]
+                    val reading = if (s.closed) ui.label("пок. " + (r?.toString() ?: "не подав"), 13f, if (r == null) ui.warn else ui.text)
+                        else ui.pill(r?.toString() ?: "не подав", r != null, 13f) { commitFields(); boxDialog(b) }.apply { minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0; setPadding(ui.dp(12), ui.dp(4), ui.dp(12), ui.dp(4)) }
+                    sub(listOfNotNull(reading, kwhText?.let { ui.label("  $it", 13f, ui.muted).apply { fontFeatureSettings = "tnum" } }), share)
+                    // Line 3: the payment; the technical part of the sum, small, on the right.
+                    val paid = Boxes.paidIn(l, b.id, k)
+                    sub(listOf(ui.label(if (paid > 0) "опл. ${Money.uah(paid)}" else "опл. —", 13f, if (paid > 0) ui.ok else ui.muted)),
+                        result?.techKop?.get(b.id)?.takeIf { it != 0L }?.let { "тех. " + Money.uah(it).removeSuffix(" ₴") })
+                } else {
+                    val left = mutableListOf<String>()
+                    kwhText?.let { left += it }
+                    left += if ((result?.kwh?.get(b.id) ?: 0) > 0) "втрати, штрафи" else "штрафи, послуги"
+                    val on = l.boxes.filter { !it.technical && (result?.techAssign?.get(it.id) ?: 0L) > 0 }
+                    if (on.isNotEmpty()) left += "на " + on.joinToString(", ") { boxShort(it) }
+                    else if ((result?.kop?.get(b.id) ?: 0L) > 0) left += "нікому не призначено"
+                    sub(listOf(ui.label(left.joinToString(" · "), 13f, ui.muted).apply { maxLines = 2 }), share)
+                }
                 result?.techAssign?.get(b.id)?.takeIf { it > 0 && !b.technical }?.let { f ->
                     addView(ui.label("у т.ч. штрафи й послуги ${Money.uah(f)}", 12f, ui.warn).apply { setPadding(ui.dp(18), ui.dp(2), 0, 0) })
                 }
