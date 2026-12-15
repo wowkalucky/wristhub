@@ -14,7 +14,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Switch
 import android.widget.TextView
-import ua.wristhub.core.svitlo.DayPlan
+import ua.wristhub.core.svitlo.Guide
 import ua.wristhub.core.svitlo.OutageCalendar
 import ua.wristhub.core.svitlo.PowerState
 import ua.wristhub.core.svitlo.ScreenModel
@@ -29,6 +29,7 @@ class SvitloActivity : Activity() {
     private lateinit var data: SvitloStore
     private lateinit var cal: CalendarPrefs
     private lateinit var ring: RingView
+    private lateinit var rows: DayRows
     private lateinit var line1: TextView
     private lateinit var line2: TextView
     private lateinit var elapsed: TextView
@@ -41,6 +42,8 @@ class SvitloActivity : Activity() {
     private var operator = Operators.PE
     private var refreshing = false
     private var showTomorrow = false
+    /** True while the guide runs: the screen draws [Guide.demoDays] instead of the stored schedule. */
+    private var demo = false
     private lateinit var todayCard: LinearLayout
     private lateinit var tomorrowCard: LinearLayout
     private lateinit var todayRows: LinearLayout
@@ -52,7 +55,7 @@ class SvitloActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = Ui(this); window.statusBarColor = ui.bg
-        settings = PrefsSettingsStore(this); data = SvitloStore(this); cal = CalendarPrefs(this)
+        settings = PrefsSettingsStore(this); data = SvitloStore(this); cal = CalendarPrefs(this); rows = DayRows(this, ui)
         mode = settings.get()?.mode ?: "account"
         operator = settings.get()?.operator ?: Operators.PE
         build()
@@ -118,12 +121,14 @@ class SvitloActivity : Activity() {
 
     /** Draws the stored schedule against the current time (ScreenModel mirrors the watch's view.js). */
     private fun show() {
-        val now = ZonedDateTime.now(OutageCalendar.KYIV)
-        val stored = data.load()
+        // Demo (during the guide): its own schedule at a fixed 14:20, never read from or written to any store.
+        val realNow = ZonedDateTime.now(OutageCalendar.KYIV)
+        val now = if (demo) realNow.toLocalDate().atTime(Guide.DEMO_NOW_MIN / 60, Guide.DEMO_NOW_MIN % 60).atZone(OutageCalendar.KYIV) else realNow
+        val stored = if (demo) Triple("6.2", Guide.demoDays(now.toLocalDate()), now.toInstant().toEpochMilli()) else data.load()
         val queue = stored?.first ?: data.resolved ?: settings.get()?.queue ?: ""
-        val st = PowerState.compute(stored?.second, now.toLocalDate(), now.hour * 60 + now.minute, System.currentTimeMillis(), stored?.third)
+        val st = PowerState.compute(stored?.second, now.toLocalDate(), now.hour * 60 + now.minute, if (demo) stored!!.third else System.currentTimeMillis(), stored?.third)
         val sc = if (showTomorrow) ScreenModel.tomorrow(queue, stored?.second, stored?.third, now)
-            else ScreenModel.build(settings.get() != null, queue, stored?.second, stored?.third, now, refreshing, data.error)
+            else ScreenModel.build(demo || settings.get() != null, queue, stored?.second, stored?.third, now, refreshing && !demo, if (demo) null else data.error)
         fun outline(card: LinearLayout, on: Boolean) {
             card.background = ui.round(ui.card).apply { if (on) setStroke(ui.dp(2), ui.accent) }
         }
@@ -139,65 +144,16 @@ class SvitloActivity : Activity() {
         elapsed.visibility = if (sc.elapsed == null) android.view.View.GONE else android.view.View.VISIBLE
         legend.visibility = if (sc.arcs.any { it.dashed }) android.view.View.VISIBLE else android.view.View.GONE
         val beta = settings.get()?.operator == Operators.POE
-        source.text = if (beta) "Полтаваобленерго · beta" else ""
-        source.visibility = if (beta) android.view.View.VISIBLE else android.view.View.GONE
-        SvitloWidget.updateAll(this)
+        source.text = if (demo) "Демо-розклад" else if (beta) "Полтаваобленерго · beta" else ""
+        source.setTextColor(if (demo) ui.accent else ui.muted)
+        source.visibility = if (demo || beta) android.view.View.VISIBLE else android.view.View.GONE
+        if (!demo) SvitloWidget.updateAll(this)
 
         val stale = stored != null && st.reason == "stale"
-        renderDay(todayRows, now.toLocalDate(), stored?.second, now.hour * 60 + now.minute, stale)
-        renderDay(tomorrow, now.toLocalDate().plusDays(1), stored?.second, null, stale)
+        rows.render(todayRows, now.toLocalDate(), stored?.second, now.hour * 60 + now.minute, stale)
+        rows.render(tomorrow, now.toLocalDate().plusDays(1), stored?.second, null, stale)
 
         refreshFound()
-    }
-
-    /** One day as rows: outage time (+ switching tail), its hours, and power hours until the next one. Past rows dimmed. */
-    private fun renderDay(box: LinearLayout, date: java.time.LocalDate, days: List<ua.wristhub.core.svitlo.Day>?, nowMin: Int?, stale: Boolean) {
-        box.removeAllViews()
-        val day = days?.firstOrNull { it.date == date.toString() }
-        val head = "%02d.%02d".format(date.dayOfMonth, date.monthValue)
-        when {
-            day == null -> box.addView(ui.label("$head · розкладу ще немає", 15f, ui.muted))
-            day.outages.isEmpty() -> box.addView(ui.label("$head · відключень не заплановано", 15f, ui.ok))
-            else -> {
-                val rows = DayPlan.rows(day.outages, day.maybe)
-                box.addView(ui.label("$head · без світла ${DayPlan.hours(rows.sumOf { it.offMinutes })} год", 14f, ui.muted))
-                rows.forEach { r ->
-                    val past = nowMin != null && r.tailTo <= nowMin
-                    val row = LinearLayout(this).apply {
-                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0)
-                        alpha = if (past) 0.4f else 1f
-                    }
-                    row.addView(ui.label("", 18f, ui.accent, bold = true).apply {
-                        // Switching tail («може не бути»): small «⋯13:00» after the certain end.
-                        val main = "${PowerState.hhmm(r.outage.from)} – ${PowerState.hhmm(r.outage.to)}"
-                        text = if (r.tailTo == r.outage.to) main else android.text.SpannableString("$main ⋯${PowerState.hhmm(r.tailTo)}").apply {
-                            setSpan(android.text.style.RelativeSizeSpan(0.62f), main.length, length, 0)
-                            setSpan(android.text.style.ForegroundColorSpan(ui.warn), main.length, length, 0)
-                        }
-                        maxLines = 1; setAutoSizeTextTypeUniformWithConfiguration(12, 18, 1, android.util.TypedValue.COMPLEX_UNIT_SP) // narrow phones: shrink, never wrap
-                    }, LinearLayout.LayoutParams(0, ui.dp(26), 1f))
-                    row.addView(hoursCell(R.drawable.ic_bulb_off, DayPlan.hours(r.offMinutes), Color.parseColor("#FF5A4F"), plusSlot = false, plus = false))
-                    row.addView(if (r.lightMinutes > 0) hoursCell(R.drawable.ic_bulb_on, DayPlan.hours(r.lightMinutes), ui.ok, plusSlot = true, plus = r.openEnded)
-                        else hoursCell(null, "", ui.ok, plusSlot = true, plus = false))
-                    box.addView(row)
-                }
-            }
-        }
-        if (stale && day != null) box.addView(ui.label("дані застарілі — може змінитися", 13f, ui.warn).apply { setPadding(0, ui.dp(6), 0, 0) })
-    }
-
-    /**
-     * Fixed-width cell: bulb + hours, right-aligned with tabular digits so columns line up for any value
-     * ("2.0", "13.5"). The power column keeps a slot for "+" in every row, so the digits never shift.
-     */
-    private fun hoursCell(icon: Int?, text: String, color: Int, plusSlot: Boolean, plus: Boolean) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        layoutParams = LinearLayout.LayoutParams(ui.dp(if (plusSlot) 84 else 72), -2)
-        if (icon != null) addView(android.widget.ImageView(this@SvitloActivity).apply { setImageResource(icon) },
-            LinearLayout.LayoutParams(ui.dp(18), ui.dp(18)).apply { rightMargin = ui.dp(4) })
-        addView(ui.label(text, 16f, color, bold = true).apply { fontFeatureSettings = "tnum"; maxLines = 1 })
-        if (plusSlot) addView(ui.label(if (plus) "+" else "", 16f, color, bold = true).apply { gravity = Gravity.START },
-            LinearLayout.LayoutParams(ui.dp(12), -2))
     }
 
     private fun refresh(force: Boolean) {
