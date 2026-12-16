@@ -48,6 +48,11 @@ class BoxesActivity : Activity() {
             addView(ui.label("←", 26f).apply { setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() } })
             addView(android.widget.ImageView(this@BoxesActivity).apply { setImageResource(R.mipmap.ic_boxes) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { rightMargin = ui.dp(10) })
             addView(ui.label("Бокси", 26f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            // One tap to the garage tab on the month shown here.
+            addView(ui.pill("Гараж", false, 12f) { commitFields(); BoxActivity.openGarage(this@BoxesActivity, key) }.apply {
+                setCompoundDrawablesRelative(getDrawable(R.mipmap.ic_boxes)!!.apply { setBounds(0, 0, ui.dp(20), ui.dp(20)) }, null, null, null)
+                compoundDrawablePadding = ui.dp(2)
+            })
             addView(ui.label("⚙", 24f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4)); setOnClickListener { settings() } })
         })
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -106,9 +111,13 @@ class BoxesActivity : Activity() {
         body.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, 0)
             addView(ui.pill("‹", false) { commitFields(); month = month.minusMonths(1); show() })
-            addView(ui.label(name(key) + when { s.restored -> " · відновлено"; s.closed -> " · закрито"; else -> "" }, 18f, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ui.label(name(key) + if (s.closed && !s.restored) " · закрито" else "", 18f, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(ui.pill("›", false) { commitFields(); month = month.plusMonths(1); show() })
         })
+
+        // Disclaimer for the month (restored / estimated readings), only when there is something to say.
+        notice = ui.label("", 13f, ui.muted).apply { setPadding(ui.dp(4), ui.dp(6), ui.dp(4), 0); visibility = View.GONE; gravity = Gravity.CENTER }
+        body.addView(notice)
 
         // Total and price
         body.addView(ui.cardBox().apply {
@@ -248,6 +257,7 @@ class BoxesActivity : Activity() {
 
     private var rows: LinearLayout? = null
     private var billRow: LinearLayout? = null
+    private var notice: android.widget.TextView? = null
     private var chartLevel = 0 // 0 month, 1 year, 2 all history
     private var chartUnit = 0 // 0 kWh, 1 ₴, 2 % of kWh
     private var chartBox: String? = null // ₴ on year/all: one box's running charges vs payments
@@ -371,12 +381,21 @@ class BoxesActivity : Activity() {
             addView(ui.label(sum, 18f, bold = true).apply { fontFeatureSettings = "tnum" })
             setOnClickListener { commitFields(); BoxActivity.openGarage(this@BoxesActivity, key) }
         })
-        val note = when {
-            r?.restored == true -> "відновлено з фото лічильників" + if (r.approx.isNotEmpty()) " · ≈ — оцінка між фото" else ""
-            r != null && r.estimated.isNotEmpty() -> "≈ — не подав, оцінка"
+        renderNotice(r)
+    }
+
+    /** One line under the month switcher: how this month's figures came about; hidden when there is nothing to say. */
+    private fun renderNotice(r: MonthSheet?) {
+        val v = notice ?: return
+        val l = store.ledger
+        fun names(ids: Set<String>) = l.boxes.filter { it.id in ids }.joinToString(", ") { boxShort(it) }
+        val text = when {
+            r?.restored == true -> "Відновлено з фото лічильників" + if (r.approx.isNotEmpty()) " · ≈ оцінка між фото: ${names(r.approx)}" else ""
+            r != null && r.estimated.isNotEmpty() -> "≈ не подали показник, оцінка: ${names(r.estimated)}"
             else -> null
         }
-        note?.let { holder.addView(ui.label(it, 12f, ui.muted)) }
+        v.text = text.orEmpty(); v.visibility = if (text == null) View.GONE else View.VISIBLE
+        v.setTextColor(if (r?.restored == true) ui.muted else ui.warn)
     }
 
     private fun boxShort(b: Box) = Regex("\\d+").find(b.name)?.value?.let { "Б$it" } ?: b.name
