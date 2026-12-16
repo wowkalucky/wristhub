@@ -126,8 +126,11 @@ class BoxesActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 addView(ui.label("Загальне, кВт·год", 15f), LinearLayout.LayoutParams(0, -2, 1f))
                 if (!s.closed) addView(ui.label("⟳", 22f, ui.muted).apply { setPadding(ui.dp(12), 0, ui.dp(12), 0); setOnClickListener { fetchCabinet(silent = false) } })
-                if (s.closed) addView(ui.label("${s.totalKwh}", 18f, bold = true))
-                else addView(numberField(if (s.totalKwh >= 0) s.totalKwh.toString() else "") { v -> saveFor(k) { it.copy(totalKwh = v ?: -1) } })
+                // kWh is the primary figure of the month: accent colour, larger type.
+                if (s.closed) addView(ui.label("${s.totalKwh}", 26f, ui.accent, bold = true))
+                else addView(numberField(if (s.totalKwh >= 0) s.totalKwh.toString() else "") { v -> saveFor(k) { it.copy(totalKwh = v ?: -1) } }.apply {
+                    setTextColor(ui.accent); textSize = 26f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+                })
             })
             if (!s.closed) addView(ui.label(when {
                 busy -> "отримую з кабінету…"
