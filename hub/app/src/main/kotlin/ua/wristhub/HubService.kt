@@ -33,8 +33,8 @@ class HubService : Service() {
             router = Router(listOf(SvitloModule(PrefsSettingsStore(this))), HubContext(r))
             relink()
             SvitloJob.schedule(this)
-            // Before Wear Engine approval or with the watch away the link is not ready: keep retrying.
-            worker.scheduleWithFixedDelay({ if (link?.ready != true) relink() }, 15, 15, TimeUnit.MINUTES)
+            // The watch comes and goes (Bluetooth, distance): look every 2 minutes, relink when it is back.
+            worker.scheduleWithFixedDelay({ tick() }, 2, 2, TimeUnit.MINUTES)
             worker.execute { SvitloJob.run(this) }
             HubLog.add("hub service started")
         } else when (intent?.action) {
@@ -43,8 +43,15 @@ class HubService : Service() {
                 worker.execute { SvitloJob.run(this, rebuild) }
             }
             ACTION_RELINK -> worker.execute { relink() }
+            ACTION_PROBE -> link?.probe(listOf(1024, 2048, 4096, 8192, 16384))
         }
         return START_STICKY
+    }
+
+    /** Cheap check of the watch; a full relink only when it is connected but the link is not ready. */
+    private fun tick() {
+        val l = link ?: return relink()
+        try { l.check { connected -> if (connected && !l.ready) worker.execute { relink() } } } catch (e: Exception) { HubLog.add("wear check: ${e.message}") }
     }
 
     private fun relink() {
@@ -71,6 +78,7 @@ class HubService : Service() {
         const val ACTION_SYNC = "ua.wristhub.SYNC"
         const val EXTRA_REBUILD = "rebuild"
         const val ACTION_RELINK = "ua.wristhub.RELINK"
+        const val ACTION_PROBE = "ua.wristhub.PROBE"
     }
 
     private fun notification(): Notification {

@@ -51,7 +51,7 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 | Тарифи on the phone | ✅ working |
 | Updates from GitHub Releases + «Оновлено до X» changelog | ✅ working |
 | Watch app UI, cache, protocol | ✅ installed and running on a WATCH FIT 4 Pro |
-| Watch ↔ phone link (Wear Engine) | ⏳ waiting for Huawei to approve the Wear Engine permission for the app ID |
+| Watch ↔ phone link (Wear Engine) | ✅ working (Huawei approved the permission on 2026-12-16) |
 
 Huawei grants Wear Engine per app ID after a manual review (screenshots / UX diagram and a usage period are required for apps not on AppGallery). Until then the watch shows «немає зв’язку» and the calendar path is the way outages reach the wrist.
 

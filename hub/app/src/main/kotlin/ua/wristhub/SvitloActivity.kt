@@ -47,6 +47,8 @@ class SvitloActivity : Activity() {
     private lateinit var scroll: android.widget.ScrollView
     private lateinit var nowCard: LinearLayout
     private lateinit var settingsBox: LinearLayout
+    private var watchBlock: LinearLayout? = null
+    private var calStatus: TextView? = null
     private lateinit var settingsBody: LinearLayout
     private lateinit var settingsHead: TextView
     private lateinit var calBlock: LinearLayout
@@ -298,6 +300,8 @@ class SvitloActivity : Activity() {
         }
         renderReminders()
         calBlock.addView(remRow)
+        calStatus = ui.label("", 12f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) }
+        calBlock.addView(calStatus)
         sv.addView(calBlock)
 
         sv.addView(save.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(14) } })
@@ -306,6 +310,11 @@ class SvitloActivity : Activity() {
             shortcutBtn = ui.pill("Ярлик на робочий стіл", false, 14f) { pin(sm) }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) } }
             sv.addView(shortcutBtn)
         }
+        // The watch part of «Світло»: the Wear Engine link, shared by the hub, shown where it matters.
+        sv.addView(ui.label("Годинник", 15f, bold = true).apply { setPadding(0, ui.dp(18), 0, 0) })
+        watchBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sv.addView(watchBlock)
+        renderWatch()
         return card
     }
 
@@ -410,9 +419,28 @@ class SvitloActivity : Activity() {
         }
     }
 
+    private fun renderWatch() {
+        val box = watchBlock ?: return
+        box.removeAllViews()
+        val w = WatchStatus.get(this)
+        box.addView(ui.label(w.line(), 14f, if (w.problem) ui.warn else ui.text).apply { setPadding(0, ui.dp(4), 0, 0) })
+        box.addView(ui.label(w.exchangeLine(System.currentTimeMillis(), ua.wristhub.core.svitlo.OutageCalendar.KYIV) + " · через Wear Engine", 12f, ui.muted))
+        if (w.auth != true) box.addView(ui.pill("Дозволити Wear Engine", false, 14f) {
+            WearLink(this) { _, _, _ -> }.requestAuth { ok ->
+                // The service's link was started before approval: rebuild it now.
+                if (ok) startForegroundService(Intent(this, HubService::class.java).setAction(HubService.ACTION_RELINK))
+            }
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) } })
+        if (Lab.on(this, "log") && w.connected) box.addView(ui.pill("Заміряти канал (журнал)", false, 13f) {
+            startForegroundService(Intent(this, HubService::class.java).setAction(HubService.ACTION_PROBE))
+        }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) } })
+        calStatus?.text = if (!CalendarSync(this).hasPermission()) "немає дозволу на календар" else cal.lastStatus.ifEmpty { "ще не оновлювався" }
+    }
+
     override fun onResume() {
         super.onResume()
-        HubLog.listener = { runOnUiThread { if (data.ranAt >= refreshStartedAt) refreshing = false; show() } }
+        HubLog.listener = { runOnUiThread { if (data.ranAt >= refreshStartedAt) refreshing = false; show(); renderWatch() } }
+        renderWatch()
         show()
         if (guideAt >= 0) showStep()
         refresh(force = false)
