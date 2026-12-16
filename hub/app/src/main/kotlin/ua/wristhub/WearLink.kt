@@ -11,20 +11,22 @@ import com.huawei.wearengine.p2p.Receiver
 import com.huawei.wearengine.p2p.SendCallback
 import java.util.concurrent.Executors
 
-/** Wear Engine glue: auth, device discovery, one P2P client per registered watch app. */
+/** Wear Engine glue: auth, device discovery, one P2P client per registered watch app; keeps [WatchStatus] current. */
 class WearLink(private val ctx: Context, private val onMessage: (WatchApp, String, (String) -> Unit) -> Unit) {
     private val io = Executors.newSingleThreadExecutor()
     private val clients = HashMap<String, Pair<P2pClient, Receiver>>()
     var device: Device? = null
         private set
 
-    /** True once receivers are registered; false before Wear Engine approval or with no watch. */
-    val ready: Boolean get() = clients.isNotEmpty()
+    /** True once receivers are registered with a connected watch; false before approval, with no watch or with it away. */
+    @Volatile var ready: Boolean = false
+        private set
 
     fun requestAuth(done: (Boolean) -> Unit) {
         HiWear.getAuthClient(ctx).requestPermission(object : AuthCallback {
             override fun onOk(granted: Array<out Permission>?) {
                 HubLog.add("auth ok: " + (granted?.joinToString { it.name } ?: "-"))
+                WatchStatus.update(ctx) { it.copy(auth = true) }
                 done(true)
             }
             override fun onCancel() {
@@ -32,7 +34,22 @@ class WearLink(private val ctx: Context, private val onMessage: (WatchApp, Strin
                 done(false)
             }
         }, Permission.DEVICE_MANAGER)
-            .addOnFailureListener { HubLog.add("auth error: ${it.message}"); done(false) }
+            .addOnFailureListener { HubLog.add("auth error: ${it.message}"); noteFailure(it); done(false) }
+    }
+
+    private fun noteFailure(e: Exception) {
+        if (e.message?.contains("unauthorized", ignoreCase = true) == true) WatchStatus.update(ctx) { it.copy(auth = false, connected = false) }
+    }
+
+    /** The bonded watch and whether it is connected now; no logging, no registration. */
+    fun check(done: (connected: Boolean) -> Unit) {
+        HiWear.getDeviceClient(ctx).bondedDevices
+            .addOnSuccessListener { list ->
+                val d = list.firstOrNull { it.isConnected } ?: list.firstOrNull()
+                WatchStatus.update(ctx) { it.copy(auth = true, device = d?.name, connected = d?.isConnected == true) }
+                done(d?.isConnected == true)
+            }
+            .addOnFailureListener { noteFailure(it); done(false) }
     }
 
     fun start() {
@@ -40,21 +57,24 @@ class WearLink(private val ctx: Context, private val onMessage: (WatchApp, Strin
             .addOnSuccessListener { list ->
                 HubLog.add("bonded: " + list.joinToString { "${it.name}${if (it.isConnected) "(connected)" else ""}" })
                 val d = list.firstOrNull { it.isConnected } ?: list.firstOrNull()
+                WatchStatus.update(ctx) { it.copy(auth = true, device = d?.name, connected = d?.isConnected == true) }
                 if (d == null) { HubLog.add("no bonded wearable"); return@addOnSuccessListener }
                 device = d
                 WatchApps.all.forEach { register(d, it) }
+                ready = d.isConnected
             }
-            .addOnFailureListener { HubLog.add("bondedDevices error: ${it.message}") }
+            .addOnFailureListener { HubLog.add("bondedDevices error: ${it.message}"); noteFailure(it) }
     }
 
     private fun register(d: Device, app: WatchApp) {
         val p2p = HiWear.getP2pClient(ctx).setPeerPkgName(app.pkg).setPeerFingerPrint(app.fingerprint)
-        p2p.isAppInstalled(d, app.pkg)
-            .addOnSuccessListener { HubLog.add("${app.pkg} installed on watch: $it") }
+        if (d.isConnected) p2p.isAppInstalled(d, app.pkg)
+            .addOnSuccessListener { HubLog.add("${app.pkg} installed on watch: $it"); WatchStatus.update(ctx) { s -> s.copy(appInstalled = it) } }
             .addOnFailureListener { HubLog.add("isAppInstalled error: ${it.message}") }
         val receiver = Receiver { m: Message ->
             val text = String(m.data ?: ByteArray(0))
-            HubLog.add("<- ${app.app}: ${text.length} chars")
+            HubLog.add("<- ${app.app} ${idOf(text)}: ${text.length} chars")
+            WatchStatus.update(ctx) { it.copy(connected = true, lastExchangeMs = System.currentTimeMillis()) }
             io.execute { onMessage(app, text) { reply -> send(p2p, d, app, reply) } }
         }
         p2p.registerReceiver(d, receiver)
@@ -63,17 +83,41 @@ class WearLink(private val ctx: Context, private val onMessage: (WatchApp, Strin
         clients[app.app] = p2p to receiver
     }
 
-    private fun send(p2p: P2pClient, d: Device, app: WatchApp, text: String) {
+    private fun idOf(text: String) = Regex("\"id\"\\s*:\\s*\"([^\"]*)\"").find(text)?.groupValues?.get(1) ?: "?"
+
+    private fun send(p2p: P2pClient, d: Device, app: WatchApp, text: String, done: ((Int) -> Unit)? = null) {
+        if (text.length > MAX_MESSAGE && !text.contains("\"type\":\"probe\"")) HubLog.add("!! ${app.app} ${idOf(text)}: ${text.length} chars — over the ${MAX_MESSAGE} measured limit")
         val msg = Message.Builder().setPayload(text.toByteArray()).build()
         p2p.send(d, msg, object : SendCallback {
-            override fun onSendResult(resultCode: Int) { HubLog.add("-> ${app.app}: ${text.length} chars, result $resultCode") }
+            override fun onSendResult(resultCode: Int) { HubLog.add("-> ${app.app} ${idOf(text)}: ${text.length} chars, result $resultCode"); done?.invoke(resultCode) }
             override fun onSendProgress(progress: Long) {}
-        }).addOnFailureListener { HubLog.add("send error: ${it.message}") }
+        }).addOnFailureListener { HubLog.add("send error: ${it.message}"); done?.invoke(-1) }
+    }
+
+    /** Diagnostic: unsolicited «probe» messages of growing size to the first watch app; the watch logs what arrives. */
+    fun probe(sizes: List<Int>) {
+        val d = device ?: run { HubLog.add("probe: no watch"); return }
+        val (p2p, _) = clients.values.firstOrNull() ?: run { HubLog.add("probe: not linked"); return }
+        val app = WatchApps.all.first()
+        fun next(i: Int) {
+            if (i >= sizes.size) return
+            val head = "{\"v\":1,\"app\":\"${app.app}\",\"id\":\"probe-${sizes[i]}\",\"type\":\"probe\",\"payload\":{\"pad\":\""
+            val tail = "\"}}"
+            val text = head + "a".repeat((sizes[i] - head.length - tail.length).coerceAtLeast(0)) + tail
+            send(p2p, d, app, text) { next(i + 1) }
+        }
+        next(0)
     }
 
     fun stop() {
+        ready = false
         clients.values.forEach { (p2p, r) -> p2p.unregisterReceiver(r) }
         clients.clear()
         io.shutdown()
+    }
+
+    companion object {
+        /** Measured 2026-12-16 (FIT 4 Pro, app open): 1/2/4 KB delivered (207); 8 KB got no callback at all. */
+        const val MAX_MESSAGE = 4096
     }
 }

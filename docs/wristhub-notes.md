@@ -22,4 +22,8 @@
 ## Wear Engine status
 - 2026-12-09: permission application submitted (Basic device information).
 - 2026-12-10: before approval — `requestPermission` and `bondedDevices` both fail with `Scope unauthorized`; Health-side handshake (verifyAppIdentity, API level 13↔14) succeeds.
-- Message size limit: not measured yet (needs approval).
+- 2026-12-16: approved (AGC: Enabled). Auth ok, bonded FIT 4 Pro, `isAppInstalled` true, request → reply 207.
+- Message size (phone → watch, app open): 1/2/4 KB delivered (207); 8 KB — no callback at all. Treat 4 KB as the limit (`WearLink.MAX_MESSAGE`). Svitlo reply ≈ 0.5 KB.
+- The watch only receives while its app is open: sends with the app closed return 206.
+- Bluetooth off → `bondedDevices` lists the watch but `isConnected` false; the hub looks every 2 min and relinks when it is back.
+- Watch page JS is 31.7 KB of the 32 KB lite limit (2026-12-16) — any watch-side addition must be tiny.

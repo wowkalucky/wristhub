@@ -55,10 +55,10 @@ test('newer request supersedes older one', () => {
   const link = createHubLink(c, t, 8000);
   const seen = [];
   link.request('svitlo', 'svitlo.refresh', {}, () => seen.push('first'), () => seen.push('first-err'));
-  link.request('svitlo', 'svitlo.refresh', {}, () => seen.push('second'), () => seen.push('second-err'));
+  link.request('svitlo', 'svitlo.other', {}, () => seen.push('second'), () => seen.push('second-err'));
   assert.notEqual(c.sent[0].id, c.sent[1].id);
   c.reply(c.sent[0].id, 'svitlo.refresh', {});
-  c.reply(c.sent[1].id, 'svitlo.refresh', {});
+  c.reply(c.sent[1].id, 'svitlo.other', {});
   assert.deepEqual(seen, ['second']);
 });
 
@@ -79,4 +79,18 @@ test('garbage messages are ignored', () => {
   c.listener('{nope');
   c.listener(null);
   assert.equal(got, 0);
+});
+
+test('same request while one is live is not sent again; the latest caller gets the reply', () => {
+  const c = fakeClient(), t = fakeTimer();
+  const link = createHubLink(c, t, 8000);
+  let first = null, second = null;
+  link.request('svitlo', 'svitlo.refresh', {}, (p) => { first = p; }, () => assert.fail('no error'));
+  link.request('svitlo', 'svitlo.refresh', {}, (p) => { second = p; }, () => assert.fail('no error'));
+  assert.equal(c.sent.length, 1, 'one message on the wire');
+  c.reply(c.sent[0].id, 'svitlo.refresh', { ok: 1 });
+  assert.equal(first, null);
+  assert.deepEqual(second, { ok: 1 });
+  link.request('svitlo', 'svitlo.refresh', {}, () => {}, () => {});
+  assert.equal(c.sent.length, 2, 'after the reply a new request goes out');
 });

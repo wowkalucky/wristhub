@@ -13,10 +13,9 @@ import android.widget.TextView
 class MainActivity : Activity() {
     private lateinit var ui: Ui
     private lateinit var log: TextView
-    private lateinit var status: TextView
+    private var watchMark: android.widget.ImageView? = null
     private lateinit var svitloLine: TextView
     private lateinit var tarifyLine: TextView
-    private lateinit var cal: CalendarPrefs
     private lateinit var updateLine: TextView
     private lateinit var updateButton: android.widget.Button
     private var updateBusy = false
@@ -53,7 +52,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = Ui(this); window.statusBarColor = ui.bg
-        cal = CalendarPrefs(this)
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR), 1)
         build()
         startForegroundService(Intent(this, HubService::class.java))
@@ -69,15 +67,6 @@ class MainActivity : Activity() {
             addView(ui.label("WristHub", 26f, bold = true))
         })
 
-        val st = ui.cardBox()
-        st.addView(ui.label("HUAWEI WATCH FIT 4 Pro", 17f, bold = true))
-        status = ui.label("", 14f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) }
-        st.addView(status)
-        st.addView(ui.pill("Дозволити Wear Engine", false) { WearLink(this) { _, _, _ -> }.requestAuth { ok ->
-            // The service's link was started before approval: rebuild it now.
-            if (ok) startForegroundService(Intent(this, HubService::class.java).setAction(HubService.ACTION_RELINK))
-        } }.apply { layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(10) } })
-        root.addView(st)
         whatsNew()?.let { root.addView(it) }
 
         val apps = ui.cardBox()
@@ -94,6 +83,9 @@ class MainActivity : Activity() {
                 col.addView(ui.label("Світло", 16f, bold = true))
                 svitloLine = ui.label("", 13f, ui.muted); col.addView(svitloLine)
                 row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+                // The watch part: ⌚ muted when it is on the link, orange when something needs a look (details in «Світло» settings).
+                watchMark = android.widget.ImageView(this).apply { setImageResource(R.drawable.ic_watch); contentDescription = "Годинник" }
+                row.addView(watchMark, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(10) })
                 row.setOnClickListener { startActivity(Intent(this, SvitloActivity::class.java)) }
             } else row.addView(ui.label(a.app, 15f), LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(ui.label("›", 26f, ui.muted))
@@ -173,8 +165,7 @@ class MainActivity : Activity() {
     }
 
     private fun refreshStatus() {
-        val calLine = if (!CalendarSync(this).hasPermission()) "Календар: немає дозволу" else cal.lastStatus.ifEmpty { "Календар: ще не оновлювався" }
-        status.text = "Хаб працює у фоні\n$calLine"
+        watchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (WatchStatus.get(this).problem) ui.accent else ui.muted)
         val store = SvitloStore(this)
         svitloLine.text = when {
             PrefsSettingsStore(this).get() == null -> "не налаштовано"

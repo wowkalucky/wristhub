@@ -16,5 +16,8 @@ object HubLog {
         listener?.invoke()
     }
 
+    /** Something shown alongside the log changed (e.g. the watch state): refresh the screen. */
+    fun changed() { listener?.invoke() }
+
     @Synchronized fun text(): String = lines.joinToString("\n")
 }

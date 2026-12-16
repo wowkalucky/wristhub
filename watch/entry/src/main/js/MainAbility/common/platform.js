@@ -17,6 +17,7 @@ export function createClient() {
   FeatureAbility.subscribeMsg({
     success: function (data) {
       if (data && !data.isRegister && !data.isFileType && listener && typeof data.message === 'string') {
+        console.info('wristhub rx ' + data.message.length);
         listener(data.message);
       }
     },
