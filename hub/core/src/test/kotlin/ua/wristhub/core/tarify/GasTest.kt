@@ -70,12 +70,13 @@ class GasTest {
         assertEquals("10,19 ₴", rows[0].price)
         assertEquals("▲ 2,3 %", rows[0].change)
         assertNull(rows[1].change, "no change across a gap")
-        assertTrue(rows[2].detail!!.contains("річний тариф 7,96"))
+        assertTrue(rows[2].detail!!.contains("місячний тариф 11,94"))
+        assertEquals("10,11 ₴", rows[2].price, "the annual (fixed) price is the one paid")
         assertTrue(rows[0].detail!!.startsWith("газ 7,96 + доставка 2,23"))
     }
 
     @Test fun monthlyTotalsOldestFirstForTheChart() {
-        assertEquals(listOf(11.94 + 2.148, 7.96 + 2.232), GasModel.totals(gas, listOf(dec, jun21)))
+        assertEquals(listOf(7.96 + 2.148, 7.96 + 2.232), GasModel.totals(gas, listOf(dec, jun21)))
     }
 
     @Test fun oldMetersDecodeWithDefaultSupplier() {

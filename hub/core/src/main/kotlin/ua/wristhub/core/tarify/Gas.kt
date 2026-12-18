@@ -51,8 +51,11 @@ object GasModel {
 
     fun offer(p: MeterPoint, g: GasMonth): GasOffer? = g.offers.firstOrNull { it.supplier.contains(p.supplier) }
 
-    /** The price paid: the monthly tariff, else the annual one. */
-    private fun gasPrice(o: GasOffer) = o.monthly ?: o.annual!!
+    /**
+     * The price paid: the annual (fixed) one when there is one — since 05.2021 most households were on it, and since
+     * winter 2021/22 it is the state-fixed price for all; before that only the monthly market price existed.
+     */
+    private fun gasPrice(o: GasOffer) = o.annual ?: o.monthly!!
 
     private fun uah(v: Double) = java.math.BigDecimal.valueOf(v).setScale(2, java.math.RoundingMode.HALF_UP).toPlainString().replace('.', ',')
 
@@ -60,11 +63,20 @@ object GasModel {
 
     private fun parts(o: GasOffer, g: GasMonth) = "газ ${uah(gasPrice(o))} + доставка ${uah(g.delivery)}"
 
-    /** «річний тариф» when that is the price paid; «річний тариф 7,96» when a different annual offer sits beside the monthly one. */
+    /** «річний тариф» when the fixed price is the one paid; plus «місячний тариф 11,94» when a different monthly price sat beside it. */
     private fun annualNote(o: GasOffer) = when {
-        o.monthly == null -> "річний тариф"
-        o.annual != null && o.annual != o.monthly -> "річний тариф ${uah(o.annual)}"
-        else -> null
+        o.annual == null -> null
+        o.monthly != null && o.monthly != o.annual -> "річний тариф · місячний ${uah(o.monthly)}"
+        else -> "річний тариф"
+    }
+
+    private fun monthlyAside(o: GasOffer) = o.monthly?.takeIf { o.annual != null && it != o.annual }
+
+    /** Over a period the monthly price may have moved: one value — «місячний тариф 11,94», several — «місячний тариф до 12,98». */
+    private fun monthlyNote(values: List<Double>) = when (values.distinct().size) {
+        0 -> null
+        1 -> "місячний тариф ${uah(values[0])}"
+        else -> "місячний тариф до ${uah(values.max())}"
     }
 
     private fun name(ym: YearMonth) = "${PretParse.nominative(ym.monthValue)} ${ym.year}"
@@ -96,7 +108,7 @@ object GasModel {
      */
     fun history(p: MeterPoint, months: List<GasMonth>): List<HistoryRow> {
         val rows = months.distinctBy { it.month }.filter { offer(p, it) != null }.sortedByDescending { it.month }
-        fun key(g: GasMonth) = offer(p, g)!!.let { Triple(gasPrice(it), g.delivery, annualNote(it)) }
+        fun key(g: GasMonth) = offer(p, g)!!.let { gasPrice(it) to g.delivery }
         val periods = mutableListOf<MutableList<GasMonth>>()
         rows.forEach { g ->
             val last = periods.lastOrNull()?.last()
@@ -110,7 +122,7 @@ object GasModel {
             val before = periods.getOrNull(i + 1)?.first()?.takeIf { it.month == YearMonth.parse(oldest.month).minusMonths(1).toString() }
             val op = newest.operator.substringBefore(",").trim()
             HistoryRow(label, "${uah(total(p, newest)!!)} ₴", before?.let { TariffModel.pct(total(p, newest)!!, total(p, it)!!) }, total(p, newest)!!,
-                parts(o, newest) + " ($op)" + (annualNote(o)?.takeIf { o.monthly != null }?.let { " · $it" } ?: ""))
+                parts(o, newest) + " ($op)" + (monthlyNote(per.mapNotNull { offer(p, it)?.let(::monthlyAside) })?.let { " · $it" } ?: ""))
         }
     }
 }
