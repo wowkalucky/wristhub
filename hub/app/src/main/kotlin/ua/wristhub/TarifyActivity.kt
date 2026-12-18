@@ -54,7 +54,7 @@ class TarifyActivity : Activity() {
         setContentView(ui.page(root))
     }
 
-    override fun onResume() { super.onResume(); show(); refresh(force = false) }
+    override fun onResume() { super.onResume(); show(); refresh(force = store.meters.any { it.category == Category.GAS } && store.gas.isEmpty()) }
 
     private fun show() {
         cards.removeAllViews()
@@ -65,7 +65,7 @@ class TarifyActivity : Activity() {
             addView(ui.label("Додай свої точки обліку — дім, дачу, гараж чи майстерню — і тут будуть їхні ціни.", 15f, ui.muted))
         })
         meters.forEach { m ->
-            val c = TariffModel.card(m, data, now)
+            val c = if (m.category == Category.GAS) ua.wristhub.core.tarify.GasModel.card(m, store.gas, now) else TariffModel.card(m, data, now)
             cards.addView(ui.cardBox().apply {
                 isClickable = true; setOnClickListener { edit(m) }
                 addView(ui.label(c.title, 18f, bold = true))
@@ -73,13 +73,13 @@ class TarifyActivity : Activity() {
                 addView(LinearLayout(this@TarifyActivity).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
                     addView(ui.label(c.main, 30f, if (c.stale) ui.muted else ui.text, bold = true))
-                    addView(ui.label("за кВт·год", 13f, ui.muted).apply { setPadding(ui.dp(8), 0, 0, ui.dp(6)) })
+                    addView(ui.label(if (m.category == Category.GAS) "за м³" else "за кВт·год", 13f, ui.muted).apply { setPadding(ui.dp(8), 0, 0, ui.dp(6)) })
                 })
                 addView(ui.label(c.mainNote, 13f, ui.muted))
                 c.zones?.let { addView(ui.label(it, 15f).apply { setPadding(0, ui.dp(8), 0, 0) }) }
                 c.zoneNow?.let { addView(ui.label(it, 15f, ui.accent, bold = true).apply { setPadding(0, ui.dp(4), 0, 0) }) }
                 c.next?.let { addView(ui.label(it, 15f, if (it.contains('▼')) ui.ok else ui.warn, bold = true).apply { setPadding(0, ui.dp(8), 0, 0) }) }
-                if (m.category == Category.NON_HOUSEHOLD) addView(ui.label("Історія цін ›", 14f, ui.accent).apply {
+                if (m.category != Category.HOUSEHOLD) addView(ui.label("Історія цін ›", 14f, ui.accent).apply {
                     setPadding(0, ui.dp(10), 0, 0); setOnClickListener { startActivity(android.content.Intent(this@TarifyActivity, TarifyHistoryActivity::class.java).putExtra("meter", m.id)) }
                 })
                 addView(ui.label(listOf(c.validity, if (c.stale) "дані застарілі" else "").filter { it.isNotEmpty() }.joinToString(" · "), 12f, if (c.stale) ui.warn else ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
@@ -113,6 +113,7 @@ class TarifyActivity : Activity() {
         var voltage = m?.voltageClass ?: 2
         var vat = m?.vat ?: true
         var icon = m?.icon ?: "🏠"
+        var supplier = m?.supplier ?: ua.wristhub.core.tarify.GasModel.DEFAULT_SUPPLIER
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(12), ui.dp(20), ui.dp(4)); setBackgroundColor(ui.card) }
         val name = EditText(this).apply {
             setText(m?.name ?: ""); hint = "Назва"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -137,13 +138,21 @@ class TarifyActivity : Activity() {
         }
         fun render() {
             icons.removeAllViews()
-            listOf("🏠", "🏡", "🚗", "🔧", "🏢").forEach { e ->
+            listOf("🏠", "🏡", "🚗", "🔧", "🏢", "🔥").forEach { e ->
                 icons.addView(ui.pill(e, e == icon, 18f) { icon = e; render() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) })
             }
             opts.removeAllViews()
-            opts.addView(row("Категорія", listOf("побутовий" to (category == Category.HOUSEHOLD), "непобутовий" to (category == Category.NON_HOUSEHOLD))) {
-                category = if (it == 0) Category.HOUSEHOLD else Category.NON_HOUSEHOLD; render()
+            opts.addView(row("Категорія", listOf("побутовий" to (category == Category.HOUSEHOLD), "непобутовий" to (category == Category.NON_HOUSEHOLD), "газ" to (category == Category.GAS))) {
+                category = listOf(Category.HOUSEHOLD, Category.NON_HOUSEHOLD, Category.GAS)[it]
+                if (category == Category.GAS && icon == "🏠") icon = "🔥"
+                render()
             })
+            if (category == Category.GAS) {
+                // Minfin gives gas prices with VAT only; zoning and voltage are electricity's.
+                val list = ua.wristhub.core.tarify.GasModel.SUPPLIERS
+                opts.addView(row("Постачальник", list.map { it to (it == supplier) }) { supplier = list[it]; render() })
+                return
+            }
             if (category == Category.HOUSEHOLD) opts.addView(row("Облік", listOf("однозонний" to (zoning == Zoning.SINGLE), "двозонний" to (zoning == Zoning.TWO_ZONE))) {
                 zoning = if (it == 0) Zoning.SINGLE else Zoning.TWO_ZONE; render()
             }) else opts.addView(row("Клас напруги", listOf("І клас" to (voltage == 1), "ІІ клас" to (voltage == 2))) { voltage = it + 1; render() })
@@ -156,11 +165,12 @@ class TarifyActivity : Activity() {
             .setTitle(if (m == null) "Нова точка обліку" else "Точка обліку")
             .setView(android.widget.ScrollView(this).apply { addView(box) })
             .setPositiveButton("Зберегти") { _, _ ->
-                val p = MeterPoint(m?.id ?: UUID.randomUUID().toString(), name.text.toString().trim().ifEmpty { if (category == Category.HOUSEHOLD) "Дім" else "Точка обліку" },
-                    icon, category, voltage, if (category == Category.HOUSEHOLD) zoning else Zoning.SINGLE, vat)
+                val p = MeterPoint(m?.id ?: UUID.randomUUID().toString(),
+                    name.text.toString().trim().ifEmpty { when (category) { Category.HOUSEHOLD -> "Дім"; Category.GAS -> "Газ"; else -> "Точка обліку" } },
+                    icon, category, voltage, if (category == Category.HOUSEHOLD) zoning else Zoning.SINGLE, if (category == Category.GAS) true else vat, supplier)
                 val list = store.meters
                 store.meters = if (list.any { it.id == p.id }) list.map { if (it.id == p.id) p else it } else list + p
-                show(); refresh(force = store.data == null)
+                show(); refresh(force = store.data == null || (category == Category.GAS && store.gas.isEmpty()))
             }
             .setNegativeButton("Скасувати", null)
         if (m != null) dlg.setNeutralButton("Видалити") { _, _ -> store.meters = store.meters.filter { it.id != m.id }; show() }
