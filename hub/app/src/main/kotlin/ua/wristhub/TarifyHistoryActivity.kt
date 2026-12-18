@@ -42,14 +42,16 @@ class TarifyHistoryActivity : Activity() {
         root.addView(more)
         setContentView(ui.page(root))
         show()
-        if ((if (gas) store.gas.size else store.allMonths.size) < 12) load(12)
+        // Gas: fetch whatever is missing back to the archive start (nothing to do once all is cached).
+        if (gas || store.allMonths.size < 12) load(12)
     }
 
     private fun show() {
         val m = meter ?: return
         list.removeAllViews()
         val rows = if (gas) ua.wristhub.core.tarify.GasModel.history(m, store.gas) else TariffModel.history(m, store.allMonths)
-        if (rows.size >= 2) list.addView(TrendView(this, rows.reversed().map { it.kopExVat }, ui.accent, ui.muted),
+        val chart = if (gas) ua.wristhub.core.tarify.GasModel.totals(m, store.gas) else rows.reversed().map { it.kopExVat }
+        if (chart.size >= 2) list.addView(TrendView(this, chart, ui.accent, ui.muted),
             LinearLayout.LayoutParams(-1, ui.dp(120)).apply { bottomMargin = ui.dp(8) })
         rows.forEach { r ->
             list.addView(LinearLayout(this).apply {
@@ -89,6 +91,7 @@ class TarifyHistoryActivity : Activity() {
     }
     /** Gas: the [n] months before the oldest one we have, back to Minfin's first month for the city; each kept for good. */
     private fun loadGas(n: Int) {
+        loading = true
         Thread {
             val f = ua.wristhub.core.tarify.GasFetch(HttpRelay(UrlConnectionTransport(), InMemoryResponseCache()) { System.currentTimeMillis() })
             val now = java.time.YearMonth.now(ua.wristhub.core.svitlo.OutageCalendar.KYIV)
@@ -100,6 +103,7 @@ class TarifyHistoryActivity : Activity() {
                 if (isDestroyed) return@runOnUiThread
                 store.gas = store.gas + got
                 loading = false; exhausted = todo.isEmpty()
+                if (!exhausted && got.isNotEmpty()) { show(); return@runOnUiThread loadGas(n) } // the whole archive, a batch at a time
                 if (todo.isNotEmpty() && got.isEmpty()) android.widget.Toast.makeText(this, "Не вдалося завантажити", android.widget.Toast.LENGTH_SHORT).show()
                 show()
             }

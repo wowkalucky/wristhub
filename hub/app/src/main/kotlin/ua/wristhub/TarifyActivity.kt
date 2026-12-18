@@ -48,7 +48,7 @@ class TarifyActivity : Activity() {
         root.addView(ui.pill("+ Додати точку обліку", false) { edit(null) }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(14) } })
         status = ui.label("", 12f, ui.muted).apply { setPadding(0, ui.dp(12), 0, 0); gravity = Gravity.CENTER }
         root.addView(status, LinearLayout.LayoutParams(-1, -2))
-        root.addView(ui.label("Джерело: pret.com.ua (ТОВ «Прикарпатенерготрейд»). Довідково — не замінює рахунок постачальника.", 11f, ui.muted).apply {
+        root.addView(ui.label("Джерело: електрика — pret.com.ua (ТОВ «Прикарпатенерготрейд»), газ — index.minfin.com.ua. Довідково — не замінює рахунок постачальника.", 11f, ui.muted).apply {
             setPadding(0, ui.dp(6), 0, 0); gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(-1, -2))
         setContentView(ui.page(root))
@@ -142,15 +142,19 @@ class TarifyActivity : Activity() {
                 icons.addView(ui.pill(e, e == icon, 18f) { icon = e; render() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) })
             }
             opts.removeAllViews()
-            opts.addView(row("Категорія", listOf("побутовий" to (category == Category.HOUSEHOLD), "непобутовий" to (category == Category.NON_HOUSEHOLD), "газ" to (category == Category.GAS))) {
-                category = listOf(Category.HOUSEHOLD, Category.NON_HOUSEHOLD, Category.GAS)[it]
+            opts.addView(row("Що рахуємо", listOf("електрика" to (category != Category.GAS), "газ" to (category == Category.GAS))) {
+                category = if (it == 1) Category.GAS else if (category == Category.GAS) Category.HOUSEHOLD else category
                 if (category == Category.GAS && icon == "🏠") icon = "🔥"
                 render()
+            })
+            if (category != Category.GAS) opts.addView(row("Категорія", listOf("побутовий" to (category == Category.HOUSEHOLD), "непобутовий" to (category == Category.NON_HOUSEHOLD))) {
+                category = if (it == 0) Category.HOUSEHOLD else Category.NON_HOUSEHOLD; render()
             })
             if (category == Category.GAS) {
                 // Minfin gives gas prices with VAT only; zoning and voltage are electricity's.
                 val list = ua.wristhub.core.tarify.GasModel.SUPPLIERS
-                opts.addView(row("Постачальник", list.map { it to (it == supplier) }) { supplier = list[it]; render() })
+                opts.addView(ui.label("Постачальник", 13f, ui.muted).apply { setPadding(0, ui.dp(10), 0, ui.dp(4)) })
+                list.forEach { s -> opts.addView(ui.pill(s, s == supplier, 13f) { supplier = s; render() }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(6) }) }
                 return
             }
             if (category == Category.HOUSEHOLD) opts.addView(row("Облік", listOf("однозонний" to (zoning == Zoning.SINGLE), "двозонний" to (zoning == Zoning.TWO_ZONE))) {

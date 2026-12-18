@@ -34,6 +34,13 @@ class GasTest {
         assertEquals(2.148, jun21.delivery)
     }
 
+    @Test fun parsesApril2021SinglePriceLayout() {
+        val apr = MinfinGas.parse(res("minfin-gas-2021-04.html"), YearMonth.of(2021, 4))!!
+        val n = apr.offers.first { it.supplier == "Нафтогаз України" }
+        assertEquals(6.86, n.monthly); assertNull(n.annual)
+        assertEquals(2.148, apr.delivery)
+    }
+
     @Test fun pageForAnotherMonthIsNull() {
         assertNull(MinfinGas.parse(res("minfin-gas-2015-01.html"), YearMonth.of(2015, 1)))
         assertNull(MinfinGas.parse(res("minfin-gas-2026-12.html"), YearMonth.of(2026, 11)))
@@ -54,16 +61,21 @@ class GasTest {
         assertEquals("—", c.main); assertEquals("немає даних", c.mainNote); assertTrue(c.stale)
     }
 
-    @Test fun historyNewestFirstWithChange() {
+    @Test fun historyGroupsUnchangedMonthsIntoPeriods() {
         val nov = dec.copy(month = "2026-11")
         val oct = dec.copy(month = "2026-10", delivery = 2.0)
-        val rows = GasModel.history(gas, listOf(jun21, oct, dec, nov))
-        assertEquals(listOf("грудень 2026", "листопад 2026", "жовтень 2026", "червень 2021"), rows.map { it.month })
-        assertEquals("= 0,0 %", rows[0].change)
-        assertNotNull(rows[1].change)
-        assertNull(rows[3].change, "no change across a gap")
-        assertTrue(rows[3].detail!!.contains("річний тариф 7,96"))
+        val sep = dec.copy(month = "2026-09", delivery = 2.0)
+        val rows = GasModel.history(gas, listOf(jun21, oct, dec, nov, sep))
+        assertEquals(listOf("листопад 2026 – грудень 2026", "вересень 2026 – жовтень 2026", "червень 2021"), rows.map { it.month })
+        assertEquals("10,19 ₴", rows[0].price)
+        assertEquals("▲ 2,3 %", rows[0].change)
+        assertNull(rows[1].change, "no change across a gap")
+        assertTrue(rows[2].detail!!.contains("річний тариф 7,96"))
         assertTrue(rows[0].detail!!.startsWith("газ 7,96 + доставка 2,23"))
+    }
+
+    @Test fun monthlyTotalsOldestFirstForTheChart() {
+        assertEquals(listOf(11.94 + 2.148, 7.96 + 2.232), GasModel.totals(gas, listOf(dec, jun21)))
     }
 
     @Test fun oldMetersDecodeWithDefaultSupplier() {

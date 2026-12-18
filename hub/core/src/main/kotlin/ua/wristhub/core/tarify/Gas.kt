@@ -13,8 +13,8 @@ data class GasMonth(val month: String, val offers: List<GasOffer>, val operator:
 
 object MinfinGas {
     const val HOST = "index.minfin.com.ua"
-    /** The city's archive starts here; earlier months fall back to the current page. */
-    val FIRST: YearMonth = YearMonth.of(2020, 1)
+    /** The supplier table starts here (Naftogaz from 11.2020); before 08.2020 the city had one regulated price. */
+    val FIRST: YearMonth = YearMonth.of(2020, 8)
 
     fun url(m: YearMonth) = "https://$HOST/ua/tariff/gas/ivanofrankovsk/%d-%02d-01/".format(m.year, m.monthValue)
 
@@ -28,8 +28,10 @@ object MinfinGas {
         if (YearMonth.of(head.groupValues[3].toInt(), head.groupValues[2].toInt()) != m) return null
         val t1 = html.substringAfter("id='tariff-table1'", "").substringBefore("id='tariff-table2'")
         val t2 = html.substringAfter("id='tariff-table2'", "").substringBefore("</table>")
-        val offers = Regex("<tr><td>([^<]+)</td><td[^>]*colspan=2><table[^>]*><tr><td[^>]*>([\\d,]*)<br></td><td[^>]*>([\\d,]*)<br>")
-            .findAll(t1).map { GasOffer(clean(it.groupValues[1]), num(it.groupValues[2]), num(it.groupValues[3])) }
+        // Since 05.2021 a nested «місячний | річний» table; 08.2020–04.2021 one price cell (and an empty one) per row.
+        val nested = Regex("<tr><td>([^<]+)</td><td[^>]*colspan=2><table[^>]*><tr><td[^>]*>([\\d,]*)<br></td><td[^>]*>([\\d,]*)<br>")
+        val flat = Regex("<tr><td>([^<]+)</td><td align='center' class='norightborder'>([\\d,]*)(?:<br>)?</td><td[^>]*>([\\d,]*)(?:<br>)?</td></tr>")
+        val offers = (nested.findAll(t1) + flat.findAll(t1)).map { GasOffer(clean(it.groupValues[1]), num(it.groupValues[2]), num(it.groupValues[3])) }
             .filter { !it.supplier.contains("останньої надії") && (it.monthly != null || it.annual != null) }.toList()
         val d = Regex("<tr><td>([^<]+)</td><td align='center'>([\\d,]+)</td></tr>").find(t2) ?: return null
         val delivery = num(d.groupValues[2]) ?: return null
@@ -84,16 +86,31 @@ object GasModel {
             "діє з 01.%02d.%d".format(curYm.monthValue, curYm.year), exact == null)
     }
 
-    /** Newest first; the change only against the month right before. */
+    /** Monthly totals, oldest first — the chart. */
+    fun totals(p: MeterPoint, months: List<GasMonth>): List<Double> =
+        months.distinctBy { it.month }.sortedBy { it.month }.mapNotNull { total(p, it) }
+
+    /**
+     * Periods of unchanged price, newest first: consecutive months with the same gas price, delivery and annual offer
+     * become one row «травень 2023 – грудень 2026». The change is against the period right before (no gap between them).
+     */
     fun history(p: MeterPoint, months: List<GasMonth>): List<HistoryRow> {
         val rows = months.distinctBy { it.month }.filter { offer(p, it) != null }.sortedByDescending { it.month }
-        return rows.mapIndexed { i, g ->
-            val ym = YearMonth.parse(g.month)
-            val o = offer(p, g)!!
-            val prev = rows.getOrNull(i + 1)?.takeIf { it.month == ym.minusMonths(1).toString() }
-            val op = g.operator.substringBefore(",").trim()
-            HistoryRow(name(ym), "${uah(total(p, g)!!)} ₴", prev?.let { TariffModel.pct(total(p, g)!!, total(p, it)!!) }, total(p, g)!!,
-                parts(o, g) + " ($op)" + (annualNote(o)?.takeIf { o.monthly != null }?.let { " · $it" } ?: ""))
+        fun key(g: GasMonth) = offer(p, g)!!.let { Triple(gasPrice(it), g.delivery, annualNote(it)) }
+        val periods = mutableListOf<MutableList<GasMonth>>()
+        rows.forEach { g ->
+            val last = periods.lastOrNull()?.last()
+            if (last != null && key(last) == key(g) && YearMonth.parse(last.month).minusMonths(1).toString() == g.month) periods.last().add(g)
+            else periods.add(mutableListOf(g))
+        }
+        return periods.mapIndexed { i, per ->
+            val newest = per.first(); val oldest = per.last()
+            val o = offer(p, newest)!!
+            val label = if (per.size == 1) name(YearMonth.parse(newest.month)) else "${name(YearMonth.parse(oldest.month))} – ${name(YearMonth.parse(newest.month))}"
+            val before = periods.getOrNull(i + 1)?.first()?.takeIf { it.month == YearMonth.parse(oldest.month).minusMonths(1).toString() }
+            val op = newest.operator.substringBefore(",").trim()
+            HistoryRow(label, "${uah(total(p, newest)!!)} ₴", before?.let { TariffModel.pct(total(p, newest)!!, total(p, it)!!) }, total(p, newest)!!,
+                parts(o, newest) + " ($op)" + (annualNote(o)?.takeIf { o.monthly != null }?.let { " · $it" } ?: ""))
         }
     }
 }
