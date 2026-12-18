@@ -76,7 +76,7 @@ object PretParse {
     }
 }
 
-enum class Category { HOUSEHOLD, NON_HOUSEHOLD }
+enum class Category { HOUSEHOLD, NON_HOUSEHOLD, GAS }
 enum class Zoning { SINGLE, TWO_ZONE }
 
 /** A user's metering point. [name]/[icon] are the user's context («Дім», «Гараж»); the app itself speaks in categories. */
@@ -89,6 +89,7 @@ data class MeterPoint(
     val voltageClass: Int = 2,
     val zoning: Zoning = Zoning.SINGLE,
     val vat: Boolean = true,
+    val supplier: String = GasModel.DEFAULT_SUPPLIER, // gas only
 )
 
 object MeterCodec {
@@ -144,7 +145,7 @@ object TariffCodec {
     } catch (e: Exception) { null }
 }
 
-data class HistoryRow(val month: String, val price: String, val change: String?, val kopExVat: Double)
+data class HistoryRow(val month: String, val price: String, val change: String?, val kopExVat: Double, val detail: String? = null)
 
 data class PriceCard(
     val title: String,
@@ -176,7 +177,7 @@ object TariffModel {
 
     private fun roman(c: Int) = if (c == 1) "І" else "ІІ"
 
-    private fun pct(cur: Double, prev: Double): String {
+    internal fun pct(cur: Double, prev: Double): String {
         val v = (cur - prev) / prev * 100
         val arrow = if (v > 0) "▲" else if (v < 0) "▼" else "="
         return "$arrow " + java.math.BigDecimal(Math.abs(v)).setScale(1, java.math.RoundingMode.HALF_UP).toPlainString().replace('.', ',') + " %"
