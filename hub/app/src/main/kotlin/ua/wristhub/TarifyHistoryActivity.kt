@@ -18,6 +18,7 @@ class TarifyHistoryActivity : Activity() {
     private var loading = false
     private var exhausted = false
 
+    private val gas get() = meter?.category == ua.wristhub.core.tarify.Category.GAS
     private val meter get() = store.meters.firstOrNull { it.id == intent.getStringExtra("meter") }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,7 +33,7 @@ class TarifyHistoryActivity : Activity() {
             addView(LinearLayout(this@TarifyHistoryActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(ui.label("Історія цін", 24f, bold = true))
-                addView(ui.label("${m.icon} ${m.name} · ${if (m.voltageClass == 1) "І" else "ІІ"} клас · ${if (m.vat) "з ПДВ" else "без ПДВ"}", 13f, ui.muted))
+                addView(ui.label(if (gas) "${m.icon} ${m.name} · ${m.supplier} · з ПДВ, за м³" else "${m.icon} ${m.name} · ${if (m.voltageClass == 1) "І" else "ІІ"} клас · ${if (m.vat) "з ПДВ" else "без ПДВ"}", 13f, ui.muted))
             })
         })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -41,19 +42,25 @@ class TarifyHistoryActivity : Activity() {
         root.addView(more)
         setContentView(ui.page(root))
         show()
-        if (store.allMonths.size < 12) load(12)
+        // Gas: fetch whatever is missing back to the archive start (nothing to do once all is cached).
+        if (gas || store.allMonths.size < 12) load(12)
     }
 
     private fun show() {
         val m = meter ?: return
         list.removeAllViews()
-        val rows = TariffModel.history(m, store.allMonths)
-        if (rows.size >= 2) list.addView(TrendView(this, rows.reversed().map { it.kopExVat }, ui.accent, ui.muted),
+        val rows = if (gas) ua.wristhub.core.tarify.GasModel.history(m, store.gas) else TariffModel.history(m, store.allMonths)
+        val chart = if (gas) ua.wristhub.core.tarify.GasModel.totals(m, store.gas) else rows.reversed().map { it.kopExVat }
+        if (chart.size >= 2) list.addView(TrendView(this, chart, ui.accent, ui.muted),
             LinearLayout.LayoutParams(-1, ui.dp(120)).apply { bottomMargin = ui.dp(8) })
         rows.forEach { r ->
             list.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(7), 0, ui.dp(7))
-                addView(ui.label(r.month, 15f), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(LinearLayout(this@TarifyHistoryActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(ui.label(r.month, 15f))
+                    r.detail?.let { addView(ui.label(it, 11.5f, ui.muted)) }
+                }, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(ui.label(r.price, 16f, bold = true).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(ui.dp(96), -2))
                 addView(ui.label(r.change ?: "", 12f, if (r.change?.startsWith("▼") == true) ui.ok else ui.warn).apply { gravity = Gravity.END },
                     LinearLayout.LayoutParams(ui.dp(72), -2))
@@ -67,6 +74,7 @@ class TarifyHistoryActivity : Activity() {
     private fun load(n: Int) {
         if (loading) return
         loading = true; show()
+        if (gas) return loadGas(n)
         Thread {
             val f = TariffHistoryFetch(HttpRelay(UrlConnectionTransport(), InMemoryResponseCache()) { System.currentTimeMillis() })
             val known = store.allMonths.map { it.month }.toSet()
@@ -76,6 +84,26 @@ class TarifyHistoryActivity : Activity() {
                 if (isDestroyed) return@runOnUiThread
                 store.history = store.history + got
                 loading = false; exhausted = todo.isEmpty()
+                if (todo.isNotEmpty() && got.isEmpty()) android.widget.Toast.makeText(this, "Не вдалося завантажити", android.widget.Toast.LENGTH_SHORT).show()
+                show()
+            }
+        }.start()
+    }
+    /** Gas: the [n] months before the oldest one we have, back to Minfin's first month for the city; each kept for good. */
+    private fun loadGas(n: Int) {
+        loading = true
+        Thread {
+            val f = ua.wristhub.core.tarify.GasFetch(HttpRelay(UrlConnectionTransport(), InMemoryResponseCache()) { System.currentTimeMillis() })
+            val now = java.time.YearMonth.now(ua.wristhub.core.svitlo.OutageCalendar.KYIV)
+            val known = store.gas.map { it.month }.toSet()
+            val todo = generateSequence(now) { it.minusMonths(1) }.takeWhile { !it.isBefore(ua.wristhub.core.tarify.MinfinGas.FIRST) }
+                .filter { it.toString() !in known }.take(n).toList()
+            val got = todo.mapNotNull { f.month(it) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                store.gas = store.gas + got
+                loading = false; exhausted = todo.isEmpty()
+                if (!exhausted && got.isNotEmpty()) { show(); return@runOnUiThread loadGas(n) } // the whole archive, a batch at a time
                 if (todo.isNotEmpty() && got.isEmpty()) android.widget.Toast.makeText(this, "Не вдалося завантажити", android.widget.Toast.LENGTH_SHORT).show()
                 show()
             }

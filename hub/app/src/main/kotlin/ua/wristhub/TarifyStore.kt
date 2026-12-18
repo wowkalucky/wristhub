@@ -31,6 +31,10 @@ class TarifyStore(ctx: Context) {
         set(v) = p.edit().putString("history", TariffCodec.encode(TariffData(null, v.distinctBy { it.month }.sortedByDescending { it.month }, 0))).apply()
     /** Every known month: recent (daily refresh) + history. */
     val allMonths get() = ((data?.months ?: emptyList()) + history).distinctBy { it.month }.sortedByDescending { it.month }
+    /** Gas months from Minfin (current, next and the history), newest first; past months never change. */
+    var gas: List<ua.wristhub.core.tarify.GasMonth>
+        get() = ua.wristhub.core.tarify.MinfinGas.decode(p.getString("gas", null))
+        set(v) = p.edit().putString("gas", ua.wristhub.core.tarify.MinfinGas.encode(v.distinctBy { it.month }.sortedByDescending { it.month })).apply()
     var lastError: Boolean
         get() = p.getBoolean("lastError", false)
         set(v) = p.edit().putBoolean("lastError", v).apply()
@@ -48,6 +52,14 @@ object TarifyJob {
         if (d != null) store.save(TariffData.merge(store.data, d)) // partial fetch: keep the rest from the last good data
         store.lastError = d == null || d.household == null || d.months.isEmpty()
         HubLog.add("тарифи: " + if (d != null) "оновлено" else "не вдалося оновити")
+        // Gas: the current month and, once Minfin has it, the next one. A miss keeps what we had.
+        val gas = try {
+            val f = ua.wristhub.core.tarify.GasFetch(HttpRelay(UrlConnectionTransport(), InMemoryResponseCache()) { System.currentTimeMillis() })
+            val now = java.time.YearMonth.now(ua.wristhub.core.svitlo.OutageCalendar.KYIV)
+            listOfNotNull(f.month(now), f.month(now.plusMonths(1)))
+        } catch (e: Exception) { emptyList() }
+        if (gas.isNotEmpty()) store.gas = gas + store.gas
+        HubLog.add("газ: " + if (gas.isNotEmpty()) "оновлено (${gas.joinToString { it.month }})" else "не вдалося оновити")
         d != null
     }
 
