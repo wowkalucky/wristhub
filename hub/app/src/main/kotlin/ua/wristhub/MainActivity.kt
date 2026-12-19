@@ -71,7 +71,8 @@ class MainActivity : Activity() {
 
         val apps = ui.cardBox()
         apps.addView(ui.label("Мікро-застосунки", 17f, bold = true))
-        WatchApps.all.forEach { a ->
+        // Watch apps with their own row here; «Бокси» (also on the watch) keeps its Lab row below.
+        WatchApps.all.filter { it.app == "svitlo" }.forEach { a ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
                 isClickable = true; isFocusable = true
