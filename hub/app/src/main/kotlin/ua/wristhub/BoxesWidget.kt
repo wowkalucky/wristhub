@@ -6,21 +6,32 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
-import android.text.SpannableStringBuilder
-import android.text.style.ForegroundColorSpan
-import android.text.style.StyleSpan
+import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
-import ua.wristhub.core.boxes.Boxes
+import ua.wristhub.core.boxes.OpenMonth
 import ua.wristhub.core.boxes.OpenMonths
 import ua.wristhub.core.svitlo.OutageCalendar
 import java.time.YearMonth
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
 
-/** Home-screen widget: the garage months still open — total kWh (as soon as the cabinet has it) and who has reported; ‹ › between months. */
+/**
+ * Home-screen widget: one ring per garage month still open. With the month's kWh known — one equal sector per box,
+ * green when its reading is in (its kWh distributed), accent when it is not, the total and the month in the middle.
+ * Without kWh yet — a plain ring and an accent «?». ‹ › between open months; tap opens that month.
+ */
 class BoxesWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) = updateAll(ctx)
+
+    override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, options: Bundle) = updateAll(ctx)
 
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {
@@ -33,6 +44,13 @@ class BoxesWidget : AppWidgetProvider() {
     companion object {
         private const val ACTION_PREV = "ua.wristhub.BOXES_WIDGET_PREV"
         private const val ACTION_NEXT = "ua.wristhub.BOXES_WIDGET_NEXT"
+        private const val MAX_PX = 600
+        private val ACCENT = Color.parseColor("#FF7A1A")
+        private val OK = Color.parseColor("#4CC38A")
+        private val TRACK = Color.parseColor("#2A2E35")
+        private val TEXT = Color.parseColor("#F2F4F7")
+        private val MUTED = Color.parseColor("#9AA4AF")
+        private val short = arrayOf("січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру")
 
         private fun prefs(ctx: Context) = ctx.applicationContext.getSharedPreferences("boxes-widget", Context.MODE_PRIVATE)
 
@@ -45,18 +63,42 @@ class BoxesWidget : AppWidgetProvider() {
         private fun broadcast(ctx: Context, action: String, code: Int) = PendingIntent.getBroadcast(ctx, code,
             Intent(ctx, BoxesWidget::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-        /** «Б1 Б2 Б3» with the boxes whose kWh is not distributed yet (no reading) in accent, the rest muted. */
-        fun boxesLine(all: List<String>, missing: List<String>): CharSequence {
-            val b = SpannableStringBuilder()
-            all.forEachIndexed { i, name ->
-                if (i > 0) b.append("  ")
-                val start = b.length
-                b.append(name)
-                val miss = name in missing
-                b.setSpan(ForegroundColorSpan(Color.parseColor(if (miss) "#FF7A1A" else "#5C6670")), start, b.length, 0)
-                if (miss) b.setSpan(StyleSpan(Typeface.BOLD), start, b.length, 0)
+        /** The ring on a 360-unit canvas scaled to [size] px. [m] null = a state line instead of a month ([center] / [sub]). */
+        fun ring(size: Int, m: OpenMonth?, center: String = "", sub: String = "", centerColor: Int = TEXT): Bitmap {
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.scale(size / 360f, size / 360f)
+            val oval = RectF(36f, 36f, 324f, 324f)
+            val stroke = 44f
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke }
+            val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+            val boxes = m?.all.orEmpty()
+            if (m?.kwh != null && boxes.isNotEmpty()) {
+                val sweep = 360f / boxes.size
+                val gap = 3f
+                boxes.forEachIndexed { i, b ->
+                    val start = -90f + i * sweep
+                    p.color = if (b in m.missing) ACCENT else OK
+                    c.drawArc(oval, start + gap / 2, sweep - gap, false, p)
+                    // The box number in the middle of its sector.
+                    val a = Math.toRadians((start + sweep / 2).toDouble())
+                    t.color = Color.parseColor("#14161A"); t.textSize = 30f; t.typeface = Typeface.DEFAULT_BOLD
+                    c.drawText(b.removePrefix("Б"), (180 + 144 * cos(a)).toFloat(), (180 + 144 * sin(a)).toFloat() + 11f, t)
+                }
+                center(c, t, "${m.kwh}", if (m.kwh!! >= 1000) 74f else 92f, TEXT, short[YearMonth.parse(m.month).monthValue - 1])
+            } else {
+                p.color = TRACK; c.drawArc(oval, 0f, 360f, false, p)
+                if (m != null) center(c, t, "?", 140f, ACCENT, short[YearMonth.parse(m.month).monthValue - 1])
+                else center(c, t, center, 92f, centerColor, sub)
             }
-            return b.append("\nне розподілено: ${missing.size}")
+            return bmp
+        }
+
+        private fun center(c: Canvas, t: Paint, big: String, size: Float, color: Int, sub: String) {
+            t.typeface = Typeface.DEFAULT_BOLD; t.color = color; t.textSize = size
+            c.drawText(big, 180f, 180f + size * 0.28f, t)
+            t.typeface = Typeface.DEFAULT; t.color = MUTED; t.textSize = 34f
+            c.drawText(sub, 180f, 262f, t)
         }
 
         /** Redraws every placed widget. Cheap no-op when none are placed. */
@@ -65,41 +107,43 @@ class BoxesWidget : AppWidgetProvider() {
             val mgr = AppWidgetManager.getInstance(app)
             val ids = mgr.getAppWidgetIds(ComponentName(app, BoxesWidget::class.java))
             if (ids.isEmpty()) return
-            val v = RemoteViews(app.packageName, R.layout.widget_boxes)
+            val density = app.resources.displayMetrics.density
             var month: String? = null
-            if (!Lab.on(app, "boxes")) {
-                v.setTextViewText(R.id.bw_month, "Бокси")
-                v.setTextViewText(R.id.bw_kwh, "")
-                v.setTextViewText(R.id.bw_status, "увімкни «Бокси» в Лабораторії")
-                v.setViewVisibility(R.id.bw_prev, View.INVISIBLE); v.setViewVisibility(R.id.bw_next, View.INVISIBLE)
-            } else {
+            var open: List<OpenMonth> = emptyList()
+            var i = 0
+            val on = Lab.on(app, "boxes")
+            if (on) {
                 val store = BoxesStore(app)
-                val open = OpenMonths.list(store.ledger, store.cabinet, YearMonth.now(OutageCalendar.KYIV))
-                if (open.isEmpty()) {
-                    v.setTextViewText(R.id.bw_month, "Бокси")
-                    v.setTextViewText(R.id.bw_kwh, "✓")
-                    v.setTextViewText(R.id.bw_status, "усі місяці закриті")
-                    v.setViewVisibility(R.id.bw_prev, View.INVISIBLE); v.setViewVisibility(R.id.bw_next, View.INVISIBLE)
-                } else {
-                    val i = prefs(app).getInt("index", 0).coerceIn(0, open.lastIndex)
+                open = OpenMonths.list(store.ledger, store.cabinet, YearMonth.now(OutageCalendar.KYIV))
+                if (open.isNotEmpty()) {
+                    i = prefs(app).getInt("index", 0).coerceIn(0, open.lastIndex)
                     prefs(app).edit().putInt("index", i).apply()
-                    val m = open[i]
-                    month = m.month
-                    v.setTextViewText(R.id.bw_month, Boxes.monthName(m.month)) // ‹ › already say there are more
-                    // No figure yet: a big accent «?»; with a figure, the boxes not distributed are named explicitly.
-                    v.setTextViewText(R.id.bw_kwh, "${m.kwh ?: "?"} кВт·год")
-                    v.setTextViewText(R.id.bw_status, if (m.kwh != null && m.missing.isNotEmpty()) boxesLine(m.all, m.missing) else m.status)
-                    v.setViewVisibility(R.id.bw_prev, if (i > 0) View.VISIBLE else View.INVISIBLE)
-                    v.setViewVisibility(R.id.bw_next, if (i < open.lastIndex) View.VISIBLE else View.INVISIBLE)
-                    v.setOnClickPendingIntent(R.id.bw_prev, broadcast(app, ACTION_PREV, 11))
-                    v.setOnClickPendingIntent(R.id.bw_next, broadcast(app, ACTION_NEXT, 12))
+                    month = open[i].month
                 }
             }
             val launch = Intent(app, BoxesActivity::class.java).setAction(BoxesActivity.ACTION)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             month?.let { launch.putExtra(BoxesActivity.EXTRA_MONTH, it) }
-            v.setOnClickPendingIntent(R.id.bw_root, PendingIntent.getActivity(app, 10, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-            for (id in ids) mgr.updateAppWidget(id, v)
+            val tap = PendingIntent.getActivity(app, 10, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            for (id in ids) {
+                val o = mgr.getAppWidgetOptions(id)
+                val dp = min(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110) - 44, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)).coerceAtLeast(72)
+                val px = min((dp * density).toInt(), MAX_PX)
+                val v = RemoteViews(app.packageName, R.layout.widget_boxes)
+                val bmp = when {
+                    !on -> ring(px, null, "Lab", "«Бокси» вимкнені", MUTED)
+                    open.isEmpty() -> ring(px, null, "✓", "усе закрито", OK)
+                    else -> ring(px, open[i])
+                }
+                v.setImageViewBitmap(R.id.bw_ring, bmp)
+                v.setContentDescription(R.id.bw_ring, open.getOrNull(i)?.let { ua.wristhub.core.boxes.Boxes.monthName(it.month) + ": " + it.status } ?: "Бокси")
+                v.setViewVisibility(R.id.bw_prev, if (open.isNotEmpty() && i > 0) View.VISIBLE else View.INVISIBLE)
+                v.setViewVisibility(R.id.bw_next, if (open.isNotEmpty() && i < open.lastIndex) View.VISIBLE else View.INVISIBLE)
+                v.setOnClickPendingIntent(R.id.bw_prev, broadcast(app, ACTION_PREV, 11))
+                v.setOnClickPendingIntent(R.id.bw_next, broadcast(app, ACTION_NEXT, 12))
+                v.setOnClickPendingIntent(R.id.bw_root, tap)
+                mgr.updateAppWidget(id, v)
+            }
         }
     }
 }
