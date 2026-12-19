@@ -5,6 +5,17 @@ export var COLORS = { ok: '#4CC38A', accent: '#FF7A1A', track: '#2A2E35', text: 
 
 var SHORT = ['січ', 'лют', 'бер', 'кві', 'тра', 'чер', 'лип', 'сер', 'вер', 'жов', 'лис', 'гру'];
 var GAP = 0.05; // radians between sectors
+var TAU = 2 * Math.PI;
+
+// The lite canvas draws nothing for an arc with a negative angle: keep every arc within 0..2π,
+// splitting the one that crosses 3 o'clock (angle 0) in two.
+function arcs(start, end) {
+  var a = start % TAU;
+  if (a < 0) a += TAU;
+  var e = a + (end - start);
+  if (e <= TAU) return [[a, e]];
+  return [[a, TAU], [0, e - TAU]];
+}
 
 function short(ym) {
   var i = parseInt(String(ym).substring(5, 7), 10) - 1;
@@ -17,13 +28,13 @@ function sectors(labels, colorOf) {
   for (var i = 0; i < labels.length; i++) {
     var start = -Math.PI / 2 + i * sweep + GAP / 2;
     var end = start + sweep - GAP;
-    out.push({ start: start, end: end, mid: (start + end) / 2, color: colorOf(i), label: labels[i] });
+    out.push({ start: start, end: end, mid: (start + end) / 2, arcs: arcs(start, end), color: colorOf(i), label: labels[i] });
   }
   return out;
 }
 
 function view(kind, segments, center, centerColor, sub, count, index) {
-  return { kind: kind, segments: segments, center: center, centerColor: centerColor, sub: sub, count: count, index: index };
+  return { kind: kind, segments: segments, center: center, centerColor: centerColor, sub: sub, count: count, index: index, check: false };
 }
 
 export function buildBoxes(reply, index) {
@@ -33,7 +44,10 @@ export function buildBoxes(reply, index) {
   if (months.length === 0) {
     var blank = [];
     for (var j = 0; j < Math.max(1, reply.n || 0); j++) blank.push('');
-    return view('done', sectors(blank, function () { return COLORS.ok; }), '✓', COLORS.ok, short(reply.now), 0, 0);
+    // The watch font has no ✓: the page draws the check on the canvas.
+    var done = view('done', sectors(blank, function () { return COLORS.ok; }), '', COLORS.ok, short(reply.now), 0, 0);
+    done.check = true;
+    return done;
   }
   var i = Math.max(0, Math.min(index || 0, months.length - 1));
   var m = months[i];

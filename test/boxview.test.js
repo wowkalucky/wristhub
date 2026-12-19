@@ -30,7 +30,7 @@ test('everything closed: every box green without numbers, ✓ and the current mo
   const v = buildBoxes({ now: '2026-12', n: 5, months: [] }, 0);
   assert.equal(v.kind, 'done'); assert.equal(v.segments.length, 5);
   assert.ok(v.segments.every((s) => s.color === COLORS.ok && s.label === ''));
-  assert.equal(v.center, '✓'); assert.equal(v.centerColor, COLORS.ok); assert.equal(v.sub, 'гру');
+  assert.equal(v.center, ''); assert.equal(v.check, true, 'the watch font has no ✓: drawn on the canvas'); assert.equal(v.sub, 'гру');
 });
 
 test('switched off in Lab and no data yet', () => {
@@ -51,4 +51,20 @@ test('label sits in the middle of its sector, on the ring', () => {
   const v = buildBoxes({ now: '2026-12', n: 4, months: [{ m: '2026-11', k: 1, b: ['1', '2', '3', '4'], x: [] }] }, 0);
   const s = v.segments[0];
   assert.ok(Math.abs(s.mid - (s.start + s.end) / 2) < 1e-9);
+});
+
+test('the lite canvas drops arcs with negative angles: every arc lies within 0..2π, a sector over 3 o\'clock is split', () => {
+  for (const n of [1, 2, 3, 4, 5, 7, 12]) {
+    const b = Array.from({ length: n }, (_, i) => String(i + 1));
+    const v = buildBoxes({ now: '2026-12', n, months: [{ m: '2026-11', k: 1, b, x: [] }] }, 0);
+    let total = 0;
+    for (const s of v.segments) {
+      assert.ok(s.arcs.length >= 1 && s.arcs.length <= 2);
+      for (const [a, e] of s.arcs) {
+        assert.ok(a >= 0 && e <= 2 * Math.PI + 1e-9 && a < e, `n=${n}: ${a}..${e}`);
+        total += e - a;
+      }
+    }
+    assert.ok(Math.abs(total - (2 * Math.PI - n * 0.05)) < 1e-6, `n=${n}: covered ${total}`);
+  }
 });

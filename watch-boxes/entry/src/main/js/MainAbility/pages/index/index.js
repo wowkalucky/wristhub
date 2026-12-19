@@ -81,8 +81,19 @@ export default {
         for (var i = 0; i < v.segments.length; i++) {
             var s = v.segments[i];
             ctx.strokeStyle = s.color;
+            for (var k = 0; k < s.arcs.length; k++) {
+                ctx.beginPath();
+                ctx.arc(CX, CY, R, s.arcs[k][0], s.arcs[k][1]);
+                ctx.stroke();
+            }
+        }
+        if (v.check) {
+            ctx.strokeStyle = COLORS.ok;
+            ctx.lineWidth = 16;
             ctx.beginPath();
-            ctx.arc(CX, CY, R, s.start, s.end);
+            ctx.moveTo(CX - 46, CY - 6);
+            ctx.lineTo(CX - 12, CY + 30);
+            ctx.lineTo(CX + 50, CY - 40);
             ctx.stroke();
         }
         ctx.fillStyle = '#14161A';
