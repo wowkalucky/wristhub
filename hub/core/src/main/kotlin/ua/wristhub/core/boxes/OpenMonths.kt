@@ -18,13 +18,14 @@ object OpenMonths {
     fun short(b: Box) = Regex("\\d+").find(b.name)?.value?.let { "Б$it" } ?: b.name
 
     /**
-     * Months not closed yet, oldest first: every month after the last closed one up to the one before [now]
-     * (the running month is not billed yet), plus any unclosed sheet.
+     * Months not closed yet, oldest first: every month after the last closed one up to the one before [now],
+     * plus any unclosed sheet — the running month too, once it has data (kWh or a reading typed in).
      */
     fun list(l: Ledger, cabinet: Map<String, Int>, now: YearMonth): List<OpenMonth> {
         val live = l.boxes.filter { !it.technical }
         if (live.isEmpty()) return emptyList()
-        val unclosed = l.months.filter { !it.closed }.map { YearMonth.parse(it.month) }.filter { it < now }
+        val unclosed = l.months.filter { s -> !s.closed && (YearMonth.parse(s.month) < now || s.totalKwh >= 0 || s.readings.values.any { it != null }) }
+            .map { YearMonth.parse(it.month) }.filter { it <= now }
         val start = l.months.filter { it.closed }.maxOfOrNull { YearMonth.parse(it.month) }?.plusMonths(1)
             ?: unclosed.minOrNull()
             ?: live.minOf { YearMonth.parse(it.startMonth) }.plusMonths(1)
@@ -67,7 +68,7 @@ object OpenMonths {
 
     /** Ask the cabinet in the background only while an open month still has no kWh, and at most once in 6 hours. */
     fun cabinetDue(l: Ledger, cabinet: Map<String, Int>, lastTryMs: Long, nowMs: Long, now: YearMonth): Boolean =
-        nowMs - lastTryMs >= CABINET_EVERY_MS && list(l, cabinet, now).any { it.kwh == null }
+        nowMs - lastTryMs >= CABINET_EVERY_MS && list(l, cabinet, now).any { it.kwh == null && YearMonth.parse(it.month) < now } // the running month is not in the cabinet yet
 
     /** Fresh cabinet totals into open sheets — only where the total is empty or is the cabinet's own earlier value, never one typed by hand. */
     fun applyCabinet(l: Ledger, previous: Map<String, Int>, fresh: Map<String, Int>): Ledger = l.copy(months = l.months.map { s ->
