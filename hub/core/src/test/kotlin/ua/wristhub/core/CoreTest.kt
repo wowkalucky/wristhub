@@ -95,9 +95,10 @@ class RouterTest {
 
     @Test fun envelopeAppMustMatchSendingWatchApp() {
         val out = mutableListOf<String>()
-        // watch app "svitlo" claims to be "echo" to borrow its allowlist
+        // Wear Engine hands every message to every app's receiver: the one for "svitlo" must stay silent on an "echo" message
+        // (its reply would beat the right one to the watch) and must not run it under its own allowlist.
         router().dispatch("""{"v":1,"app":"echo","id":"1","type":"http","payload":{"url":"https://be-svitlo.oe.if.ua/a"}}""", peerApp = "svitlo") { out += it }
-        assertEquals("unknown-app", Envelope.parse(out.single())!!.payload["error"]!!.jsonPrimitive.content)
+        assertEquals(emptyList(), out)
         out.clear()
         router().dispatch("""{"v":1,"app":"echo","id":"2","type":"echo","payload":{"n":1}}""", peerApp = "echo") { out += it }
         assertEquals("echo.res", Envelope.parse(out.single())!!.type)
