@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/bw_root"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_bg" android:padding="6dp">
+    <ImageView android:id="@+id/bw_ring"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="fitCenter" android:contentDescription="Бокси" />
+    <!-- ‹ › sit in the bottom corners, where the ring leaves the square empty. -->
+    <TextView android:id="@+id/bw_prev"
+        android:layout_width="30dp" android:layout_height="30dp" android:layout_gravity="bottom|start"
+        android:gravity="center" android:text="‹" android:textColor="#F2F4F7" android:textSize="24sp" />
+    <TextView android:id="@+id/bw_next"
+        android:layout_width="30dp" android:layout_height="30dp" android:layout_gravity="bottom|end"
+        android:gravity="center" android:text="›" android:textColor="#F2F4F7" android:textSize="24sp" />
+</FrameLayout>

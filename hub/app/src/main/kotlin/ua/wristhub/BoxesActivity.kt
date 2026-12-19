@@ -21,6 +21,7 @@ import ua.wristhub.core.boxes.DiffMode
 import ua.wristhub.core.boxes.Ledger
 import ua.wristhub.core.boxes.MonthSheet
 import ua.wristhub.core.boxes.Money
+import ua.wristhub.core.boxes.OpenMonths
 import ua.wristhub.core.svitlo.OutageCalendar
 import java.io.File
 import java.time.YearMonth
@@ -61,6 +62,8 @@ class BoxesActivity : Activity() {
         val l = store.ledger
         // Open the oldest month still waiting to be closed, if any.
         l.months.filter { !it.closed }.minByOrNull { YearMonth.parse(it.month) }?.let { month = YearMonth.parse(it.month) }
+        // …unless the widget asked for a particular one.
+        intent.getStringExtra(EXTRA_MONTH)?.let { runCatching { YearMonth.parse(it) }.getOrNull() }?.let { month = it }
         show()
         if ((BoxesSecrets.open(this)?.complete == true) && store.mayTryCabinet()) fetchCabinet(silent = true)
     }
@@ -111,7 +114,11 @@ class BoxesActivity : Activity() {
         body.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, 0)
             addView(ui.pill("‹", false) { commitFields(); month = month.minusMonths(1); show() })
-            addView(ui.label(name(key) + if (s.closed && !s.restored) " · закрито" else "", 18f, bold = true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(0, -2, 1f))
+            // Tap the month to jump straight to any other one.
+            addView(ui.label(name(key) + (if (s.closed && !s.restored) " · закрито" else "") + " ▾", 18f, bold = true).apply {
+                gravity = Gravity.CENTER
+                setOnClickListener { commitFields(); pickMonth(month, "Перейти до місяця") { month = it; show() } }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(ui.pill("›", false) { commitFields(); month = month.plusMonths(1); show() })
         })
 
@@ -534,9 +541,9 @@ class BoxesActivity : Activity() {
                 if (m != null) {
                     val previous = store.cabinet
                     store.cabinet = m
-                    val cur = store.ledger.months.firstOrNull { it.month == key }
                     // Replace only an empty total or the cabinet's own earlier value — never one typed by hand.
-                    if (cur != null && !cur.closed && m[key] != null && (cur.totalKwh < 0 || cur.totalKwh == previous[key])) save(cur.copy(totalKwh = m.getValue(key)))
+                    store.ledger = OpenMonths.applyCabinet(store.ledger, previous, m)
+                    BoxesWidget.updateAll(this)
                 } else if (!silent) android.widget.Toast.makeText(this, "Не вдалося отримати з кабінету — перевір дані входу або введи вручну", android.widget.Toast.LENGTH_LONG).show()
                 show()
             }
@@ -697,7 +704,12 @@ class BoxesActivity : Activity() {
         show()
     }
 
-    companion object { private const val IMPORT = 41; const val ACTION = "ua.wristhub.BOXES" }
+    companion object { private const val IMPORT = 41; const val ACTION = "ua.wristhub.BOXES"; const val EXTRA_MONTH = "month" }
+
+    override fun onPause() {
+        super.onPause()
+        BoxesWidget.updateAll(this) // the month may have been filled in or closed here
+    }
 
     /** Odometer-style wheels, one per digit (sub-meters show up to 6 digits). */
     /** Odometer wheels at [initial]: rolling a wheel past 9 carries into the next; the difference from [previous] shows live. */
@@ -756,13 +768,13 @@ class BoxesActivity : Activity() {
     }
 
     /** Month and year on two wheels. */
-    private fun pickMonth(initial: YearMonth, onPick: (YearMonth) -> Unit) {
+    private fun pickMonth(initial: YearMonth, title: String = "Місяць показника", onPick: (YearMonth) -> Unit) {
         val names = arrayOf("січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень")
         val now = YearMonth.now(OutageCalendar.KYIV)
         val m = android.widget.NumberPicker(this).apply { minValue = 1; maxValue = 12; displayedValues = names; value = initial.monthValue; descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS }
         val y = android.widget.NumberPicker(this).apply { minValue = 2018; maxValue = now.year + 1; value = initial.year; wrapSelectorWheel = false; descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS }
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Місяць показника")
+            .setTitle(title)
             .setView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(ui.dp(16), ui.dp(12), ui.dp(16), ui.dp(4))
                 addView(m, LinearLayout.LayoutParams(0, -2, 1.4f)); addView(y, LinearLayout.LayoutParams(0, -2, 1f))

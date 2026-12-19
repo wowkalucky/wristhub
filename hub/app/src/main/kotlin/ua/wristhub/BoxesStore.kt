@@ -51,16 +51,39 @@ class BoxesStore(ctx: Context) {
         else -> now - cabinetFailedAt > 3 * 3600_000L
     }
 
+    /** When the cabinet was last asked (manual or background), ms. */
+    var cabinetTriedAt: Long
+        get() = p.getLong("cabinetTriedAt", 0L)
+        set(v) = p.edit().putLong("cabinetTriedAt", v).apply()
+
     /** Monthly totals last read from the cabinet ("YYYY-MM" → kWh). */
     var cabinet: Map<String, Int>
         get() = (p.getString("cabinet", "") ?: "").split(';').mapNotNull { e -> e.split('=').takeIf { it.size == 2 }?.let { it[0] to (it[1].toIntOrNull() ?: return@mapNotNull null) } }.toMap()
         set(v) = p.edit().putString("cabinet", v.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
 }
 
+/** Background cabinet check for the widget: only while an open month waits for its kWh, at most every 6 h, never past a lock or a wrong password. */
+object BoxesJob {
+    fun run(ctx: Context) {
+        if (!Lab.on(ctx, "boxes") || BoxesSecrets.open(ctx)?.complete != true) return
+        val store = BoxesStore(ctx)
+        if (!store.mayTryCabinet()) return
+        val now = java.time.ZonedDateTime.now(ua.wristhub.core.svitlo.OutageCalendar.KYIV)
+        if (!ua.wristhub.core.boxes.OpenMonths.cabinetDue(store.ledger, store.cabinet, store.cabinetTriedAt, now.toInstant().toEpochMilli(), java.time.YearMonth.from(now))) return
+        HubLog.add("кабінет: фонова перевірка")
+        val m = CabinetClient.monthlyKwh(ctx) ?: return
+        val previous = store.cabinet
+        store.cabinet = m
+        store.ledger = ua.wristhub.core.boxes.OpenMonths.applyCabinet(store.ledger, previous, m)
+        BoxesWidget.updateAll(ctx)
+    }
+}
+
 /** Logs in with a fresh cookie session and reads monthly kWh. Blocking; null on any failure (the reason goes to BoxesStore). */
 object CabinetClient {
     fun monthlyKwh(ctx: Context): Map<String, Int>? {
         val store = BoxesStore(ctx)
+        store.cabinetTriedAt = System.currentTimeMillis()
         val r = attempt(ctx, store)
         if (r != null) store.cabinetFailure = null
         return r

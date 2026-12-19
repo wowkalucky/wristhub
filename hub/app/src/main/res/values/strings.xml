@@ -2,4 +2,5 @@
 <resources>
     <string name="svitlo_label">Світло</string>
     <string name="svitlo_widget_desc">Кільце відключень і найближча зміна</string>
+    <string name="boxes_widget_desc">Незакриті місяці гаража: кВт·год і хто подав показники</string>
 </resources>

@@ -50,6 +50,7 @@ class HubService : Service() {
 
     /** Cheap check of the watch; a full relink only when it is connected but the link is not ready. */
     private fun tick() {
+        try { BoxesJob.run(this) } catch (e: Exception) { HubLog.add("бокси: ${e.message}") }
         val l = link ?: return relink()
         try { l.check { connected -> if (connected && !l.ready) worker.execute { relink() } } } catch (e: Exception) { HubLog.add("wear check: ${e.message}") }
     }
