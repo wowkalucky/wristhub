@@ -68,8 +68,8 @@ class BoxesWidget : AppWidgetProvider() {
             val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val c = Canvas(bmp)
             c.scale(size / 360f, size / 360f)
-            val oval = RectF(24f, 24f, 336f, 336f)
-            val stroke = 46f
+            val oval = RectF(44f, 44f, 316f, 316f)
+            val stroke = 42f
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke }
             val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
             val boxes = m?.all.orEmpty()
@@ -83,7 +83,7 @@ class BoxesWidget : AppWidgetProvider() {
                     // The box number in the middle of its sector.
                     val a = Math.toRadians((start + sweep / 2).toDouble())
                     t.color = Color.parseColor("#14161A"); t.textSize = 30f; t.typeface = Typeface.DEFAULT_BOLD
-                    c.drawText(b.removePrefix("Б"), (180 + 156 * cos(a)).toFloat(), (180 + 156 * sin(a)).toFloat() + 11f, t)
+                    c.drawText(b.removePrefix("Б"), (180 + 136 * cos(a)).toFloat(), (180 + 136 * sin(a)).toFloat() + 11f, t)
                 }
                 center(c, t, "${m.kwh}", if (m.kwh!! >= 1000) 74f else 92f, TEXT, short[YearMonth.parse(m.month).monthValue - 1])
             } else {

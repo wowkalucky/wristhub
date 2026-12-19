@@ -8,9 +8,9 @@
         android:scaleType="fitCenter" android:contentDescription="Бокси" />
     <!-- ‹ › sit in the bottom corners, where the ring leaves the square empty. -->
     <TextView android:id="@+id/bw_prev"
-        android:layout_width="36dp" android:layout_height="36dp" android:layout_gravity="bottom|start"
+        android:layout_width="30dp" android:layout_height="30dp" android:layout_gravity="bottom|start"
         android:gravity="center" android:text="‹" android:textColor="#F2F4F7" android:textSize="24sp" />
     <TextView android:id="@+id/bw_next"
-        android:layout_width="36dp" android:layout_height="36dp" android:layout_gravity="bottom|end"
+        android:layout_width="30dp" android:layout_height="30dp" android:layout_gravity="bottom|end"
         android:gravity="center" android:text="›" android:textColor="#F2F4F7" android:textSize="24sp" />
 </FrameLayout>
