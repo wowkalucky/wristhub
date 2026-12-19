@@ -37,6 +37,7 @@ class HubService : Service() {
             // The watch comes and goes (Bluetooth, distance): look every 2 minutes, relink when it is back.
             worker.scheduleWithFixedDelay({ tick() }, 2, 2, TimeUnit.MINUTES)
             worker.execute { SvitloJob.run(this) }
+            if (Lab.on(this, "boxes")) BoxesLinkService.start(this)
             HubLog.add("hub service started")
         } else when (intent?.action) {
             ACTION_SYNC -> {
@@ -60,7 +61,7 @@ class HubService : Service() {
         val r = router ?: return
         try {
             link?.stop()
-            link = WearLink(this) { peer, text, send -> r.dispatch(text, peer.app, send) }.also { it.start() }
+            link = WearLink(this, WatchApps.all.filter { it.app == "svitlo" }) { peer, text, send -> r.dispatch(text, peer.app, send) }.also { it.start() }
         } catch (e: Exception) {
             HubLog.add("wear link: ${e.message}")
         }

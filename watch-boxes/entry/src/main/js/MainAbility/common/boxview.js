@@ -63,3 +63,19 @@ export function nextIndex(index, count, direction) {
   if (direction === 'right') return Math.max(index - 1, 0);
   return index;
 }
+
+function pad2(n) {
+  return (n < 10 ? '0' : '') + n;
+}
+
+// «оновлено 13:40» (another day: «оновлено 18.12 23:04»), then the link problem if any — like Svitlo's last line.
+export function footer(fetchedAt, now, problem) {
+  var parts = [];
+  if (typeof fetchedAt === 'number') {
+    var t = new Date(fetchedAt);
+    var sameDay = t.getFullYear() === now.getFullYear() && t.getMonth() === now.getMonth() && t.getDate() === now.getDate();
+    parts.push('оновлено ' + (sameDay ? '' : pad2(t.getDate()) + '.' + pad2(t.getMonth() + 1) + ' ') + pad2(t.getHours()) + ':' + pad2(t.getMinutes()));
+  }
+  if (problem) parts.push(problem);
+  return { text: parts.join(' · '), warn: !!problem };
+}

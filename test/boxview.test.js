@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBoxes, COLORS, nextIndex } from '../watch-boxes/entry/src/main/js/MainAbility/common/boxview.js';
+import { buildBoxes, COLORS, nextIndex, footer } from '../watch-boxes/entry/src/main/js/MainAbility/common/boxview.js';
 
 const open = {
   now: '2027-01', n: 2,
@@ -67,4 +67,13 @@ test('the lite canvas drops arcs with negative angles: every arc lies within 0..
     }
     assert.ok(Math.abs(total - (2 * Math.PI - n * 0.05)) < 1e-6, `n=${n}: covered ${total}`);
   }
+});
+
+test('footer: when the data came, and whether the phone answers now', () => {
+  const now = new Date(2026, 11, 19, 13, 45);
+  assert.deepEqual(footer(new Date(2026, 11, 19, 13, 40).getTime(), now, ''), { text: 'оновлено 13:40', warn: false });
+  assert.deepEqual(footer(new Date(2026, 11, 18, 23, 4).getTime(), now, ''), { text: 'оновлено 18.12 23:04', warn: false });
+  assert.deepEqual(footer(new Date(2026, 11, 19, 9, 5).getTime(), now, 'немає зв\'язку'), { text: 'оновлено 09:05 · немає зв\'язку', warn: true });
+  assert.deepEqual(footer(null, now, ''), { text: '', warn: false });
+  assert.deepEqual(footer(null, now, 'немає зв\'язку'), { text: 'немає зв\'язку', warn: true });
 });

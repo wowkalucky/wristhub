@@ -6,4 +6,7 @@
 .center-ok { color: #4CC38A; }
 .center-muted { color: #9AA4AF; font-size: 48px; }
 .sub { left: 54px; top: 252px; width: 300px; height: 36px; font-size: 26px; color: #9AA4AF; text-align: center; }
-.hint { left: 16px; top: 412px; width: 376px; height: 30px; font-size: 20px; color: #9AA4AF; text-align: center; }
+.nav { left: 16px; top: 398px; width: 376px; height: 28px; font-size: 20px; color: #F2F4F7; text-align: center; }
+.updated { left: 16px; top: 430px; width: 376px; height: 28px; font-size: 18px; text-align: center; }
+.updated-muted { color: #9AA4AF; }
+.updated-warn { color: #FF9A52; }

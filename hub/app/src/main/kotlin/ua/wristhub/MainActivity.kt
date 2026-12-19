@@ -159,7 +159,12 @@ class MainActivity : Activity() {
                         orientation = LinearLayout.VERTICAL
                         addView(ui.label(f.title, 15f)); addView(ui.label(f.note, 12f, ui.muted))
                     }, LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(ui.switch(Lab.raw(this@MainActivity, f.key)) { on -> Lab.set(this@MainActivity, f.key, on); build() })
+                    addView(ui.switch(Lab.raw(this@MainActivity, f.key)) { on ->
+                        Lab.set(this@MainActivity, f.key, on)
+                        // «Бокси» on the watch has its own process: follow the switch.
+                        if (f.key == "boxes") { if (Lab.on(this@MainActivity, "boxes")) BoxesLinkService.start(this@MainActivity) else stopService(Intent(this@MainActivity, BoxesLinkService::class.java)) }
+                        build()
+                    })
                 })
             }
         })
@@ -177,7 +182,7 @@ class MainActivity : Activity() {
     private fun refreshStatus() {
         val ws = WatchStatus.get(this)
         watchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (ws.problem) ui.accent else ui.muted)
-        boxesWatchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (ws.problemFor("boxes")) ui.accent else ui.muted)
+        boxesWatchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (WatchStatus.boxes(this).problemFor("boxes")) ui.accent else ui.muted)
         boxesLine?.text = BoxesStore(this).let { st ->
             ua.wristhub.core.boxes.OpenMonths.list(st.ledger, st.cabinet, java.time.YearMonth.now(ua.wristhub.core.svitlo.OutageCalendar.KYIV))
                 .firstOrNull()?.let { "${ua.wristhub.core.boxes.Boxes.monthName(it.month)}: ${it.status}" } ?: "усе закрито"

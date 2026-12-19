@@ -5,5 +5,7 @@
     <text if="{{tone === 'ok'}}" class="center center-ok">{{center}}</text>
     <text if="{{tone === 'muted'}}" class="center center-muted">{{center}}</text>
     <text class="sub">{{sub}}</text>
-    <text class="hint">{{hint}}</text>
+    <text class="nav">{{nav}}</text>
+    <text if="{{updatedWarn}}" class="updated updated-warn">{{updated}}</text>
+    <text if="{{!updatedWarn}}" class="updated updated-muted">{{updated}}</text>
 </stack>

@@ -1,6 +1,6 @@
 // «Бокси» on the watch: the phone widget's ring, from the WristHub hub. Cached reply first, fresh one on every show.
 import { createHubLink } from '../../common/hublink.js';
-import { buildBoxes, nextIndex, COLORS } from '../../common/boxview.js';
+import { buildBoxes, nextIndex, footer, COLORS } from '../../common/boxview.js';
 import { createClient, timer, loadRaw, saveRaw } from '../../common/platform.js';
 
 var CACHE_KEY = 'boxes.cache';
@@ -13,17 +13,22 @@ TONE[COLORS.ok] = 'ok';
 TONE[COLORS.muted] = 'muted';
 
 export default {
-    data: { center: '', tone: 'muted', sub: '', hint: '' },
+    data: { center: '', tone: 'muted', sub: '', nav: '', updated: '', updatedWarn: false },
     onInit() {
         var self = this;
         this.reply = null;
+        this.at = null; // when the reply came (watch clock)
         this.index = 0;
         this.problem = '';
         this.client = createClient();
         this.link = createHubLink(this.client, timer, REPLY_TIMEOUT_MS);
         loadRaw(CACHE_KEY, function (raw) {
             if (raw && !self.reply) {
-                try { self.reply = JSON.parse(raw); } catch (e) { self.reply = null; }
+                try {
+                    var c = JSON.parse(raw);
+                    self.reply = c && c.reply ? c.reply : c; // the first build cached the bare reply
+                    self.at = c && typeof c.at === 'number' ? c.at : null;
+                } catch (e) { self.reply = null; }
             }
             self.redraw();
         });
@@ -40,11 +45,12 @@ export default {
         this.link.request('boxes', 'boxes.state', {}, function (reply) {
             if (!reply || reply.error) { self.problem = 'хаб: ' + ((reply && reply.error) || 'немає відповіді'); self.redraw(); return; }
             self.reply = reply;
+            self.at = Date.now();
             self.problem = '';
-            saveRaw(CACHE_KEY, JSON.stringify(reply));
+            saveRaw(CACHE_KEY, JSON.stringify({ reply: reply, at: self.at }));
             self.redraw();
         }, function () {
-            self.problem = 'телефон не на зв\'язку';
+            self.problem = 'немає зв\'язку';
             self.redraw();
         });
     },
@@ -60,8 +66,10 @@ export default {
         this.center = v.center;
         this.tone = TONE[v.centerColor] || 'muted';
         this.sub = v.sub;
-        // A link problem first; otherwise where we are among the open months.
-        this.hint = this.problem || (v.count > 1 ? (v.index > 0 ? '‹ ' : '') + (v.index + 1) + ' / ' + v.count + (v.index < v.count - 1 ? ' ›' : '') : '');
+        this.nav = v.count > 1 ? (v.index > 0 ? '‹ ' : '') + (v.index + 1) + ' / ' + v.count + (v.index < v.count - 1 ? ' ›' : '') : '';
+        var f = footer(this.at, new Date(), this.problem);
+        this.updated = f.text;
+        this.updatedWarn = f.warn;
         this.drawRing(v);
     },
     drawRing(v) {
