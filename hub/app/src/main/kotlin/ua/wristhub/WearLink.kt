@@ -69,7 +69,11 @@ class WearLink(private val ctx: Context, private val onMessage: (WatchApp, Strin
     private fun register(d: Device, app: WatchApp) {
         val p2p = HiWear.getP2pClient(ctx).setPeerPkgName(app.pkg).setPeerFingerPrint(app.fingerprint)
         if (d.isConnected) p2p.isAppInstalled(d, app.pkg)
-            .addOnSuccessListener { HubLog.add("${app.pkg} installed on watch: $it"); WatchStatus.update(ctx) { s -> s.copy(appInstalled = it) } }
+            .addOnSuccessListener {
+                HubLog.add("${app.pkg} installed on watch: $it")
+                // The status line speaks for Svitlo; another app missing from the watch is not a problem.
+                if (app.app == "svitlo") WatchStatus.update(ctx) { s -> s.copy(appInstalled = it) }
+            }
             .addOnFailureListener { HubLog.add("isAppInstalled error: ${it.message}") }
         val receiver = Receiver { m: Message ->
             val text = String(m.data ?: ByteArray(0))

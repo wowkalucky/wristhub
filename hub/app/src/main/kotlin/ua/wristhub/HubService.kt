@@ -12,6 +12,7 @@ import ua.wristhub.core.HttpRelay
 import ua.wristhub.core.HubContext
 import ua.wristhub.core.Router
 import ua.wristhub.core.svitlo.SvitloModule
+import ua.wristhub.core.boxes.BoxesModule
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -30,7 +31,7 @@ class HubService : Service() {
         if (relay == null) {
             val r = HttpRelay(UrlConnectionTransport(), PrefsResponseCache(this)) { System.currentTimeMillis() }
             relay = r
-            router = Router(listOf(SvitloModule(PrefsSettingsStore(this))), HubContext(r))
+            router = Router(listOf(SvitloModule(PrefsSettingsStore(this)), BoxesModule(PrefsBoxesSource(this))), HubContext(r))
             relink()
             SvitloJob.schedule(this)
             // The watch comes and goes (Bluetooth, distance): look every 2 minutes, relink when it is back.
