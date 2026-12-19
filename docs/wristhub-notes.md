@@ -7,6 +7,8 @@
   Hub-side fingerprint: `ua.wristhub.svitlo_<base64 of the 65-byte EC public key of the leaf cert>` =
   `ua.wristhub.svitlo_BK2enD4kqdDburQOEFvfqEUk1zM53BW8lA8NlziLOHPJZUXwL+Ap232YgR6rCFDlK06uy31tW3C5WbJDU490tbY=`
   (`openssl x509 -in leaf.pem -noout -pubkey | openssl pkey -pubin -outform DER | tail -c 65 | base64`).
+- Boxes (watch): bundle `ua.wristhub.boxes`, project `watch-boxes/`, the same debug cert as Svitlo (so the same public key in the hub-side fingerprint);
+  profile — its own `.p7b` from AGC. Hub module `boxes`, message `boxes.state`.
 
 ## Build
 - Watch: `cd watch && DEVECO_SDK_HOME=/Applications/DevEco-Studio.app/Contents/sdk /Applications/DevEco-Studio.app/Contents/tools/node/bin/node /Applications/DevEco-Studio.app/Contents/tools/hvigor/bin/hvigorw.js --mode module -p product=default clean assembleHap --no-daemon`

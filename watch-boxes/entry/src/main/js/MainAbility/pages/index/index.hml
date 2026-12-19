@@ -1,0 +1,9 @@
+<stack class="root" onswipe="onSwipe">
+    <canvas ref="ring" class="ring"></canvas>
+    <text if="{{tone === 'text'}}" class="center center-text">{{center}}</text>
+    <text if="{{tone === 'accent'}}" class="center center-accent">{{center}}</text>
+    <text if="{{tone === 'ok'}}" class="center center-ok">{{center}}</text>
+    <text if="{{tone === 'muted'}}" class="center center-muted">{{center}}</text>
+    <text class="sub">{{sub}}</text>
+    <text class="hint">{{hint}}</text>
+</stack>
