@@ -115,7 +115,8 @@ class BoxesActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, 0)
             addView(ui.pill("‹", false) { commitFields(); month = month.minusMonths(1); show() })
             // Tap the month to jump straight to any other one.
-            addView(ui.label(name(key) + (if (s.closed && !s.restored) " · закрито" else "") + " ▾", 18f, bold = true).apply {
+            // The colour says the state: green — closed, accent — still open.
+            addView(ui.label(name(key) + " ▾", 22f, if (s.closed) ui.ok else ui.accent, bold = true).apply {
                 gravity = Gravity.CENTER
                 setOnClickListener { commitFields(); pickMonth(month, "Перейти до місяця") { month = it; show() } }
             }, LinearLayout.LayoutParams(0, -2, 1f))
