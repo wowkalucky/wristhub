@@ -68,8 +68,8 @@ class BoxesWidget : AppWidgetProvider() {
             val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val c = Canvas(bmp)
             c.scale(size / 360f, size / 360f)
-            val oval = RectF(36f, 36f, 324f, 324f)
-            val stroke = 44f
+            val oval = RectF(24f, 24f, 336f, 336f)
+            val stroke = 46f
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke }
             val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
             val boxes = m?.all.orEmpty()
@@ -83,7 +83,7 @@ class BoxesWidget : AppWidgetProvider() {
                     // The box number in the middle of its sector.
                     val a = Math.toRadians((start + sweep / 2).toDouble())
                     t.color = Color.parseColor("#14161A"); t.textSize = 30f; t.typeface = Typeface.DEFAULT_BOLD
-                    c.drawText(b.removePrefix("Б"), (180 + 144 * cos(a)).toFloat(), (180 + 144 * sin(a)).toFloat() + 11f, t)
+                    c.drawText(b.removePrefix("Б"), (180 + 156 * cos(a)).toFloat(), (180 + 156 * sin(a)).toFloat() + 11f, t)
                 }
                 center(c, t, "${m.kwh}", if (m.kwh!! >= 1000) 74f else 92f, TEXT, short[YearMonth.parse(m.month).monthValue - 1])
             } else {
@@ -127,7 +127,7 @@ class BoxesWidget : AppWidgetProvider() {
             val tap = PendingIntent.getActivity(app, 10, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             for (id in ids) {
                 val o = mgr.getAppWidgetOptions(id)
-                val dp = min(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110) - 44, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)).coerceAtLeast(72)
+                val dp = min(o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)).coerceAtLeast(72)
                 val px = min((dp * density).toInt(), MAX_PX)
                 val v = RemoteViews(app.packageName, R.layout.widget_boxes)
                 val bmp = when {
