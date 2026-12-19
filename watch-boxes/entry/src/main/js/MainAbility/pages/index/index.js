@@ -104,13 +104,6 @@ export default {
             ctx.lineTo(CX + 50, CY - 40);
             ctx.stroke();
         }
-        // The lite canvas ignores textAlign and places text from its top-left corner: centre each number by hand
-        // (a digit at 28px is ~16px wide and ~28px tall).
-        ctx.fillStyle = '#14161A';
-        ctx.font = '28px';
-        for (var j = 0; j < v.segments.length; j++) {
-            var t = v.segments[j];
-            if (t.label) ctx.fillText(t.label, CX + R * Math.cos(t.mid) - 8 * t.label.length, CY + R * Math.sin(t.mid) - 14);
-        }
+        // No box numbers on the watch: the lite canvas cannot centre text reliably, and colour says enough.
     }
 };
