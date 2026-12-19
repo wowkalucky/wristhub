@@ -665,7 +665,7 @@ class BoxesActivity : Activity() {
         }
         box.addView(ui.pill("Імпорт відновленої історії…", false, 13f) {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }, IMPORT)
-        })
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Налаштування «Боксів»")
             .setView(android.widget.ScrollView(this).apply { addView(box) })
