@@ -52,6 +52,10 @@ internal fun BoxActivity.renderGarage(body: LinearLayout, report: Boolean) {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(android.widget.ImageView(this@renderGarage).apply { setImageResource(R.mipmap.ic_boxes) }, LinearLayout.LayoutParams(ui.dp(32), ui.dp(32)).apply { rightMargin = ui.dp(8) })
             addView(ui.label("Гараж", 22f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            // A single month: the widget's ring — which boxes' kWh is distributed (green) and which is not (accent).
+            if (level == 0) addView(android.widget.ImageView(this@renderGarage).apply {
+                setImageBitmap(BoxesWidget.ring(ui.dp(104), ua.wristhub.core.boxes.OpenMonths.distribution(l, cabinet, month.toString())))
+            }, LinearLayout.LayoutParams(ui.dp(104), ui.dp(104)))
         })
         val end = rows.lastOrNull()
         body.addView(ui.label("Звірка · $period", 14f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })

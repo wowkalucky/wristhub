@@ -46,6 +46,25 @@ object OpenMonths {
         }
     }
 
+    /**
+     * How a month's kWh is distributed, for the ring in the shared report: open — boxes with no reading yet;
+     * closed — boxes charged by estimate (no reading); restored — boxes marked «≈».
+     */
+    fun distribution(l: Ledger, cabinet: Map<String, Int>, month: String): OpenMonth {
+        val s = l.months.firstOrNull { it.month == month }
+        val active = Boxes.active(l, month)
+        val kwh = s?.totalKwh?.takeIf { it >= 0 } ?: cabinet[month]
+        val missing = active.filter { b ->
+            when {
+                s == null -> true
+                s.restored -> b.id in s.approx
+                s.closed -> b.id in s.estimated
+                else -> s.readings[b.id] == null
+            }
+        }.map { short(it) }
+        return OpenMonth(month, kwh, active.size - missing.size, active.size, missing, false, "", active.map { short(it) })
+    }
+
     /** Ask the cabinet in the background only while an open month still has no kWh, and at most once in 6 hours. */
     fun cabinetDue(l: Ledger, cabinet: Map<String, Int>, lastTryMs: Long, nowMs: Long, now: YearMonth): Boolean =
         nowMs - lastTryMs >= CABINET_EVERY_MS && list(l, cabinet, now).any { it.kwh == null }

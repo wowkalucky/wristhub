@@ -82,4 +82,15 @@ class OpenMonthsTest {
         val own = OpenMonths.applyCabinet(l, previous = mapOf("2026-12" to 33), fresh = mapOf("2026-12" to 35))
         assertEquals(35, own.months.first { it.month == "2026-12" }.totalKwh)
     }
+
+    @Test fun distributionOfAnyMonthForTheReport() {
+        val l = Boxes.close(closedOct.copy(months = closedOct.months + sheet("2026-11", 42, "b1" to 120, "b2" to null)), "2026-11")
+        val nov = OpenMonths.distribution(l, emptyMap(), "2026-11")
+        assertEquals(42, nov.kwh); assertEquals(listOf("Б1", "Б2"), nov.all); assertEquals(listOf("Б2"), nov.missing, "closed: estimated boxes")
+        val open = OpenMonths.distribution(closedOct, mapOf("2026-11" to 50), "2026-11")
+        assertEquals(50, open.kwh); assertEquals(listOf("Б1", "Б2"), open.missing, "open: no readings yet")
+        val restored = closedOct.copy(months = listOf(closedOct.months[0].copy(restored = true, approx = setOf("b1"))))
+        assertEquals(listOf("Б1"), OpenMonths.distribution(restored, emptyMap(), "2026-10").missing, "restored: ≈ boxes")
+        assertEquals(emptyList(), OpenMonths.distribution(closedOct, emptyMap(), "2026-10").missing)
+    }
 }
