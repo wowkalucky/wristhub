@@ -56,7 +56,6 @@ class MainActivity : Activity() {
         ui = Ui(this); window.statusBarColor = ui.bg
         requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR), 1)
         build()
-        startForegroundService(Intent(this, HubService::class.java))
         Updater.schedule(this)
         TarifyJob.schedule(this)
     }
@@ -228,6 +227,9 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Start the hub, or relink it if an update left it without the watch (Health refuses a background start).
+        startForegroundService(Intent(this, HubService::class.java).setAction(HubService.ACTION_WAKE))
+        if (Lab.on(this, "boxes")) BoxesLinkService.start(this)
         HubLog.listener = { runOnUiThread { refreshStatus() } }
         refreshStatus()
     }
