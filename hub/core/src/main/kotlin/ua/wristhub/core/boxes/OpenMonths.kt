@@ -43,6 +43,14 @@ object OpenMonths {
         }
     }
 
+    /** kWh of the [n] months before [month] that have a figure (the sheet's, else the cabinet's), oldest first — the widget's mini chart. */
+    fun history(l: Ledger, cabinet: Map<String, Int>, month: String, n: Int): List<Pair<String, Int>> {
+        val m = YearMonth.parse(month)
+        return (n downTo 1).map { m.minusMonths(it.toLong()).toString() }.mapNotNull { k ->
+            (l.months.firstOrNull { it.month == k }?.totalKwh?.takeIf { it >= 0 } ?: cabinet[k])?.let { k to it }
+        }
+    }
+
     /** Ask the cabinet in the background only while an open month still has no kWh, and at most once in 6 hours. */
     fun cabinetDue(l: Ledger, cabinet: Map<String, Int>, lastTryMs: Long, nowMs: Long, now: YearMonth): Boolean =
         nowMs - lastTryMs >= CABINET_EVERY_MS && list(l, cabinet, now).any { it.kwh == null }

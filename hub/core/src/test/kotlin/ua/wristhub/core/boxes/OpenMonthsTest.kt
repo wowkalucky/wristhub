@@ -81,4 +81,11 @@ class OpenMonthsTest {
         val own = OpenMonths.applyCabinet(l, previous = mapOf("2026-12" to 33), fresh = mapOf("2026-12" to 35))
         assertEquals(35, own.months.first { it.month == "2026-12" }.totalKwh)
     }
+
+    @Test fun historyBeforeAMonthTakesSheetsThenCabinetOldestFirst() {
+        val l = closedOct.copy(months = closedOct.months + sheet("2026-11", 42))
+        val h = OpenMonths.history(l, mapOf("2026-09" to 25, "2026-11" to 50, "2026-12" to 60), "2026-12", 5)
+        assertEquals(listOf("2026-09" to 25, "2026-10" to 30, "2026-11" to 42), h)
+        assertEquals(listOf("2026-10" to 30, "2026-11" to 42), OpenMonths.history(l, mapOf("2026-09" to 25), "2026-12", 2))
+    }
 }
