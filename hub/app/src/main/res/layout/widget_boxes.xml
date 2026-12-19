@@ -7,21 +7,22 @@
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical">
         <TextView android:id="@+id/bw_prev"
-            android:layout_width="40dp" android:layout_height="36dp" android:gravity="center"
+            android:layout_width="30dp" android:layout_height="36dp" android:gravity="center"
             android:text="‹" android:textColor="#F2F4F7" android:textSize="24sp" />
         <TextView android:id="@+id/bw_month"
-            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:gravity="center" android:textColor="#F2F4F7" android:textSize="15sp" android:textStyle="bold"
-            android:maxLines="1" android:ellipsize="end" />
+            android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="22dp" android:gravity="center" android:textColor="#F2F4F7" android:textStyle="bold" android:maxLines="1"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="15sp" />
         <TextView android:id="@+id/bw_next"
-            android:layout_width="40dp" android:layout_height="36dp" android:gravity="center"
+            android:layout_width="30dp" android:layout_height="36dp" android:gravity="center"
             android:text="›" android:textColor="#F2F4F7" android:textSize="24sp" />
     </LinearLayout>
     <TextView android:id="@+id/bw_kwh"
-        android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:textColor="#FF7A1A" android:textSize="30sp" android:textStyle="bold" android:maxLines="1" />
+        android:layout_width="match_parent" android:layout_height="40dp" android:gravity="center"
+        android:textColor="#FF7A1A" android:textStyle="bold" android:maxLines="1"
+        android:autoSizeTextType="uniform" android:autoSizeMinTextSize="16sp" android:autoSizeMaxTextSize="30sp" />
     <TextView android:id="@+id/bw_status"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:gravity="center" android:textColor="#9AA4AF" android:textSize="13sp"
-        android:maxLines="2" android:ellipsize="end" android:paddingTop="2dp" />
+        android:gravity="center" android:textColor="#9AA4AF" android:textSize="12sp"
+        android:maxLines="3" android:ellipsize="end" android:paddingTop="2dp" />
 </LinearLayout>

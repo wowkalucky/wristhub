@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/bwp_root"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center"
+    android:background="@drawable/widget_bg" android:padding="10dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/bw_prev_p"
+            android:layout_width="30dp" android:layout_height="36dp" android:gravity="center"
+            android:text="" android:textColor="#F2F4F7" android:textSize="24sp" />
+        <TextView android:id="@+id/bw_month_p"
+            android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="22dp" android:gravity="center" android:textColor="#F2F4F7" android:textStyle="bold" android:maxLines="1"
+            android:autoSizeTextType="uniform" android:text="грудень 2026 · 1/2" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="15sp" />
+        <TextView android:id="@+id/bw_next_p"
+            android:layout_width="30dp" android:layout_height="36dp" android:gravity="center"
+            android:text="›" android:textColor="#F2F4F7" android:textSize="24sp" />
+    </LinearLayout>
+    <TextView android:id="@+id/bw_kwh_p"
+        android:layout_width="match_parent" android:layout_height="40dp" android:gravity="center"
+        android:textColor="#FF7A1A" android:textStyle="bold" android:maxLines="1"
+        android:autoSizeTextType="uniform" android:text="412 кВт·год" android:autoSizeMinTextSize="16sp" android:autoSizeMaxTextSize="30sp" />
+    <TextView android:id="@+id/bw_status_p"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:gravity="center" android:text="не подали: Б2, Б4" android:textColor="#9AA4AF" android:textSize="12sp"
+        android:maxLines="3" android:ellipsize="end" android:paddingTop="2dp" />
+</LinearLayout>
