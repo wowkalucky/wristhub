@@ -426,7 +426,7 @@ class SvitloActivity : Activity() {
         box.addView(ui.label(w.line(), 14f, if (w.problem) ui.warn else ui.text).apply { setPadding(0, ui.dp(4), 0, 0) })
         box.addView(ui.label(w.exchangeLine(System.currentTimeMillis(), ua.wristhub.core.svitlo.OutageCalendar.KYIV) + " · через Wear Engine", 12f, ui.muted))
         if (w.auth != true) box.addView(ui.pill("Дозволити Wear Engine", false, 14f) {
-            WearLink(this) { _, _, _ -> }.requestAuth { ok ->
+            WearLink(this, emptyList()) { _, _, _ -> }.requestAuth { ok ->
                 // The service's link was started before approval: rebuild it now.
                 if (ok) startForegroundService(Intent(this, HubService::class.java).setAction(HubService.ACTION_RELINK))
             }

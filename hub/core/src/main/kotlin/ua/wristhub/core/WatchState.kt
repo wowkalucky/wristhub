@@ -17,12 +17,17 @@ data class WatchState(
     val connected: Boolean = false,
     val appInstalled: Boolean? = null,
     val lastExchangeMs: Long? = null,
+    val others: Map<String, Boolean> = emptyMap(), // other watch apps (not Svitlo): installed or not
 ) {
     /** «HUAWEI WATCH FIT 4 Pro-1A2» → «HUAWEI WATCH FIT 4 Pro»: the tail is a per-device id. */
     val shortName: String? get() = device?.replace(Regex("-[0-9A-Fa-f]{2,6}$"), "")
 
     val needsAuth: Boolean get() = auth == false
     val problem: Boolean get() = auth != true || device == null || !connected || appInstalled == false
+
+    /** The same for another watch app: the watch itself, then whether that app is on it. */
+    fun problemFor(app: String): Boolean =
+        auth != true || device == null || !connected || (if (app == "svitlo") appInstalled == false else others[app] == false)
 
     fun line(): String = when {
         auth == false -> "Wear Engine не дозволено"

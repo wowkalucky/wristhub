@@ -31,10 +31,12 @@ fun errorPayload(code: String): JsonObject = buildJsonObject { put("error", Json
 class Router(modules: List<HubModule>, private val ctx: HubContext) {
     private val byApp = modules.associateBy { it.app }
 
-    /** [peerApp] = the registered watch app the message came from; an envelope may only speak for it. */
+    /** [peerApp] = the watch app whose receiver got the message; it handles only envelopes addressed to it, others stay unanswered. */
     fun dispatch(text: String, peerApp: String? = null, send: (String) -> Unit) {
         val env = Envelope.parse(text) ?: return
-        val module = byApp[env.app]?.takeIf { peerApp == null || peerApp == env.app }
+        // Wear Engine delivers every message to every registered app's receiver: answer only in the addressed one.
+        if (peerApp != null && peerApp != env.app) return
+        val module = byApp[env.app]
         val reply: (JsonObject) -> Unit = { send(env.reply(it).encode()) }
         when {
             module == null -> reply(errorPayload("unknown-app"))

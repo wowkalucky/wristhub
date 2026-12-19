@@ -21,7 +21,7 @@ class GuideTest {
     }
 
     @Test fun helpSectionsInOrder() {
-        assertEquals(listOf("about", "setup", "ring", "days", "refresh", "calendar", "shortcut", "trouble"), Guide.help.map { it.id })
+        assertEquals(listOf("about", "setup", "ring", "days", "refresh", "watch", "calendar", "shortcut", "trouble"), Guide.help.map { it.id })
         assertEquals("ring", Guide.help.single { it.id == "ring" }.illustration)
         assertEquals("rows", Guide.help.single { it.id == "days" }.illustration)
         Guide.help.forEach { assertTrue(it.title.isNotBlank() && it.paragraphs.isNotEmpty() && it.paragraphs.all { p -> p.isNotBlank() }, it.id) }

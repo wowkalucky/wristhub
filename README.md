@@ -39,9 +39,26 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 
 **Лабораторія** — 7 taps on the version line on the hub screen reveal switches for personal and experimental features (the hub log lives there).
 
+**Бокси** (Lab) — splits a shared garage's electricity bill between boxes: the total kWh from the utility's customer cabinet, each box's sub-meter reading, payments and balances; a picture of the month for the group chat. Home-screen widget and a watch app with the same ring: one sector per box — green when its reading is in, orange when not; an orange «?» while the cabinet has no kWh for the month yet.
+
 **Svitlo on the watch** (HUAWEI WATCH FIT 4 Pro, HarmonyOS lite wearable, API 23)
 - The same ring with the current state; swipe for tomorrow; cached data with a staleness marker when the phone is unreachable.
 - Gets data from WristHub over Wear Engine P2P messaging (see *Status*).
+
+**Бокси on the watch** — the widget's ring; swipe between open months; «оновлено HH:mm».
+
+### How fresh the data is
+
+| Link | When |
+|---|---|
+| Svitlo: utility site → phone | hourly in the background (WorkManager), and on opening the screen if older than 15 min |
+| Svitlo: phone → watch | when the watch app is opened and its data is older than 15 min, then hourly while it stays open |
+| Тарифи: price sites → phone | daily |
+| Бокси: utility cabinet → phone | on opening «Бокси»; in the background only while an open month still has no kWh (from the 1st of the next month), at most every 6 h; none after a wrong password, a 3 h pause after a lock or an error |
+| Бокси: phone → widget | on leaving «Бокси», when cabinet kWh arrive, after reboot, every 30 min |
+| Бокси: phone → watch | every time the watch app is opened (answered from what the phone already knows — the watch never waits for the cabinet) |
+
+A watch app receives only while it is open (sends to a closed app return 206). The watch shows its last data with «немає зв'язку» when the phone does not answer.
 
 ## Status
 
@@ -52,6 +69,7 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 | Updates from GitHub Releases + «Оновлено до X» changelog | ✅ working |
 | Watch app UI, cache, protocol | ✅ installed and running on a WATCH FIT 4 Pro |
 | Watch ↔ phone link (Wear Engine) | ✅ working (Huawei approved the permission on 2026-12-16) |
+| Бокси: phone, widget, watch app | ✅ working (Lab) |
 
 Huawei grants Wear Engine per app ID after a manual review (screenshots / UX diagram and a usage period are required for apps not on AppGallery). Until then the watch shows «немає зв’язку» and the calendar path is the way outages reach the wrist.
 
@@ -70,7 +88,8 @@ Huawei grants Wear Engine per app ID after a manual review (screenshots / UX dia
                                          └─ CalendarSync → «Світло» calendar → Huawei Health → watch
 ```
 
-- **Envelope protocol** (`v`, `app`, `id`, `type`, `payload`): each watch micro-app talks to its own module in the hub. The router checks that the envelope's `app` matches the watch app that actually sent it.
+- **Envelope protocol** (`v`, `app`, `id`, `type`, `payload`): each watch micro-app talks to its own module in the hub. A receiver answers only envelopes addressed to its own watch app.
+- **One watch app per phone process.** HiWear's `P2pClient` is a per-process singleton that hears only the peer set last, so Svitlo is served by `HubService` and «Бокси» by `BoxesLinkService` in a separate `:boxes` process, each with its own client.
 - **HttpRelay** only lets a module reach its own hosts, and serves the last good response (marked `fromCache` with its original timestamp) when offline.
 - **Core logic is pure Kotlin** (`hub/core`) and mirrors the watch JS (`watch/.../common`) rule for rule, with shared fixtures: schedule parsing (midnight-crossing slots, overlaps), current state, ring model, calendar diffing (DST-safe wall-clock times, only our own future events are touched).
 
@@ -79,6 +98,7 @@ Huawei grants Wear Engine per app ID after a manual review (screenshots / UX dia
 ```
 watch/            HarmonyOS lite-wearable JS app (bundle ua.wristhub.svitlo), built with DevEco Studio / hvigor
   entry/src/main/js/MainAbility/common/   schedule, state, ring, view, cache, envelope, hub link
+watch-boxes/      «Бокси» watch app (bundle ua.wristhub.boxes): ring view + the same envelope / hub link
 test/             Node tests for the watch logic (node --test)
 hub/              Android app (Gradle, Kotlin)
   core/           pure Kotlin: envelope, router, HTTP relay, Svitlo parsing/state/screen model, calendar diff (+ tests)
@@ -124,6 +144,8 @@ Hard-won, not documented anywhere obvious (details in [`docs/wristhub-notes.md`]
 - **No `RegExp`.** A single regex literal in page JS makes the install fail with the opaque *error 34 «Internal error»*. There is a test that forbids regex in watch code.
 - **Never name a page method `render` or `styleSheet`.** The loader overwrites them; you get a `TypeError` and a blank page.
 - **No Bluetooth JS module** (`system.bluetooth`, `ohos.bluetooth*` are all undefined) — Wear Engine is the only data path; there is no BLE side channel.
+- **The canvas drops arcs with a negative angle** — keep `arc()` angles within 0..2π (split an arc that crosses 3 o'clock); the font has no `✓`.
+- **One Wear Engine P2P client per phone process** — two watch apps need two processes on the phone.
 - Caches live in `@system.file` (`internal://app/…`) rather than `@system.storage`, which is meant for small key/value pairs.
 - On the WATCH FIT 4 Pro third-party apps cannot add watch-face complications or widgets; the bottom button's single press can be mapped to the app.
 

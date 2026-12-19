@@ -12,7 +12,11 @@ import com.huawei.wearengine.p2p.SendCallback
 import java.util.concurrent.Executors
 
 /** Wear Engine glue: auth, device discovery, one P2P client per registered watch app; keeps [WatchStatus] current. */
-class WearLink(private val ctx: Context, private val onMessage: (WatchApp, String, (String) -> Unit) -> Unit) {
+/**
+ * [apps]: the watch apps this link serves. HiWear's P2pClient is one object per process and hears only the peer set last,
+ * so each process links exactly one watch app (Svitlo in the hub service, «Бокси» in [BoxesLinkService]).
+ */
+class WearLink(private val ctx: Context, private val apps: List<WatchApp>, private val onMessage: (WatchApp, String, (String) -> Unit) -> Unit) {
     private val io = Executors.newSingleThreadExecutor()
     private val clients = HashMap<String, Pair<P2pClient, Receiver>>()
     var device: Device? = null
@@ -60,7 +64,7 @@ class WearLink(private val ctx: Context, private val onMessage: (WatchApp, Strin
                 WatchStatus.update(ctx) { it.copy(auth = true, device = d?.name, connected = d?.isConnected == true) }
                 if (d == null) { HubLog.add("no bonded wearable"); return@addOnSuccessListener }
                 device = d
-                WatchApps.all.forEach { register(d, it) }
+                apps.forEach { register(d, it) }
                 ready = d.isConnected
             }
             .addOnFailureListener { HubLog.add("bondedDevices error: ${it.message}"); noteFailure(it) }
@@ -68,8 +72,13 @@ class WearLink(private val ctx: Context, private val onMessage: (WatchApp, Strin
 
     private fun register(d: Device, app: WatchApp) {
         val p2p = HiWear.getP2pClient(ctx).setPeerPkgName(app.pkg).setPeerFingerPrint(app.fingerprint)
+        HubLog.add("p2p client for ${app.app}: #${System.identityHashCode(p2p)}")
         if (d.isConnected) p2p.isAppInstalled(d, app.pkg)
-            .addOnSuccessListener { HubLog.add("${app.pkg} installed on watch: $it"); WatchStatus.update(ctx) { s -> s.copy(appInstalled = it) } }
+            .addOnSuccessListener {
+                HubLog.add("${app.pkg} installed on watch: $it")
+                // The status line speaks for Svitlo; another app missing from the watch is not a problem.
+                WatchStatus.update(ctx) { s -> if (app.app == "svitlo") s.copy(appInstalled = it) else s.copy(others = s.others + (app.app to it)) }
+            }
             .addOnFailureListener { HubLog.add("isAppInstalled error: ${it.message}") }
         val receiver = Receiver { m: Message ->
             val text = String(m.data ?: ByteArray(0))
@@ -98,7 +107,7 @@ class WearLink(private val ctx: Context, private val onMessage: (WatchApp, Strin
     fun probe(sizes: List<Int>) {
         val d = device ?: run { HubLog.add("probe: no watch"); return }
         val (p2p, _) = clients.values.firstOrNull() ?: run { HubLog.add("probe: not linked"); return }
-        val app = WatchApps.all.first()
+        val app = apps.first()
         fun next(i: Int) {
             if (i >= sizes.size) return
             val head = "{\"v\":1,\"app\":\"${app.app}\",\"id\":\"probe-${sizes[i]}\",\"type\":\"probe\",\"payload\":{\"pad\":\""

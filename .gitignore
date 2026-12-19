@@ -13,3 +13,4 @@ signing/
 watch/build.log
 .DS_Store
 dist/
+watch-boxes/build.log

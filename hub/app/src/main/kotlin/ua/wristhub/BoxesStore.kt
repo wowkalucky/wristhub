@@ -62,6 +62,14 @@ class BoxesStore(ctx: Context) {
         set(v) = p.edit().putString("cabinet", v.entries.joinToString(";") { "${it.key}=${it.value}" }).apply()
 }
 
+/** The watch's «Бокси» reads the same ledger and cabinet totals as the widget. */
+class PrefsBoxesSource(private val ctx: Context) : ua.wristhub.core.boxes.BoxesSource {
+    override fun enabled() = Lab.on(ctx, "boxes")
+    override fun ledger() = BoxesStore(ctx).ledger
+    override fun cabinet() = BoxesStore(ctx).cabinet
+    override fun now(): java.time.YearMonth = java.time.YearMonth.now(ua.wristhub.core.svitlo.OutageCalendar.KYIV)
+}
+
 /** Background cabinet check for the widget: only while an open month waits for its kWh, at most every 6 h, never past a lock or a wrong password. */
 object BoxesJob {
     fun run(ctx: Context) {

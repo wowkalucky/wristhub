@@ -12,6 +12,7 @@ import ua.wristhub.core.HttpRelay
 import ua.wristhub.core.HubContext
 import ua.wristhub.core.Router
 import ua.wristhub.core.svitlo.SvitloModule
+import ua.wristhub.core.boxes.BoxesModule
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -30,12 +31,13 @@ class HubService : Service() {
         if (relay == null) {
             val r = HttpRelay(UrlConnectionTransport(), PrefsResponseCache(this)) { System.currentTimeMillis() }
             relay = r
-            router = Router(listOf(SvitloModule(PrefsSettingsStore(this))), HubContext(r))
+            router = Router(listOf(SvitloModule(PrefsSettingsStore(this)), BoxesModule(PrefsBoxesSource(this))), HubContext(r))
             relink()
             SvitloJob.schedule(this)
             // The watch comes and goes (Bluetooth, distance): look every 2 minutes, relink when it is back.
             worker.scheduleWithFixedDelay({ tick() }, 2, 2, TimeUnit.MINUTES)
             worker.execute { SvitloJob.run(this) }
+            if (Lab.on(this, "boxes")) BoxesLinkService.start(this)
             HubLog.add("hub service started")
         } else when (intent?.action) {
             ACTION_SYNC -> {
@@ -59,7 +61,7 @@ class HubService : Service() {
         val r = router ?: return
         try {
             link?.stop()
-            link = WearLink(this) { peer, text, send -> r.dispatch(text, peer.app, send) }.also { it.start() }
+            link = WearLink(this, WatchApps.all.filter { it.app == "svitlo" }) { peer, text, send -> r.dispatch(text, peer.app, send) }.also { it.start() }
         } catch (e: Exception) {
             HubLog.add("wear link: ${e.message}")
         }

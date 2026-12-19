@@ -54,6 +54,7 @@ class BoxesActivity : Activity() {
                 setCompoundDrawablesRelative(getDrawable(R.mipmap.ic_boxes)!!.apply { setBounds(0, 0, ui.dp(20), ui.dp(20)) }, null, null, null)
                 compoundDrawablePadding = ui.dp(2)
             })
+            addView(ui.label("?", 22f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4)); contentDescription = "Інструкція"; setOnClickListener { SvitloHelpActivity.open(this@BoxesActivity, null, SvitloHelpActivity.TOPIC_BOXES) } })
             addView(ui.label("⚙", 24f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4)); setOnClickListener { settings() } })
         })
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -115,7 +116,8 @@ class BoxesActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, 0)
             addView(ui.pill("‹", false) { commitFields(); month = month.minusMonths(1); show() })
             // Tap the month to jump straight to any other one.
-            addView(ui.label(name(key) + (if (s.closed && !s.restored) " · закрито" else "") + " ▾", 18f, bold = true).apply {
+            // The colour says the state: green — closed, accent — still open.
+            addView(ui.label(name(key) + " ▾", 22f, if (s.closed) ui.ok else ui.accent, bold = true).apply {
                 gravity = Gravity.CENTER
                 setOnClickListener { commitFields(); pickMonth(month, "Перейти до місяця") { month = it; show() } }
             }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -665,7 +667,7 @@ class BoxesActivity : Activity() {
         }
         box.addView(ui.pill("Імпорт відновленої історії…", false, 13f) {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }, IMPORT)
-        })
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Налаштування «Боксів»")
             .setView(android.widget.ScrollView(this).apply { addView(box) })

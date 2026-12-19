@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 // The watch's lite JS engine has no RegExp: a page that contains one fails to install
 // with DevEco Assistant error 34 «Internal error» (bisected on WATCH FIT 4 Pro, 2026-12-10).
-const ROOT = new URL('../watch/entry/src/main/js/', import.meta.url).pathname;
+const ROOTS = ['../watch/entry/src/main/js/', '../watch-boxes/entry/src/main/js/'].map((r) => new URL(r, import.meta.url).pathname);
 
 function jsFiles(dir) {
   return readdirSync(dir).flatMap((n) => {
@@ -21,7 +21,7 @@ function stripComments(src) {
 const REGEX_LITERAL = /(^|[=(,:!&|?;{}\[]|return)\s*\/(?![/*])(\\.|[^/\n])+\/[gimsuy]*/m;
 
 test('watch JS uses no regular expressions (lite engine lacks RegExp)', () => {
-  const files = jsFiles(ROOT);
+  const files = ROOTS.flatMap(jsFiles);
   assert.ok(files.length > 5);
   for (const f of files) {
     const src = stripComments(readFileSync(f, 'utf8'));
@@ -38,7 +38,7 @@ export function reservedKeysIn(src) {
 }
 
 test('watch pages do not define loader-reserved keys (render, styleSheet)', () => {
-  const pages = jsFiles(join(ROOT, 'MainAbility/pages'));
+  const pages = ROOTS.flatMap((r) => jsFiles(join(r, 'MainAbility/pages')));
   assert.ok(pages.length > 0);
   for (const f of pages) assert.deepEqual(reservedKeysIn(stripComments(readFileSync(f, 'utf8'))), [], f);
   assert.deepEqual(reservedKeysIn('export default {\n    render() {}\n};'), ['render']);
