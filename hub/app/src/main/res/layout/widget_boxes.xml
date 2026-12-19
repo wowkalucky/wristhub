@@ -21,9 +21,6 @@
         android:layout_width="match_parent" android:layout_height="40dp" android:gravity="center"
         android:textColor="#FF7A1A" android:textStyle="bold" android:maxLines="1"
         android:autoSizeTextType="uniform" android:autoSizeMinTextSize="16sp" android:autoSizeMaxTextSize="30sp" />
-    <ImageView android:id="@+id/bw_chart"
-        android:layout_width="match_parent" android:layout_height="64dp"
-        android:scaleType="fitCenter" android:visibility="gone" android:contentDescription="кВт·год попередніх місяців" />
     <TextView android:id="@+id/bw_status"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:gravity="center" android:textColor="#9AA4AF" android:textSize="11sp"

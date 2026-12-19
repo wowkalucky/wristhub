@@ -6,12 +6,11 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.DashPathEffect
-import android.graphics.Paint
-import android.graphics.RectF
+import android.graphics.Typeface
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.View
 import android.widget.RemoteViews
 import ua.wristhub.core.boxes.Boxes
@@ -46,40 +45,18 @@ class BoxesWidget : AppWidgetProvider() {
         private fun broadcast(ctx: Context, action: String, code: Int) = PendingIntent.getBroadcast(ctx, code,
             Intent(ctx, BoxesWidget::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-        private val short = arrayOf("січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру")
-
-        /** Bars of the previous months (muted, kWh above) and a dashed accent slot with «?» for the month still waiting. */
-        fun waitingChart(prev: List<Pair<String, Int>>, month: String): Bitmap {
-            val w = 600; val h = 208
-            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val c = Canvas(bmp)
-            val slots = prev.size + 1
-            val slot = w / 6f
-            val left = (w - slot * slots) / 2
-            val labelH = 34f; val numH = 30f
-            val top = numH + 4f; val bottom = h - labelH - 4f
-            val max = (prev.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
-            val avg = if (prev.isEmpty()) max / 2f else prev.map { it.second }.average().toFloat()
-            fun barTop(v: Float) = bottom - (bottom - top) * (v / max).coerceIn(0.08f, 1f)
-            val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#3A414A") }
-            val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#9AA4AF"); textSize = 24f; textAlign = Paint.Align.CENTER }
-            val bw = slot * 0.56f
-            prev.forEachIndexed { i, (m, kwh) ->
-                val cx = left + slot * i + slot / 2
-                val t = barTop(kwh.toFloat())
-                c.drawRoundRect(RectF(cx - bw / 2, t, cx + bw / 2, bottom), 8f, 8f, bar)
-                c.drawText("$kwh", cx, t - 8f, text)
-                c.drawText(short[YearMonth.parse(m).monthValue - 1], cx, h - 8f, text)
+        /** «Б1 Б2 Б3» with the boxes whose kWh is not distributed yet (no reading) in accent, the rest muted. */
+        fun boxesLine(all: List<String>, missing: List<String>): CharSequence {
+            val b = SpannableStringBuilder()
+            all.forEachIndexed { i, name ->
+                if (i > 0) b.append("  ")
+                val start = b.length
+                b.append(name)
+                val miss = name in missing
+                b.setSpan(ForegroundColorSpan(Color.parseColor(if (miss) "#FF7A1A" else "#5C6670")), start, b.length, 0)
+                if (miss) b.setSpan(StyleSpan(Typeface.BOLD), start, b.length, 0)
             }
-            val accent = Color.parseColor("#FF7A1A")
-            val cx = left + slot * prev.size + slot / 2
-            val t = barTop(avg)
-            c.drawRoundRect(RectF(cx - bw / 2, t, cx + bw / 2, bottom), 8f, 8f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = accent; style = Paint.Style.STROKE; strokeWidth = 4f; pathEffect = DashPathEffect(floatArrayOf(12f, 8f), 0f)
-            })
-            c.drawText("?", cx, (t + bottom) / 2 + 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent; textSize = 44f; textAlign = Paint.Align.CENTER; isFakeBoldText = true })
-            c.drawText(short[YearMonth.parse(month).monthValue - 1], cx, h - 8f, Paint(text).apply { color = accent; isFakeBoldText = true })
-            return bmp
+            return b.append("\nне розподілено: ${missing.size}")
         }
 
         /** Redraws every placed widget. Cheap no-op when none are placed. */
@@ -109,15 +86,9 @@ class BoxesWidget : AppWidgetProvider() {
                     val m = open[i]
                     month = m.month
                     v.setTextViewText(R.id.bw_month, Boxes.monthName(m.month)) // ‹ › already say there are more
-                    if (m.kwh != null) {
-                        v.setTextViewText(R.id.bw_kwh, "${m.kwh} кВт·год")
-                        v.setViewVisibility(R.id.bw_kwh, View.VISIBLE); v.setViewVisibility(R.id.bw_chart, View.GONE)
-                    } else {
-                        // No figure yet: the months before it, and an empty slot where this one will land.
-                        v.setImageViewBitmap(R.id.bw_chart, waitingChart(OpenMonths.history(store.ledger, store.cabinet, m.month, 5), m.month))
-                        v.setViewVisibility(R.id.bw_kwh, View.GONE); v.setViewVisibility(R.id.bw_chart, View.VISIBLE)
-                    }
-                    v.setTextViewText(R.id.bw_status, m.status)
+                    // No figure yet: a big accent «?»; with a figure, the boxes not distributed are named explicitly.
+                    v.setTextViewText(R.id.bw_kwh, "${m.kwh ?: "?"} кВт·год")
+                    v.setTextViewText(R.id.bw_status, if (m.kwh != null && m.missing.isNotEmpty()) boxesLine(m.all, m.missing) else m.status)
                     v.setViewVisibility(R.id.bw_prev, if (i > 0) View.VISIBLE else View.INVISIBLE)
                     v.setViewVisibility(R.id.bw_next, if (i < open.lastIndex) View.VISIBLE else View.INVISIBLE)
                     v.setOnClickPendingIntent(R.id.bw_prev, broadcast(app, ACTION_PREV, 11))

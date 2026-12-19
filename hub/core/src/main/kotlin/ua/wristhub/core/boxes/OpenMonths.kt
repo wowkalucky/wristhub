@@ -2,10 +2,13 @@ package ua.wristhub.core.boxes
 
 import java.time.YearMonth
 
-/** A month still waiting to be closed, as the home-screen widget shows it. [kwh]: the sheet's total, else the cabinet's; null = not known yet. */
+/**
+ * A month still waiting to be closed, as the home-screen widget shows it. [kwh]: the sheet's total, else the cabinet's; null = not known yet.
+ * [all]: the live boxes («Б1»…), [missing]: those without a reading — their kWh is not distributed yet.
+ */
 data class OpenMonth(
     val month: String, val kwh: Int?, val reported: Int, val boxes: Int, val missing: List<String>,
-    val ready: Boolean, val status: String,
+    val ready: Boolean, val status: String, val all: List<String> = emptyList(),
 )
 
 object OpenMonths {
@@ -39,15 +42,7 @@ object OpenMonths {
                 i > 0 -> "усі подали · спершу закрий ${Boxes.monthName(months[0])}"
                 else -> "усі подали — можна закривати"
             }
-            OpenMonth(m, kwh, active.size - missing.size, active.size, missing, ready, status)
-        }
-    }
-
-    /** kWh of the [n] months before [month] that have a figure (the sheet's, else the cabinet's), oldest first — the widget's mini chart. */
-    fun history(l: Ledger, cabinet: Map<String, Int>, month: String, n: Int): List<Pair<String, Int>> {
-        val m = YearMonth.parse(month)
-        return (n downTo 1).map { m.minusMonths(it.toLong()).toString() }.mapNotNull { k ->
-            (l.months.firstOrNull { it.month == k }?.totalKwh?.takeIf { it >= 0 } ?: cabinet[k])?.let { k to it }
+            OpenMonth(m, kwh, active.size - missing.size, active.size, missing, ready, status, active.map { short(it) })
         }
     }
 
