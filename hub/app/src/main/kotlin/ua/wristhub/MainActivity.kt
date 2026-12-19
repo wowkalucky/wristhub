@@ -14,6 +14,8 @@ class MainActivity : Activity() {
     private lateinit var ui: Ui
     private lateinit var log: TextView
     private var watchMark: android.widget.ImageView? = null
+    private var boxesWatchMark: android.widget.ImageView? = null
+    private var boxesLine: TextView? = null
     private lateinit var svitloLine: TextView
     private lateinit var tarifyLine: TextView
     private lateinit var updateLine: TextView
@@ -112,8 +114,15 @@ class MainActivity : Activity() {
             addView(android.widget.ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_boxes) }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { rightMargin = ui.dp(12) })
             val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
             col.addView(ui.label("Бокси", 16f, bold = true))
-            col.addView(ui.label("лабораторія · розподіл рахунку гаража", 13f, ui.muted))
+            boxesLine = ui.label("", 13f, ui.muted); col.addView(boxesLine)
             addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            // Lab flask, then the watch part — tinted like Svitlo's.
+            addView(android.widget.ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_flask); contentDescription = "Лабораторія"
+                imageTintList = android.content.res.ColorStateList.valueOf(ui.muted)
+            }, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(8) })
+            boxesWatchMark = android.widget.ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_watch); contentDescription = "Годинник" }
+            addView(boxesWatchMark, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(10) })
             addView(ui.label("›", 26f, ui.muted))
             setOnClickListener { startActivity(Intent(this@MainActivity, BoxesActivity::class.java)) }
         })
@@ -166,7 +175,13 @@ class MainActivity : Activity() {
     }
 
     private fun refreshStatus() {
-        watchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (WatchStatus.get(this).problem) ui.accent else ui.muted)
+        val ws = WatchStatus.get(this)
+        watchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (ws.problem) ui.accent else ui.muted)
+        boxesWatchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (ws.problemFor("boxes")) ui.accent else ui.muted)
+        boxesLine?.text = BoxesStore(this).let { st ->
+            ua.wristhub.core.boxes.OpenMonths.list(st.ledger, st.cabinet, java.time.YearMonth.now(ua.wristhub.core.svitlo.OutageCalendar.KYIV))
+                .firstOrNull()?.let { "${ua.wristhub.core.boxes.Boxes.monthName(it.month)}: ${it.status}" } ?: "усе закрито"
+        }
         val store = SvitloStore(this)
         svitloLine.text = when {
             PrefsSettingsStore(this).get() == null -> "не налаштовано"

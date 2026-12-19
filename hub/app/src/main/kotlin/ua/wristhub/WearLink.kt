@@ -72,7 +72,7 @@ class WearLink(private val ctx: Context, private val onMessage: (WatchApp, Strin
             .addOnSuccessListener {
                 HubLog.add("${app.pkg} installed on watch: $it")
                 // The status line speaks for Svitlo; another app missing from the watch is not a problem.
-                if (app.app == "svitlo") WatchStatus.update(ctx) { s -> s.copy(appInstalled = it) }
+                WatchStatus.update(ctx) { s -> if (app.app == "svitlo") s.copy(appInstalled = it) else s.copy(others = s.others + (app.app to it)) }
             }
             .addOnFailureListener { HubLog.add("isAppInstalled error: ${it.message}") }
         val receiver = Receiver { m: Message ->
