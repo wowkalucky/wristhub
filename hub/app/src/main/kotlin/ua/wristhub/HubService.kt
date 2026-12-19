@@ -45,6 +45,8 @@ class HubService : Service() {
                 worker.execute { SvitloJob.run(this, rebuild) }
             }
             ACTION_RELINK -> worker.execute { relink() }
+            // Opening WristHub: after an update the service may have started in the background, when Health refused it.
+            ACTION_WAKE -> worker.execute { if (link?.ready != true) { HubLog.add("relink on open"); relink() } }
             ACTION_PROBE -> link?.probe(listOf(1024, 2048, 4096, 8192, 16384))
         }
         return START_STICKY
@@ -81,6 +83,7 @@ class HubService : Service() {
         const val ACTION_SYNC = "ua.wristhub.SYNC"
         const val EXTRA_REBUILD = "rebuild"
         const val ACTION_RELINK = "ua.wristhub.RELINK"
+        const val ACTION_WAKE = "ua.wristhub.WAKE"
         const val ACTION_PROBE = "ua.wristhub.PROBE"
     }
 

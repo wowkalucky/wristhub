@@ -30,7 +30,7 @@ class BoxesLinkService : Service() {
             relink()
             worker.scheduleWithFixedDelay({ tick() }, 2, 2, TimeUnit.MINUTES)
             HubLog.add("boxes link service started")
-        }
+        } else if (link?.ready != true) worker.execute { HubLog.add("boxes relink on open"); relink() } // see HubService.ACTION_WAKE
         return START_STICKY
     }
 
