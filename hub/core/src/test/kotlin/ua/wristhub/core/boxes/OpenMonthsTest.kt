@@ -93,4 +93,18 @@ class OpenMonthsTest {
         assertEquals(listOf("Б1"), OpenMonths.distribution(restored, emptyMap(), "2026-10").missing, "restored: ≈ boxes")
         assertEquals(emptyList(), OpenMonths.distribution(closedOct, emptyMap(), "2026-10").missing)
     }
+
+    @Test fun theRunningMonthCountsOnceItHasData() {
+        val typed = closedOct.copy(months = closedOct.months + sheet("2026-11", 42))
+        assertEquals(listOf("2026-11"), OpenMonths.list(typed, emptyMap(), YearMonth.of(2026, 11)).map { it.month }, "kWh typed in")
+        val reading = closedOct.copy(months = closedOct.months + sheet("2026-11", -1, "b1" to 120))
+        assertEquals(listOf("2026-11"), OpenMonths.list(reading, emptyMap(), YearMonth.of(2026, 11)).map { it.month }, "a reading in")
+        val blank = closedOct.copy(months = closedOct.months + sheet("2026-11", -1, "b1" to null))
+        assertEquals(emptyList(), OpenMonths.list(blank, emptyMap(), YearMonth.of(2026, 11)), "an empty sheet is not a month to chase")
+    }
+
+    @Test fun theCabinetIsNotAskedForTheRunningMonth() {
+        val reading = closedOct.copy(months = closedOct.months + sheet("2026-11", -1, "b1" to 120))
+        assertFalse(OpenMonths.cabinetDue(reading, emptyMap(), lastTryMs = 0, nowMs = 10 * 3600_000L, now = YearMonth.of(2026, 11)))
+    }
 }
