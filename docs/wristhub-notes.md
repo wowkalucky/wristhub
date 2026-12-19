@@ -28,4 +28,11 @@
 - Message size (phone → watch, app open): 1/2/4 KB delivered (207); 8 KB — no callback at all. Treat 4 KB as the limit (`WearLink.MAX_MESSAGE`). Svitlo reply ≈ 0.5 KB.
 - The watch only receives while its app is open: sends with the app closed return 206.
 - Bluetooth off → `bondedDevices` lists the watch but `isConnected` false; the hub looks every 2 min and relinks when it is back.
+- 2026-12-19: HiWear `getP2pClient(ctx)` returns ONE object per process; `setPeerPkgName/FingerPrint` overwrite it, and
+  every registered receiver hears only the peer set last (both receivers got «Бокси»'s messages, Svitlo's never arrived).
+  So one watch app per phone process: Svitlo in `HubService`, «Бокси» in `BoxesLinkService` (`android:process=":boxes"`);
+  each process keeps its own watch-status prefs file (`watch`, `watch-boxes`).
+- After an APK update the service may start in the background and Health refuses it («Health does not has permission to
+  start»); the 2-minute check relinks once the watch is connected, opening WristHub does it at once.
+- Lite canvas: `arc()` with a negative angle draws nothing; the font has no ✓.
 - Watch page JS is 31.7 KB of the 32 KB lite limit (2026-12-16) — any watch-side addition must be tiny.

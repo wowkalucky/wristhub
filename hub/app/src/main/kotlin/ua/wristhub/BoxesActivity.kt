@@ -54,6 +54,7 @@ class BoxesActivity : Activity() {
                 setCompoundDrawablesRelative(getDrawable(R.mipmap.ic_boxes)!!.apply { setBounds(0, 0, ui.dp(20), ui.dp(20)) }, null, null, null)
                 compoundDrawablePadding = ui.dp(2)
             })
+            addView(ui.label("?", 22f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4)); contentDescription = "Інструкція"; setOnClickListener { SvitloHelpActivity.open(this@BoxesActivity, null, SvitloHelpActivity.TOPIC_BOXES) } })
             addView(ui.label("⚙", 24f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4)); setOnClickListener { settings() } })
         })
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
