@@ -64,7 +64,7 @@ class BoxesWidget : AppWidgetProvider() {
             Intent(ctx, BoxesWidget::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
         /** The ring on a 360-unit canvas scaled to [size] px. [m] null = a state line instead of a month ([center] / [sub]). */
-        fun ring(size: Int, m: OpenMonth?, center: String = "", sub: String = "", centerColor: Int = TEXT): Bitmap {
+        fun ring(size: Int, m: OpenMonth?, center: String = "", sub: String = "", centerColor: Int = TEXT, done: Int = 0): Bitmap {
             val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val c = Canvas(bmp)
             c.scale(size / 360f, size / 360f)
@@ -73,7 +73,13 @@ class BoxesWidget : AppWidgetProvider() {
             val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = stroke }
             val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
             val boxes = m?.all.orEmpty()
-            if (m?.kwh != null && boxes.isNotEmpty()) {
+            if (m == null && done > 0) {
+                // Everything closed: every box green, no numbers — nothing to chase.
+                val sweep = 360f / done
+                p.color = OK
+                repeat(done) { i -> c.drawArc(oval, -90f + i * sweep + 1.5f, sweep - 3f, false, p) }
+                center(c, t, "✓", 120f, OK, sub)
+            } else if (m?.kwh != null && boxes.isNotEmpty()) {
                 val sweep = 360f / boxes.size
                 val gap = 3f
                 boxes.forEachIndexed { i, b ->
@@ -112,8 +118,10 @@ class BoxesWidget : AppWidgetProvider() {
             var open: List<OpenMonth> = emptyList()
             var i = 0
             val on = Lab.on(app, "boxes")
+            var boxCount = 0
             if (on) {
                 val store = BoxesStore(app)
+                boxCount = store.ledger.boxes.count { !it.technical }
                 open = OpenMonths.list(store.ledger, store.cabinet, YearMonth.now(OutageCalendar.KYIV))
                 if (open.isNotEmpty()) {
                     i = prefs(app).getInt("index", 0).coerceIn(0, open.lastIndex)
@@ -132,11 +140,11 @@ class BoxesWidget : AppWidgetProvider() {
                 val v = RemoteViews(app.packageName, R.layout.widget_boxes)
                 val bmp = when {
                     !on -> ring(px, null, "Lab", "«Бокси» вимкнені", MUTED)
-                    open.isEmpty() -> ring(px, null, "✓", "усе закрито", OK)
+                    open.isEmpty() -> ring(px, null, sub = short[YearMonth.now(OutageCalendar.KYIV).monthValue - 1], done = boxCount.coerceAtLeast(1))
                     else -> ring(px, open[i])
                 }
                 v.setImageViewBitmap(R.id.bw_ring, bmp)
-                v.setContentDescription(R.id.bw_ring, open.getOrNull(i)?.let { ua.wristhub.core.boxes.Boxes.monthName(it.month) + ": " + it.status } ?: "Бокси")
+                v.setContentDescription(R.id.bw_ring, open.getOrNull(i)?.let { ua.wristhub.core.boxes.Boxes.monthName(it.month) + ": " + it.status } ?: if (on) "Бокси: усі місяці закриті" else "Бокси")
                 v.setViewVisibility(R.id.bw_prev, if (open.isNotEmpty() && i > 0) View.VISIBLE else View.INVISIBLE)
                 v.setViewVisibility(R.id.bw_next, if (open.isNotEmpty() && i < open.lastIndex) View.VISIBLE else View.INVISIBLE)
                 v.setOnClickPendingIntent(R.id.bw_prev, broadcast(app, ACTION_PREV, 11))
