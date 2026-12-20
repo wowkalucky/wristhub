@@ -33,6 +33,10 @@ class RemontyStore(ctx: Context) {
 
     val broken: Boolean get() { file.read(); return file.broken }
 
+    /** The object «Ремонти» works on — remembered between screens and launches; the first one when none (or gone). */
+    fun objOf(r: Remonty): String? = ua.wristhub.core.remonty.RemontyScope.current(r, p.getString("obj", null))
+    fun setObj(id: String) = p.edit().putString("obj", id).apply()
+
     /** Every object comes with its «Придбання» stage (added on the fly for data saved before it existed). */
     fun load(): Remonty = ua.wristhub.core.remonty.Acquisition.ensure(RemontyCodec.decode(file.read()) ?: Defaults.empty())
 

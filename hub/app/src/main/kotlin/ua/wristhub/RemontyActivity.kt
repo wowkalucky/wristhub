@@ -34,14 +34,14 @@ class RemontyActivity : Activity() {
     private lateinit var ui: Ui
     private lateinit var store: RemontyStore
     private lateinit var body: LinearLayout
-    private var objId: String? = null // null = «Усі»
+    private var objId: String? = null // the one object it works on (no «Усі»)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!Lab.on(this, "remonty")) { startActivity(Intent(this, MainActivity::class.java)); finish(); return }
         ui = Ui(this); window.statusBarColor = ui.bg
         store = RemontyStore(this)
-        objId = store.load().objects.firstOrNull()?.id
+        objId = store.objOf(store.load())
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -82,13 +82,13 @@ class RemontyActivity : Activity() {
         val rate = todayRate?.first
         val approx = todayRate?.second != null
 
-        // Objects: «Усі» and each one.
+        // Objects: always one of them (remembered for the other screens).
         if (!report && r.objects.size > 1) into.addView(android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
+            post { findViewWithTag<android.view.View>("chosen")?.let { scrollTo((it.left - ui.dp(16)).coerceAtLeast(0), 0) } }
             addView(LinearLayout(this@RemontyActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(ui.pill("Усі", objId == null, 13f) { objId = null; show() }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(4) })
-                r.objects.forEach { o -> addView(ui.pill(o.name, objId == o.id, 13f) { objId = o.id; show() }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(4) }) }
+                r.objects.forEach { o -> addView(ui.pill(o.name, objId == o.id, 13f) { objId = o.id; store.setObj(o.id); show() }.also { p -> if (o.id == objId) p.tag = "chosen" }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(4) }) }
             })
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 

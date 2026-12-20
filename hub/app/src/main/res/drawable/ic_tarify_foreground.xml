@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Тарифи: hryvnia coin with a lightning tick. 108dp canvas, 66dp safe zone. -->
+<!-- Тарифи: a price tag with the hryvnia sign (outline of ₴ U+20B4 from Arial Bold). 108dp canvas, 66dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFC940" android:pathData="M54,54 m-24,0 a24,24 0 1 0 48,0 a24,24 0 1 0 -48,0" />
-    <path android:strokeColor="#14161A" android:strokeWidth="4" android:strokeLineCap="round"
-        android:pathData="M60,41 C56,38 48,38 46,43 C44,48 50,50 54,52 C58,54 63,57 60,63 C57,68 49,67 45,64 M41,50 L66,50 M41,58 L66,58" />
-    <path android:fillColor="#FF7A1A" android:pathData="M70,30 L62,44 L68,44 L64,56 L75,40 L69,40 L73,30 Z" />
+    <path android:fillColor="#FFC940" android:strokeColor="#FFC940" android:strokeWidth="8" android:strokeLineJoin="round"
+        android:pathData="M82,26 L58,26 L26,58 L50,82 L82,50 Z" />
+    <path android:fillColor="#14161A" android:pathData="M73,35 m-4.5,0 a4.5,4.5 0 1 0 9,0 a4.5,4.5 0 1 0 -9,0" />
+    <path android:fillColor="#14161A" android:pathData="M66.72 63.32H47.21V63.47Q47.21 63.49 47.21 63.51Q47.21 63.53 47.21 63.55Q47.21 65.66 49.28 66.8Q50.96 67.73 53.28 67.73Q58.81 67.73 62.78 65.17L65.9 70.41Q63.56 71.73 61.34 72.26Q58.33 73 53.35 73Q48.14 73 44.85 70.97Q40.97 68.57 40.97 63.82Q40.97 63.76 40.97 63.66V63.32H39.28V58.74H42.44Q44.47 56 50.96 54.25H39.28V49.67H59Q59.02 49.52 59.02 49.21Q59.02 47.56 57.1 46.76Q55.69 46.17 53.77 46.17Q49.34 46.17 45.56 48.32L42.06 44.04Q47.23 41 53.71 41Q58.39 41 61.41 42.84Q64.99 45.03 64.99 49.27V49.29Q64.99 49.31 64.99 49.35Q64.99 49.4 64.99 49.42V49.67H66.72V54.25H63.14Q61.62 55.83 58.58 57.01Q57.88 57.28 53.16 58.74H66.72Z" />
 </vector>

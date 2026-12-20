@@ -1,5 +1,6 @@
 package ua.wristhub
 
+import ua.wristhub.core.remonty.RemontyScope
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DatePickerDialog
@@ -40,12 +41,16 @@ class RemontyExpensesActivity : Activity() {
         store = RemontyStore(this)
         deals = intent.getBooleanExtra(EXTRA_DEALS, false)
         if (intent.action == ACTION_ADD) intent.putExtra(EXTRA_ADD, true) // the «+ витрата» shortcut
-        fObj = intent.getStringExtra(EXTRA_OBJ)
+        fObj = store.objOf(store.load()) // always the object chosen on the dashboard
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(ui.label("←", 26f).apply { setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() } })
-            addView(ui.label(if (deals) "Домовленості" else "Витрати", 24f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(LinearLayout(this@RemontyExpensesActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(ui.label(if (deals) "Домовленості" else "Витрати", 24f, bold = true))
+                store.load().objects.firstOrNull { it.id == fObj }?.let { addView(ui.label(it.name, 13f, ui.muted)) }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(ui.pill(if (deals) "+ домовленість" else "+ витрата", true, 13f) { if (deals) dealForm(null) else RemontyForms.expense(this@RemontyExpensesActivity, ui, store, null, fObj) { show() } })
         })
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -57,7 +62,7 @@ class RemontyExpensesActivity : Activity() {
 
     private fun today() = RemontyStore.today().toString()
 
-    private fun show() { body.removeAllViews(); val r = store.load(); if (deals) showDeals(r) else showExpenses(r) }
+    private fun show() { body.removeAllViews(); val r = RemontyScope.view(store.load(), fObj); if (deals) showDeals(r) else showExpenses(r) }
 
     private fun showExpenses(r: Remonty) {
         // Filters as pills: tap to choose, long-press to clear.
@@ -67,8 +72,6 @@ class RemontyExpensesActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 fun chip(label: String, set: Boolean, choose: () -> Unit, clear: () -> Unit) =
                     addView(ui.pill(label, set, 12f) { choose() }.apply { setOnLongClickListener { clear(); show(); true } }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(4) })
-                chip(fObj?.let { id -> r.objects.firstOrNull { it.id == id }?.name } ?: "усі об'єкти", fObj != null,
-                    { pick("Об'єкт", listOf(null to "усі об'єкти") + r.objects.map { it.id to it.name }) { fObj = it; fStage = null; show() } }, { fObj = null })
                 chip(fCat?.let { id -> r.categories.firstOrNull { it.id == id }?.name } ?: "усі категорії", fCat != null,
                     { pick("Категорія", listOf(null to "усі категорії") + r.categories.filter { !it.hidden }.map { it.id to it.name }) { fCat = it; show() } }, { fCat = null })
                 chip(fStage?.let { id -> r.stages.firstOrNull { it.id == id }?.let { RemontyForms.stageName(r, it) } } ?: "усі етапи", fStage != null,
@@ -157,7 +160,7 @@ class RemontyExpensesActivity : Activity() {
     }
 
     private fun dealForm(d: Deal?) {
-        val r = store.load()
+        val r = RemontyScope.view(store.load(), fObj)
         val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }
         fun field(hint: String, text: String = "", type: Int = InputType.TYPE_CLASS_TEXT) = EditText(this).apply { this.hint = hint; setText(text); inputType = type }.also { v.addView(it) }
         val money = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -229,14 +232,17 @@ object RemontyForms {
     }
 
     fun expense(a: Activity, ui: Ui, store: RemontyStore, e: Expense?, objHint: String?, done: () -> Unit) {
-        val r = store.load()
+        // One object at a time: its stages, rooms and deals only; the object itself is not chosen here.
+        val all = store.load()
+        val scope = e?.let { x -> x.objId ?: all.stages.firstOrNull { it.id == x.stageId }?.objId } ?: objHint
+        val r = RemontyScope.view(all, scope)
         val v = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }
         val money = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         val uah = EditText(a).apply { hint = "Сума, ₴"; inputType = money; textSize = 22f; e?.let { setText(Input.plain(it.kop)) } }.also { v.addView(it) }
         val usd = EditText(a).apply { hint = "Сума, $ — якщо платив чи міняв доларами"; inputType = money; e?.usdCents?.let { setText(Input.plain(it)) } }.also { v.addView(it) }
         var date = e?.date ?: RemontyStore.today().toString()
         var cat = e?.catId ?: r.categories.firstOrNull { !it.hidden }?.id ?: "mat"
-        var stage = e?.stageId; var obj = e?.objId ?: objHint ?: r.objects.firstOrNull()?.id
+        var stage = e?.stageId; var obj = e?.objId ?: scope ?: r.objects.firstOrNull()?.id
         var rooms = e?.roomIds ?: emptyList(); var deal = e?.dealId
         val dateB = ui.pill("", false, 13f) {}; val catB = ui.pill("", false, 13f) {}; val objB = ui.pill("", false, 13f) {}
         val stageB = ui.pill("", false, 13f) {}; val roomsB = ui.pill("", false, 13f) {}; val dealB = ui.pill("", false, 13f) {}
@@ -268,7 +274,7 @@ object RemontyForms {
                 .setPositiveButton("Готово") { _, _ -> rooms = pool.filterIndexed { i, _ -> checked[i] }.map { it.id }; refresh() }.showStyled()
         }
         dealB.setOnClickListener { pick("За домовленістю", listOf(null to "—") + r.deals.map { it.id to it.title }) { deal = it; r.deals.firstOrNull { d -> d.id == it }?.let { d -> cat = d.catId; d.stageId?.let { s -> stage = s } }; refresh() } }
-        listOf(dateB, catB, objB, stageB, roomsB, dealB).forEach { v.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) }) }
+        listOfNotNull(dateB, catB, objB.takeIf { scope == null }, stageB, roomsB, dealB).forEach { v.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) }) }
         val note = EditText(a).apply { hint = "Примітка"; setText(e?.note ?: "") }.also { v.addView(it) }
         refresh()
         val b = AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
