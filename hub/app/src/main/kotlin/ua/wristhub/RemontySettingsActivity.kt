@@ -2,6 +2,7 @@ package ua.wristhub
 
 import android.app.Activity
 import android.app.AlertDialog
+import ua.wristhub.core.remonty.RemontyTransfer
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -40,7 +41,56 @@ class RemontySettingsActivity : Activity() {
                     (r.baseline?.let { " · план від ${it.date.substring(8, 10)}.${it.date.substring(5, 7)}" } ?: "") } },
             replace = { ok -> RemontyCodec.decode(ok.body.toString())?.let { r -> if (store.broken) java.io.File(filesDir, "remonty.json").delete(); store.save(r) }; show() },
             restore = { text -> (Backup.unwrap(text, "remonty", RemontyCodec.VERSION) as? Backup.Result.Ok)?.let { ok -> RemontyCodec.decode(ok.body.toString())?.let { store.save(it) } }; show() },
+            exportPick = { done ->
+                val r = store.load()
+                choose("Що експортувати", "Експорт…", r, r, defaultAll = true) { ids, shared ->
+                    val p = RemontyTransfer.pick(r, ids, shared)
+                    done(Backup.wrap("remonty", RemontyCodec.VERSION, Json.parseToJsonElement(RemontyCodec.encode(p))),
+                        if (ids.size == r.objects.size) null else p.objects.joinToString("-") { it.name })
+                }
+            },
+            importPick = { ok, commit ->
+                val file = RemontyCodec.decode(ok.body.toString())
+                if (file != null) choose("Що імпортувати", "Імпортувати", file, store.load(), defaultAll = false) { ids, shared ->
+                    val names = file.objects.filter { it.id in ids }.map { it.name } + (if (shared) listOf("спільні витрати") else emptyList())
+                    commit(names.joinToString(", ")) {
+                        if (store.broken) java.io.File(filesDir, "remonty.json").delete()
+                        store.update { RemontyTransfer.merge(it, file, ids, shared) }; show()
+                    }
+                }
+                file != null
+            },
         )
+    }
+
+    /**
+     * Objects of [from] with checkboxes (+ «Спільні витрати» when there are any); on import, [here] tells which ones
+     * already exist and will be replaced. Nothing chosen — nothing happens.
+     */
+    private fun choose(title: String, action: String, from: Remonty, here: Remonty, defaultAll: Boolean, go: (Set<String>, Boolean) -> Unit) {
+        val sharedSummary = RemontyTransfer.summary(from, null)
+        val objs = from.objects
+        if (defaultAll && objs.size == 1 && sharedSummary.isEmpty()) return go(setOf(objs[0].id), false)
+        val labels = objs.map { o ->
+            val s = RemontyTransfer.summary(from, o.id).ifEmpty { "порожній" }
+            o.name + (if (!defaultAll && here.objects.any { it.id == o.id }) " · замінить наявний" else "") + "\n" + s
+        } + (if (sharedSummary.isNotEmpty()) listOf("Спільні витрати (без об'єкта)\n$sharedSummary") else emptyList())
+        val checked = BooleanArray(labels.size) { defaultAll || (labels.size == 1) }
+        // Own rows: the system multi-choice list cuts a label at two lines.
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(4), ui.dp(20), 0) }
+        labels.forEachIndexed { i, l -> list.addView(android.widget.CheckBox(this).apply {
+            text = l; textSize = 15f; isChecked = checked[i]; setPadding(ui.dp(8), ui.dp(8), 0, ui.dp(8))
+            setOnCheckedChangeListener { _, on -> checked[i] = on }
+        }) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(title)
+            .setView(android.widget.ScrollView(this).apply { addView(list) })
+            .setPositiveButton(action) { _, _ ->
+                val ids = objs.indices.filter { checked[it] }.map { objs[it].id }.toSet()
+                val shared = sharedSummary.isNotEmpty() && checked[labels.size - 1]
+                if (ids.isNotEmpty() || shared) go(ids, shared)
+            }
+            .setNegativeButton("Скасувати", null).showStyled()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -106,7 +156,7 @@ class RemontySettingsActivity : Activity() {
             r.history.takeLast(5).reversed().forEach { addView(ui.label("${it.date.substring(8, 10)}.${it.date.substring(5, 7)} · ${it.text}", 12f, ui.muted)) }
         }
         card("Резервна копія") {
-            addView(hint("Усі «Ремонти» одним файлом — збережи на Google Диск, відкрий на іншому телефоні через «Імпорт»."))
+            addView(hint("Обрані об'єкти одним файлом — збережи на Google Диск чи надішли; «Імпорт» додасть чи оновить лише обрані об'єкти."))
             backup.keptOn()?.let { d -> addView(ui.pill("Повернути дані до імпорту ($d)", false, 13f) { backup.undo() }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(6) }) }
             addView(LinearLayout(this@RemontySettingsActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
