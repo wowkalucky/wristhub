@@ -3,6 +3,7 @@ package ua.wristhub
 import android.app.Activity
 import android.app.AlertDialog
 import ua.wristhub.core.remonty.RemontyTransfer
+import ua.wristhub.core.remonty.Objects
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -172,17 +173,50 @@ class RemontySettingsActivity : Activity() {
     /** Objects: name, area, total budget, reserve, rooms with areas. */
     private fun objectsCard(r: Remonty) = card("Об'єкти") {
         addView(hint(if (r.hideBudget) "Квартира, комора, паркомісце… У кожного своя площа й приміщення." else "Квартира, комора, паркомісце… У кожного своя площа, приміщення, бюджет і резерв."))
-        r.objects.forEach { o ->
+        if (r.objects.size > 1) addView(hint("Порядок тут — порядок вкладок на дашборді: довгий натиск і перетягни. Перемикач — показувати у вкладках (дані прихованого лишаються)."))
+        r.objects.forEachIndexed { i, o ->
+          // An orange line shows where the dragged object lands: above this row when it comes from below, under it when from above.
+          fun line() = android.view.View(this@RemontySettingsActivity).apply { setBackgroundColor(ui.accent); visibility = android.view.View.INVISIBLE }
+          val above = line(); val below = line()
+          val slot = LinearLayout(this@RemontySettingsActivity).apply { orientation = LinearLayout.VERTICAL }
+          slot.addView(above, LinearLayout.LayoutParams(-1, ui.dp(3)))
+          if (r.objects.size > 1) slot.setOnDragListener { _, e ->
+              val from = r.objects.indexOfFirst { it.id == e.localState as? String }
+              fun mark(on: Boolean) { above.visibility = if (on && from > i) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                  below.visibility = if (on && from in 0 until i) android.view.View.VISIBLE else android.view.View.INVISIBLE }
+              when (e.action) {
+                  android.view.DragEvent.ACTION_DRAG_ENTERED -> mark(true)
+                  android.view.DragEvent.ACTION_DRAG_EXITED -> mark(false)
+                  android.view.DragEvent.ACTION_DRAG_ENDED -> { mark(false); slot.alpha = 1f }
+                  android.view.DragEvent.ACTION_DROP -> { mark(false); (e.localState as? String)?.let { id -> store.update { Objects.moveTo(it, id, i) }; show() } }
+              }
+              true
+          }
+          addView(slot)
+          slot.addView(LinearLayout(this@RemontySettingsActivity).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            val row = slot
             addView(LinearLayout(this@RemontySettingsActivity).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(8))
                 setOnClickListener { objectForm(o) }
-                addView(ui.label(o.name, 16f, bold = true))
+                if (r.objects.size > 1) setOnLongClickListener {
+                    row.startDragAndDrop(null, android.view.View.DragShadowBuilder(row), o.id, 0); row.alpha = 0.4f; true
+                }
+                addView(ui.label(o.name + if (o.hidden) " · приховано" else "", 16f, if (o.hidden) ui.muted else ui.text, bold = true))
                 addView(ui.label(listOfNotNull(
                     o.areaM2?.let { "площа ${"%.1f".format(it).replace('.', ',')} м²" },
                     o.rooms.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.name },
                     o.budgetKop?.takeIf { !r.hideBudget }?.let { "бюджет ${RFmt.uah(it)}" }, o.reserveKop?.takeIf { !r.hideBudget }?.let { "резерв ${RFmt.uah(it)}" },
                 ).joinToString(" · ").ifBlank { if (r.hideBudget) "тап — площа, приміщення" else "тап — площа, приміщення, бюджет" }, 13f, ui.muted))
-            })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            if (r.objects.size > 1) addView(ui.switch(!o.hidden) { on ->
+                var refused = false
+                store.update { x -> Objects.setHidden(x, o.id, !on) ?: x.also { refused = true } }
+                if (refused) android.widget.Toast.makeText(this@RemontySettingsActivity, "Це єдиний показаний об'єкт — його не сховати", android.widget.Toast.LENGTH_LONG).show()
+                show()
+            }.apply { setPadding(ui.dp(8), 0, 0, 0) })
+          })
+          slot.addView(below, LinearLayout.LayoutParams(-1, ui.dp(3)))
         }
         addView(ui.pill("+ об'єкт", false, 13f) { objectForm(null) })
     }
@@ -209,7 +243,7 @@ class RemontySettingsActivity : Activity() {
                 val parsed = Input.rooms(rooms.text.toString(), o.rooms) { RemontyExpensesActivity.newId() }
                 val no = o.copy(name = n, areaM2 = area.text.toString().replace(',', '.').toDoubleOrNull(),
                     budgetKop = Input.money(budget.text.toString()), reserveKop = Input.money(reserve.text.toString()), rooms = parsed)
-                store.update { r -> r.copy(objects = if (r.objects.any { it.id == no.id }) r.objects.map { if (it.id == no.id) no else it } else r.objects + no,
+                store.update { r -> r.copy(objects = if (r.objects.any { it.id == no.id }) r.objects.map { if (it.id == no.id) no.copy(hidden = it.hidden) else it } else r.objects + no,
                     stages = r.stages.map { s -> if (s.objId == no.id) s.copy(roomIds = s.roomIds.filter { id -> parsed.any { it.id == id } }) else s }) }
                 show()
             }

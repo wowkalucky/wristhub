@@ -29,7 +29,9 @@ data class Remonty(
 /** A place being renovated: квартира, комора, паркомісце… [budgetKop]: optional top-down total; [reserveKop]: the cushion. */
 @Serializable
 data class Obj(val id: String, val name: String, val areaM2: Double? = null, val rooms: List<Room> = emptyList(),
-               val budgetKop: Long? = null, val reserveKop: Long? = null)
+               val budgetKop: Long? = null, val reserveKop: Long? = null,
+               /** Left out of the dashboard tabs; its data stays (settings, export). */
+               val hidden: Boolean = false)
 
 @Serializable
 data class Room(val id: String, val name: String, val areaM2: Double? = null)
