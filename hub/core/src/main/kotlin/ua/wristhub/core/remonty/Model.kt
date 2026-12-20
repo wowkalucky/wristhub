@@ -58,6 +58,8 @@ data class Expense(
     val id: String, val date: String, val kop: Long, val usdCents: Long? = null, val catId: String,
     val objId: String? = null, val stageId: String? = null, val roomIds: List<String> = emptyList(),
     val note: String = "", val dealId: String? = null,
+    /** Capital, not renovation (a purchase in parts, re-registration…): out of budgets, months and breakdowns; counted with «Враховувати капітальні». */
+    val capital: Boolean = false,
 )
 
 /** An agreement: total in ₴ or in $; payments made are expenses with [Expense.dealId]; [planned] — expected payments with dates. */

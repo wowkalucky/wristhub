@@ -124,6 +124,9 @@ data class Slice(val key: String, val name: String, val paidKop: Long, val commi
 object Forecast {
     const val UNDATED = "—"
 
+    /** Renovation spending: everything but capital expenses. */
+    private val Remonty.reno get() = expenses.filter { !it.capital }
+
     private fun stageObj(r: Remonty, id: String?) = r.stages.firstOrNull { it.id == id }?.objId
     private fun objOf(r: Remonty, e: Expense) = e.objId ?: stageObj(r, e.stageId)
     private fun objOf(r: Remonty, d: Deal) = d.objId ?: stageObj(r, d.stageId)
@@ -137,7 +140,7 @@ object Forecast {
     private fun stageMoney(r: Remonty, s: Stage, today: String): StageMoney {
         var exp = 0L; var saved = 0L; var over = 0L
         s.budget.forEach { (cat, budget) ->
-            val paid = r.expenses.filter { it.stageId == s.id && it.catId == cat }.sumOf { it.kop }
+            val paid = r.reno.filter { it.stageId == s.id && it.catId == cat }.sumOf { it.kop }
             val committed = r.deals.filter { it.stageId == s.id && it.catId == cat }.sumOf { Money.dealRemainingKop(it, r, today) }
             val left = budget - paid - committed
             if (left < 0) over += -left
@@ -149,7 +152,7 @@ object Forecast {
     fun totals(r: Remonty, objId: String?, today: String, withCapital: Boolean = false): Totals {
         val objs = r.objects.filter { objId == null || it.id == objId }
         val stages = r.stages.filter { inScope(it.objId, objId) }
-        val paid = r.expenses.filter { inScope(objOf(r, it), objId) }.sumOf { it.kop }
+        val paid = r.reno.filter { inScope(objOf(r, it), objId) }.sumOf { it.kop }
         val deals = r.deals.filter { inScope(objOf(r, it), objId) }
         val committed = deals.sumOf { Money.dealRemainingKop(it, r, today) }
         val unknown = deals.any { Money.dealRemaining(it, r, today) == null }
@@ -160,7 +163,7 @@ object Forecast {
         val budgets = objs.map { o -> o.budgetKop ?: (r.stages.filter { it.objId == o.id }.sumOf { it.budget.values.sum() } + (o.reserveKop ?: 0L)) }
         val budget = budgets.sum().takeIf { it > 0 || objs.any { it.budgetKop != null } }
         val areas = objs.mapNotNull { area(it) }
-        val capital = if (withCapital) objs.sumOf { it.capitalKop ?: 0L } else 0L
+        val capital = if (withCapital) objs.sumOf { it.capitalKop ?: 0L } + r.expenses.filter { it.capital && inScope(objOf(r, it), objId) }.sumOf { it.kop } else 0L
         return Totals(paid, committed, sm.sumOf { it.expected }, saved, over, reserve, reserve + saved - over, budget, allocated, areas.sum().takeIf { it > 0 }, unknown, capital)
     }
 
@@ -178,13 +181,14 @@ object Forecast {
         val us = r.objects.filter { (objId == null || it.id == objId) && (it.capitalKop ?: 0L) > 0 }.map { o ->
             o.capitalUsdCents?.let { Usd(it, null) } ?: o.capitalDate?.let { d -> book.on(d, r.mainRate)?.let { (rate, note) -> Usd(RateBook.cents(o.capitalKop!!, rate), note) } }
         }
-        return UsdSum(us.sumOf { it?.cents ?: 0L }, us.any { it == null || it.approxFrom != null })
+        val ex = r.expenses.filter { it.capital && inScope(objOf(r, it), objId) }.map { book.usd(it, r.mainRate) }
+        return UsdSum((us + ex).sumOf { it?.cents ?: 0L }, (us + ex).any { it == null || it.approxFrom != null })
     }
 
     /** Paid, in dollars: each expense at its own rate, else its day's main-source rate. */
     fun paidUsd(r: Remonty, objId: String?): UsdSum {
         val book = RateBook(r.rates)
-        val us = r.expenses.filter { inScope(objOf(r, it), objId) }.map { book.usd(it, r.mainRate) }
+        val us = r.reno.filter { inScope(objOf(r, it), objId) }.map { book.usd(it, r.mainRate) }
         return UsdSum(us.sumOf { it?.cents ?: 0L }, us.any { it == null || it.approxFrom != null })
     }
 
@@ -193,7 +197,7 @@ object Forecast {
         fun add(m: HashMap<String, Long>, k: String, v: Long) { if (v != 0L) m[k] = (m[k] ?: 0L) + v }
         val thisMonth = today.substring(0, 7)
         val spans = Schedule.dates(r.stages, today)
-        r.expenses.filter { inScope(objOf(r, it), objId) }.forEach { add(paid, it.date.substring(0, 7), it.kop) }
+        r.reno.filter { inScope(objOf(r, it), objId) }.forEach { add(paid, it.date.substring(0, 7), it.kop) }
         r.deals.filter { inScope(objOf(r, it), objId) }.forEach { d ->
             var left = Money.dealRemainingKop(d, r, today)
             Money.openPlanned(d, r, today).forEach { (p, open) ->
@@ -225,7 +229,7 @@ object Forecast {
     fun byCategory(r: Remonty, objId: String?, today: String): List<Slice> = r.categories.map { c ->
         val stages = r.stages.filter { inScope(it.objId, objId) }
         Slice(c.id, c.name,
-            r.expenses.filter { it.catId == c.id && inScope(objOf(r, it), objId) }.sumOf { it.kop },
+            r.reno.filter { it.catId == c.id && inScope(objOf(r, it), objId) }.sumOf { it.kop },
             r.deals.filter { it.catId == c.id && inScope(objOf(r, it), objId) }.sumOf { Money.dealRemainingKop(it, r, today) },
             stages.filter { !it.done }.sumOf { s -> stageMoney(r, s.copy(budget = s.budget.filterKeys { it == c.id }), today).expected })
     }.filter { it.paidKop + it.committedKop + it.expectedKop > 0 }
@@ -233,7 +237,7 @@ object Forecast {
     fun byWorkType(r: Remonty, objId: String?, today: String): List<Slice> =
         r.stages.filter { inScope(it.objId, objId) }.groupBy { it.workType }.map { (wt, ss) ->
             val ids = ss.map { it.id }.toSet()
-            Slice(wt, wt, r.expenses.filter { it.stageId in ids }.sumOf { it.kop },
+            Slice(wt, wt, r.reno.filter { it.stageId in ids }.sumOf { it.kop },
                 r.deals.filter { it.stageId in ids }.sumOf { Money.dealRemainingKop(it, r, today) },
                 ss.filter { !it.done }.sumOf { stageMoney(r, it, today).expected })
         }
@@ -255,7 +259,7 @@ object Forecast {
             }
         }
         val stages = r.stages.associateBy { it.id }
-        r.expenses.forEach { e -> spread(paid, e.roomIds.ifEmpty { stages[e.stageId]?.roomIds.orEmpty() }, e.kop) }
+        r.reno.forEach { e -> spread(paid, e.roomIds.ifEmpty { stages[e.stageId]?.roomIds.orEmpty() }, e.kop) }
         r.deals.forEach { d -> spread(committed, stages[d.stageId]?.roomIds.orEmpty(), Money.dealRemainingKop(d, r, today)) }
         r.stages.filter { !it.done }.forEach { s -> spread(expected, s.roomIds, stageMoney(r, s, today).expected) }
         return rooms.map { Slice(it.id, it.name, paid[it.id] ?: 0, committed[it.id] ?: 0, expected[it.id] ?: 0) }

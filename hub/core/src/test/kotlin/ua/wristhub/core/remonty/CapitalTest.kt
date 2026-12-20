@@ -42,4 +42,20 @@ class CapitalTest {
         val old = RemontyCodec.encode(r.copy(objects = listOf(Obj("flat", "Квартира"))))
         assertEquals(null, RemontyCodec.decode(old)!!.objects.single().capitalKop)
     }
+
+    private val withCapEx = r.copy(expenses = r.expenses + Expense("c", "2027-01-05", 300_000_00, catId = "docs", objId = "flat", stageId = "s", capital = true))
+
+    @Test fun capitalExpenseIsOutOfTheRenovation() {
+        val t = Forecast.totals(withCapEx, "flat", today)
+        assertEquals(4_000_00, t.paidKop); assertEquals(6_000_00, t.expectedKop, "not against the stage budget")
+        assertEquals(4_000_00, Forecast.months(withCapEx, "flat", today).sumOf { it.paidKop })
+        assertEquals(0, Forecast.byCategory(withCapEx, "flat", today).firstOrNull { it.key == "docs" }?.paidKop ?: 0)
+        assertEquals(UsdSum(100_00, false), Forecast.paidUsd(withCapEx, "flat"))
+    }
+
+    @Test fun capitalExpenseJoinsTheCapitalRow() {
+        val t = Forecast.totals(withCapEx, "flat", today, withCapital = true)
+        assertEquals(2_000_000_00 + 300_000_00, t.capitalKop)
+        assertEquals(UsdSum(50_000_00 + 7_500_00, false), Forecast.capitalUsd(withCapEx, "flat"))
+    }
 }

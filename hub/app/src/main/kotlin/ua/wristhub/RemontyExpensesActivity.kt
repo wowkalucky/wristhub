@@ -104,7 +104,7 @@ class RemontyExpensesActivity : Activity() {
             if (list.isEmpty()) addView(ui.label("Ще немає витрат — «+ витрата» угорі.", 14f, ui.muted))
             list.forEachIndexed { i, e ->
                 val cat = r.categories.firstOrNull { it.id == e.catId }?.name ?: e.catId
-                val where = listOfNotNull(e.stageId?.let { id -> r.stages.firstOrNull { it.id == id }?.let { RemontyForms.stageName(r, it) } },
+                val where = listOfNotNull(if (e.capital) "капітальна" else null, e.stageId?.let { id -> r.stages.firstOrNull { it.id == id }?.let { RemontyForms.stageName(r, it) } },
                     e.dealId?.let { id -> r.deals.firstOrNull { it.id == id }?.let { "за «${it.title}»" } }, e.note.takeIf { it.isNotBlank() })
                 addView(LinearLayout(this@RemontyExpensesActivity).apply {
                     orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(8), 0, ui.dp(8))
@@ -270,13 +270,23 @@ object RemontyForms {
         dealB.setOnClickListener { pick("За домовленістю", listOf(null to "—") + r.deals.map { it.id to it.title }) { deal = it; r.deals.firstOrNull { d -> d.id == it }?.let { d -> cat = d.catId; d.stageId?.let { s -> stage = s } }; refresh() } }
         listOf(dateB, catB, objB, stageB, roomsB, dealB).forEach { v.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) }) }
         val note = EditText(a).apply { hint = "Примітка"; setText(e?.note ?: "") }.also { v.addView(it) }
+        var capital = e?.capital ?: false
+        v.addView(LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0)
+            addView(LinearLayout(a).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(ui.label("Капітальна", 15f))
+                addView(ui.label("купівля, переоформлення… — поза ремонтом; рахується з «Враховувати капітальні»", 11.5f, ui.muted))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ui.switch(capital) { capital = it })
+        })
         refresh()
         val b = AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(if (e == null) "Нова витрата" else "Витрата")
             .setView(android.widget.ScrollView(a).apply { addView(v) })
             .setPositiveButton("Зберегти") { _, _ ->
                 val kop = Input.money(uah.text.toString()) ?: return@setPositiveButton
-                val ne = Expense(e?.id ?: RemontyExpensesActivity.newId(), date, kop, Input.money(usd.text.toString()), cat, obj, stage, rooms, note.text.toString().trim(), deal)
+                val ne = Expense(e?.id ?: RemontyExpensesActivity.newId(), date, kop, Input.money(usd.text.toString()), cat, obj, stage, rooms, note.text.toString().trim(), deal, capital)
                 store.update { it.copy(expenses = it.expenses.filter { x -> x.id != ne.id } + ne) }
                 done()
             }
