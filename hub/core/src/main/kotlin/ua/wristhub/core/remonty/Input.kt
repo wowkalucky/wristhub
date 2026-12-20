@@ -7,6 +7,19 @@ object Input {
     /** «12 345,50» / «12345.5» → kopecks (or cents); null for empty, zero or garbage. */
     fun money(s: String): Long? = s.replace(" ", "").replace(' ', ' ').replace(" ", "").replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }?.let { Math.round(it * 100) }
 
+    data class Amounts(val kop: Long, val usdCents: Long?)
+
+    /**
+     * What an expense form holds: ₴ as typed; $ alone is priced at [course] (the day's) and keeps its own rate;
+     * null when there is nothing to save (or only dollars and no course to price them).
+     */
+    fun amounts(uah: String, usd: String, course: Double?): Amounts? {
+        val k = money(uah); val c = money(usd)
+        if (k != null) return Amounts(k, c)
+        if (c == null || course == null) return null
+        return Amounts(RateBook.kop(c, course), c)
+    }
+
     fun plain(k: Long): String = if (k % 100 == 0L) "${k / 100}" else "%d,%02d".format(k / 100, k % 100)
 
     /** Rooms typed one per line, «назва площа»; ids kept by position, so a renamed room keeps every link. */
