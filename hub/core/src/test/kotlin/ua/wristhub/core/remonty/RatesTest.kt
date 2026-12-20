@@ -50,3 +50,29 @@ class RatesTest {
         assertEquals(listOf(manual), upsert(listOf(auto), manual))
     }
 }
+
+/** Old expenses (entered after the fact) have НБУ fetched back but no business rate: the main source must not turn them into $0. */
+class RateFallbackTest {
+    private fun e(date: String, uah: Long) = Expense("e", date, uah * 100, catId = "mat")
+    private val nbu = DayRate("2024-03-31", RateSource.NBU, 40.0)
+
+    @Test fun mainSourceWithNothingThatEarlyFallsBackToNbu() {
+        val book = RateBook(listOf(nbu, DayRate("2026-12-20", RateSource.IF, 45.4)))
+        assertEquals(Usd(1000_00, "≈ НБУ за 31.03"), book.usd(e("2024-03-31", 40_000), RateSource.IF))
+    }
+
+    @Test fun nbuOfTheDayBeatsAStaleMainRate() {
+        val book = RateBook(listOf(nbu, DayRate("2023-01-02", RateSource.IF, 30.0)))
+        assertEquals(Usd(1000_00, "≈ НБУ за 31.03"), book.usd(e("2024-03-31", 40_000), RateSource.IF))
+    }
+
+    @Test fun mainRateOfTheSameDayStillWins() {
+        val book = RateBook(listOf(nbu, DayRate("2024-03-31", RateSource.IF, 50.0)))
+        assertEquals(Usd(800_00, null), book.usd(e("2024-03-31", 40_000), RateSource.IF))
+    }
+
+    @Test fun mainRateOfTheDayBeforeWinsATie() {
+        val book = RateBook(listOf(DayRate("2024-03-30", RateSource.NBU, 40.0), DayRate("2024-03-30", RateSource.IF, 50.0)))
+        assertEquals(Usd(800_00, "≈ курс за 30.03"), book.usd(e("2024-03-31", 40_000), RateSource.IF))
+    }
+}

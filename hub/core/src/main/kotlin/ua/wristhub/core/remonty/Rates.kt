@@ -59,12 +59,21 @@ class RateBook(private val rates: List<DayRate>) {
         return prev.rate to "≈ курс за ${prev.date.substring(8, 10)}.${prev.date.substring(5, 7)}"
     }
 
-    /** USD of an expense: its own rate when both amounts were entered, else the main source's rate of that day. */
+    /**
+     * USD of an expense: its own rate when both amounts were entered, else the main source's rate of that day.
+     * When the main source has no rate that day, НБУ is taken if its rate is from a closer day (old expenses entered after
+     * the fact get НБУ fetched back, a business rate never) — marked «≈ НБУ за DD.MM».
+     */
     fun usd(e: Expense, main: RateSource): Usd? {
         e.usdCents?.let { return Usd(it, null) }
+        val m = latest(e.date, main)
+        val n = if (main == RateSource.NBU || m?.date == e.date) null else latest(e.date, RateSource.NBU)
+        if (n != null && (m == null || n.date > m.date)) return Usd(cents(e.kop, n.rate), "≈ НБУ за ${n.date.substring(8, 10)}.${n.date.substring(5, 7)}")
         val (rate, approx) = on(e.date, main) ?: return null
         return Usd(cents(e.kop, rate), approx)
     }
+
+    private fun latest(date: String, source: RateSource) = rates.filter { it.source == source && it.date <= date }.maxByOrNull { it.date }
 
     fun today(main: RateSource, today: String): Double? = on(today, main)?.first
 
