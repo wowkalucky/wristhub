@@ -1,5 +1,6 @@
 package ua.wristhub
 
+import ua.wristhub.core.remonty.RemontyScope
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DatePickerDialog
@@ -45,7 +46,11 @@ class RemontyStagesActivity : Activity() {
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(ui.label("←", 26f).apply { setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() } })
-            addView(ui.label("Етапи", 24f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(LinearLayout(this@RemontyStagesActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(ui.label("Етапи", 24f, bold = true))
+                store.load().let { r -> r.objects.firstOrNull { it.id == store.objOf(r) } }?.let { addView(ui.label(it.name, 13f, ui.muted)) }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(ui.pill("+ етап", true, 13f) { stageForm(null) })
         })
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -59,7 +64,7 @@ class RemontyStagesActivity : Activity() {
 
     private fun show() {
         body.removeAllViews()
-        val r = store.load()
+        val r = store.load().let { RemontyScope.view(it, store.objOf(it)) } // this object's stages only
         if (r.stages.isEmpty()) { body.addView(ui.label("Етап — тип робіт у певних приміщеннях, з датами й бюджетом. «+ етап» угорі або майстер плану в налаштуваннях.", 14f, ui.muted).apply { setPadding(0, ui.dp(16), 0, 0) }); return }
         val spans = Schedule.dates(r.stages, today())
         val order = r.stages.sortedWith(compareBy({ spans[it.id]?.start ?: "9999" }, { it.workType }))
@@ -100,7 +105,7 @@ class RemontyStagesActivity : Activity() {
 
     /** Create or edit a stage. Money per category is typed as plain numbers; dependencies refuse a loop. */
     private fun stageForm(s0: Stage?) {
-        val r = store.load()
+        val r = store.load().let { RemontyScope.view(it, store.objOf(it)) }
         var s = s0 ?: Stage(RemontyExpensesActivity.newId(), r.objects.first().id, Defaults.workTypes().first())
         val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }
         val typeB = ui.pill("", false, 13f) {}; val objB = ui.pill("", false, 13f) {}; val roomsB = ui.pill("", false, 13f) {}
@@ -109,7 +114,7 @@ class RemontyStagesActivity : Activity() {
         fun refresh() {
             val o = r.objects.firstOrNull { it.id == s.objId }
             typeB.text = "Роботи: ${s.workType}"
-            objB.text = "Об'єкт: ${o?.name ?: "—"}"; objB.visibility = if (r.objects.size > 1) View.VISIBLE else View.GONE
+            objB.text = "Об'єкт: ${o?.name ?: "—"}"; objB.visibility = View.GONE // the object is the one chosen on the dashboard
             roomsB.text = "Приміщення: " + (o?.rooms?.filter { it.id in s.roomIds }?.joinToString(", ") { it.name }?.ifBlank { null } ?: "—")
             startB.text = "План: початок ${fmt(s.planStart)}"; endB.text = "План: кінець ${fmt(s.planEnd)}"
             fStartB.text = "Факт: почали ${fmt(s.factStart)}"; fEndB.text = "Факт: завершили ${fmt(s.factEnd)}"
