@@ -20,6 +20,7 @@ object SvitloJob {
     private val lock = Any()
 
     fun run(ctx: Context, rebuild: Boolean = false): String = synchronized(lock) {
+        if (!Lab.on(ctx, "svitlo")) return "«Світло» вимкнено в налаштуваннях"
         val app = ctx.applicationContext
         val prefs = CalendarPrefs(app)
         val rebuildNow = rebuild || prefs.pendingRebuild

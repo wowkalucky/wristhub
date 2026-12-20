@@ -37,15 +37,15 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 - Small non-household (voltage class I/II): this month's universal-service price and — once published (~10th) — next month's with the change in %. No zones for non-household since 2019.
 - Prices with or without VAT; source: pret.com.ua (Prykarpatenergotrade), refreshed daily; a partial or failed fetch keeps the last good prices.
 
-**Лабораторія** — 7 taps on the version line on the hub screen reveal switches for personal and experimental features (the hub log lives there).
+**Налаштування** (⚙ on the hub screen) — switch each micro-app on or off and set their order on the hub screen (long press and drag); the hub log lives there. Experimental apps carry a flask.
 
-**Бокси** (Lab) — splits a shared garage's electricity bill between boxes: the total kWh from the utility's customer cabinet, each box's sub-meter reading, payments and balances; a picture of the month for the group chat. Home-screen widget and a watch app with the same ring: one sector per box — green when its reading is in, orange when not; an orange «?» while the cabinet has no kWh for the month yet.
+**Бокси** (experimental) — splits a shared garage's electricity bill between boxes: the total kWh from the utility's customer cabinet, each box's sub-meter reading, payments and balances; a picture of the month for the group chat. Home-screen widget and a watch app with the same ring: one sector per box — green when its reading is in, orange when not; an orange «?» while the cabinet has no kWh for the month yet.
 
 **Svitlo on the watch** (HUAWEI WATCH FIT 4 Pro, HarmonyOS lite wearable, API 23)
 - The same ring with the current state; swipe for tomorrow; cached data with a staleness marker when the phone is unreachable.
 - Gets data from WristHub over Wear Engine P2P messaging (see *Status*).
 
-**Ремонти** (Lab) — plan and track renovation spending across objects (flat, storage room, parking space): stages as work types over rooms with plan/fact dates and dependencies, budgets by category, deals with prepayments, a forecast of what is still to come, price per m² now and forecast. Hryvnia first, dollars always alongside — at the expense's own rate or the day's НБУ / Ivano-Frankivsk cash / manual Kolomyia rate. Backup through the file picker (Google Drive), a dashboard picture to share.
+**Ремонти** (experimental) — plan and track renovation spending across objects (flat, storage room, parking space): stages as work types over rooms with plan/fact dates and dependencies, budgets by category, deals with prepayments, a forecast of what is still to come, price per m² now and forecast. Hryvnia first, dollars always alongside — at the expense's own rate or the day's НБУ / Ivano-Frankivsk cash / manual Kolomyia rate. Backup through the file picker (Google Drive), a dashboard picture to share.
 
 **Бокси on the watch** — the widget's ring; swipe between open months; «оновлено HH:mm».
 
@@ -72,7 +72,7 @@ A watch app receives only while it is open (sends to a closed app return 206). T
 | Updates from GitHub Releases + «Оновлено до X» changelog | ✅ working |
 | Watch app UI, cache, protocol | ✅ installed and running on a WATCH FIT 4 Pro |
 | Watch ↔ phone link (Wear Engine) | ✅ working (Huawei approved the permission on 2026-12-16) |
-| Бокси: phone, widget, watch app | ✅ working (Lab) |
+| Бокси: phone, widget, watch app | ✅ working (experimental) |
 
 Huawei grants Wear Engine per app ID after a manual review (screenshots / UX diagram and a usage period are required for apps not on AppGallery). Until then the watch shows «немає зв’язку» and the calendar path is the way outages reach the wrist.
 

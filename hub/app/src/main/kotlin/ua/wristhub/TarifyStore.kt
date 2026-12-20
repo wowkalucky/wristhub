@@ -45,6 +45,7 @@ object TarifyJob {
 
     /** Blocking; off the main thread. Pages are ~80 KB, so they are not kept in the prefs-backed relay cache. */
     fun run(ctx: Context): Boolean = synchronized(lock) {
+        if (!Lab.on(ctx, "tarify")) return false // switched off in WristHub «Налаштування»
         val store = TarifyStore(ctx)
         val d = try {
             TariffFetch(HttpRelay(UrlConnectionTransport(), InMemoryResponseCache()) { System.currentTimeMillis() }).fetch()
