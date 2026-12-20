@@ -89,7 +89,9 @@ class RemontyExpensesActivity : Activity() {
         body.addView(ui.cardBox().apply {
             addView(LinearLayout(this@RemontyExpensesActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(ui.label("${list.size} записів", 15f, ui.muted), LinearLayout.LayoutParams(0, -2, 1f))
+                val n = list.size
+                val word = if (n % 10 == 1 && n % 100 != 11) "запис" else if (n % 10 in 2..4 && n % 100 !in 12..14) "записи" else "записів"
+                addView(ui.label("$n $word", 15f, ui.muted), LinearLayout.LayoutParams(0, -2, 1f))
                 addView(LinearLayout(this@RemontyExpensesActivity).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.END
                     addView(ui.label(RFmt.uah(list.sumOf { it.kop }), 18f, ui.accent, bold = true))

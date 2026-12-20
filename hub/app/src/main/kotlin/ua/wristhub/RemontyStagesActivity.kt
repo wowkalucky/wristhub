@@ -149,6 +149,7 @@ class RemontyStagesActivity : Activity() {
                 }.show()
         }
         listOf(typeB, objB, roomsB, startB, endB, fStartB, fEndB, afterB).forEach { v.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) }) }
+        refresh()
 
         val done = ui.switch(s.done) { s = s.copy(done = it) }
         v.addView(LinearLayout(this).apply {
@@ -293,6 +294,9 @@ class CalendarView(ctx: Context, private val rows: List<Row>, private val today:
     val todayX get() = x(today).toInt()
 
     private fun x(date: String) = ChronoUnit.DAYS.between(first, LocalDate.parse(date)) * dayPx
+
+    // A HorizontalScrollView measures its child with an unspecified width: say the size ourselves.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(widthPx, heightPx)
 
     override fun onDraw(c: Canvas) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)

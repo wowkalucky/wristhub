@@ -100,10 +100,11 @@ class RemontyActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
         if (!report) into.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            fun go(label: String, onClick: () -> Unit) = addView(ui.pill(label, false, 13f, onClick), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) })
-            go("Витрати") { RemontyExpensesActivity.open(this@RemontyActivity, obj = objId) }
-            go("Етапи") { RemontyStagesActivity.open(this@RemontyActivity) }
-            go("Домовленості") { RemontyExpensesActivity.open(this@RemontyActivity, deals = true, obj = objId) }
+            fun go(label: String, weight: Float, onClick: () -> Unit) = addView(ui.pill(label, false, 12f, onClick).apply {
+                maxLines = 1; setPadding(ui.dp(4), paddingTop, ui.dp(4), paddingBottom) }, LinearLayout.LayoutParams(0, -2, weight).apply { rightMargin = ui.dp(4) })
+            go("Витрати", 1f) { RemontyExpensesActivity.open(this@RemontyActivity, obj = objId) }
+            go("Етапи", 0.8f) { RemontyStagesActivity.open(this@RemontyActivity) }
+            go("Домовленості", 1.4f) { RemontyExpensesActivity.open(this@RemontyActivity, deals = true, obj = objId) }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
 
         // Price per m²: now → forecast.
@@ -225,7 +226,8 @@ class RemontyActivity : Activity() {
             addView(LinearLayout(this@RemontyActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 listOf("категорії", "приміщення", "роботи").forEachIndexed { i, n ->
-                    addView(ui.pill(n, cut == i, 12f) { cut = i; show() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) })
+                    addView(ui.pill(n, cut == i, 12f) { cut = i; show() }.apply { maxLines = 1; setPadding(ui.dp(4), paddingTop, ui.dp(4), paddingBottom) },
+                        LinearLayout.LayoutParams(0, -2, if (i == 1) 1.3f else 1f).apply { rightMargin = ui.dp(4) })
                 }
             })
             rows.forEach { s ->

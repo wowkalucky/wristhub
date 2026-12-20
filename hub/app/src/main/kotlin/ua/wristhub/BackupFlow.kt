@@ -24,14 +24,24 @@ class BackupFlow(
 ) {
     private var pendingExport: String? = null
 
+    /**
+     * Export through «Поділитися»: Google Drive offers «Зберегти на Диску» there (some vendors replace the system file
+     * picker with one that has no Drive in it); any messenger or «Файли» works too.
+     */
     fun export() {
-        pendingExport = current()
-        a.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("application/json").putExtra(Intent.EXTRA_TITLE, "$stem-${LocalDate.now()}.json"), REQ_EXPORT)
+        val f = File(File(a.cacheDir, "share").apply { mkdirs() }, "$stem-${LocalDate.now()}.json")
+        f.writeText(current())
+        val uri = androidx.core.content.FileProvider.getUriForFile(a, "ua.wristhub.files", f)
+        a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "application/json"; putExtra(Intent.EXTRA_STREAM, uri); putExtra(Intent.EXTRA_SUBJECT, f.name)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }, "Зберегти копію: Google Диск, Файли…"))
     }
 
+    /** Import: a chooser of apps that can hand over a file — Google Drive among them. */
     fun import() {
-        a.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT)
+        a.startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),
+            "Відкрити резервну копію"), REQ_IMPORT)
     }
 
     /** true when the result was ours. */
