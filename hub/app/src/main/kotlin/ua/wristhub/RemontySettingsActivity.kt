@@ -175,21 +175,27 @@ class RemontySettingsActivity : Activity() {
         addView(hint(if (r.hideBudget) "Квартира, комора, паркомісце… У кожного своя площа й приміщення." else "Квартира, комора, паркомісце… У кожного своя площа, приміщення, бюджет і резерв."))
         if (r.objects.size > 1) addView(hint("Порядок тут — порядок вкладок на дашборді: довгий натиск і перетягни. Перемикач — показувати у вкладках (дані прихованого лишаються)."))
         r.objects.forEachIndexed { i, o ->
-          addView(LinearLayout(this@RemontySettingsActivity).apply {
+          // An orange line shows where the dragged object lands: above this row when it comes from below, under it when from above.
+          fun line() = android.view.View(this@RemontySettingsActivity).apply { setBackgroundColor(ui.accent); visibility = android.view.View.INVISIBLE }
+          val above = line(); val below = line()
+          val slot = LinearLayout(this@RemontySettingsActivity).apply { orientation = LinearLayout.VERTICAL }
+          slot.addView(above, LinearLayout.LayoutParams(-1, ui.dp(3)))
+          if (r.objects.size > 1) slot.setOnDragListener { _, e ->
+              val from = r.objects.indexOfFirst { it.id == e.localState as? String }
+              fun mark(on: Boolean) { above.visibility = if (on && from > i) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                  below.visibility = if (on && from in 0 until i) android.view.View.VISIBLE else android.view.View.INVISIBLE }
+              when (e.action) {
+                  android.view.DragEvent.ACTION_DRAG_ENTERED -> mark(true)
+                  android.view.DragEvent.ACTION_DRAG_EXITED -> mark(false)
+                  android.view.DragEvent.ACTION_DRAG_ENDED -> { mark(false); slot.alpha = 1f }
+                  android.view.DragEvent.ACTION_DROP -> { mark(false); (e.localState as? String)?.let { id -> store.update { Objects.moveTo(it, id, i) }; show() } }
+              }
+              true
+          }
+          addView(slot)
+          slot.addView(LinearLayout(this@RemontySettingsActivity).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            val row = this
-            // Long press — drag onto another row's place.
-            if (r.objects.size > 1) {
-                setOnDragListener { v, e ->
-                    when (e.action) {
-                        android.view.DragEvent.ACTION_DRAG_STARTED -> true
-                        android.view.DragEvent.ACTION_DRAG_ENTERED -> { v.setBackgroundColor(0x33FF7A1A); true }
-                        android.view.DragEvent.ACTION_DRAG_EXITED, android.view.DragEvent.ACTION_DRAG_ENDED -> { v.background = null; v.alpha = 1f; true }
-                        android.view.DragEvent.ACTION_DROP -> { (e.localState as? String)?.let { id -> store.update { Objects.moveTo(it, id, i) }; show() }; true }
-                        else -> true
-                    }
-                }
-            }
+            val row = slot
             addView(LinearLayout(this@RemontySettingsActivity).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(8))
                 setOnClickListener { objectForm(o) }
@@ -210,6 +216,7 @@ class RemontySettingsActivity : Activity() {
                 show()
             }.apply { setPadding(ui.dp(8), 0, 0, 0) })
           })
+          slot.addView(below, LinearLayout.LayoutParams(-1, ui.dp(3)))
         }
         addView(ui.pill("+ об'єкт", false, 13f) { objectForm(null) })
     }
