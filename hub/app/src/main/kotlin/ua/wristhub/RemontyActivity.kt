@@ -13,6 +13,7 @@ import android.widget.TextView
 import ua.wristhub.core.remonty.DayRate
 import ua.wristhub.core.remonty.Forecast
 import ua.wristhub.core.remonty.Money
+import ua.wristhub.core.remonty.Objects
 import ua.wristhub.core.remonty.RateBook
 import ua.wristhub.core.remonty.RateSource
 import ua.wristhub.core.remonty.Remonty
@@ -83,12 +84,12 @@ class RemontyActivity : Activity() {
         val approx = todayRate?.second != null
 
         // Objects: always one of them (remembered for the other screens).
-        if (!report && r.objects.size > 1) into.addView(android.widget.HorizontalScrollView(this).apply {
+        if (!report && Objects.tabs(r).size > 1) into.addView(android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             post { findViewWithTag<android.view.View>("chosen")?.let { scrollTo((it.left - ui.dp(16)).coerceAtLeast(0), 0) } }
             addView(LinearLayout(this@RemontyActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
-                r.objects.forEach { o -> addView(ui.pill(o.name, objId == o.id, 13f) { objId = o.id; store.setObj(o.id); show() }.also { p -> if (o.id == objId) p.tag = "chosen" }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(4) }) }
+                Objects.tabs(r).forEach { o -> addView(ui.pill(o.name, objId == o.id, 13f) { objId = o.id; store.setObj(o.id); show() }.also { p -> if (o.id == objId) p.tag = "chosen" }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(4) }) }
             })
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
