@@ -136,6 +136,13 @@ object MoneyFmt {
         else -> uah(v)
     }
 
+    /** A big sum in $: «$ 31,2 тис». */
+    fun bigUsd(v: Float): String = when {
+        Math.abs(v) >= 1_000_000f -> "$ " + "%.2f млн".format(java.util.Locale.ROOT, v / 1_000_000f).replace('.', ',')
+        Math.abs(v) >= 1_000f -> "$ " + "%.1f тис".format(java.util.Locale.ROOT, v / 1000f).replace('.', ',')
+        else -> "$ ${Math.round(v)}"
+    }
+
     fun axis(v: Float): String = when {
         Math.abs(v) >= 10000f -> "${Math.round(v / 1000f)}k"
         Math.abs(v) >= 1000f -> "%.1fk".format(java.util.Locale.ROOT, v / 1000f).replace(".0k", "k").replace('.', ',')
