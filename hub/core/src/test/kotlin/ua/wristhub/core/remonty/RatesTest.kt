@@ -76,3 +76,20 @@ class RateFallbackTest {
         assertEquals(Usd(800_00, "≈ курс за 30.03"), book.usd(e("2024-03-31", 40_000), RateSource.IF))
     }
 }
+
+/** «Локальний» course by city: Minfin's cash sell rate for each automatic city an object goes by. */
+class CityRateTest {
+    private fun res(name: String) = javaClass.classLoader.getResource(name)!!.readText()
+
+    @Test fun poltavaParsesLikeFrankivsk() {
+        assertEquals(45.54182, MinfinIfRate.parse(res("minfin-usd-poltava-2026-12-20.html")))
+        assertEquals("https://minfin.com.ua/ua/currency/poltava/usd/", MinfinIfRate.urlOf(RateSource.POLTAVA))
+        assertEquals(MinfinIfRate.URL, MinfinIfRate.urlOf(RateSource.IF))
+        assertNull(MinfinIfRate.urlOf(RateSource.KOLOMYIA), "typed in by hand")
+    }
+
+    @Test fun citiesToFetchAreThoseObjectsGoBy() {
+        val r = Defaults.empty().let { it.copy(objects = it.objects + Obj("c", "Чужа", localRate = RateSource.POLTAVA) + Obj("k", "К", localRate = RateSource.KOLOMYIA)) }
+        assertEquals(setOf(RateSource.IF, RateSource.POLTAVA), RatesNeeded.cities(r))
+    }
+}

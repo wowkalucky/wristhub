@@ -39,6 +39,8 @@ class ModelTest {
     @Test fun defaultWorkTypes() {
         val w = Defaults.workTypes()
         assertEquals("Демонтаж", w.first()); assertEquals(w.size, w.toSet().size)
-        assertEquals(true, "Плитка" in w && "Електрика" in w && "Фарбування" in w)
+        // Coarse stages, in the order work usually goes.
+        assertEquals(listOf("Демонтаж", "Стяжка", "Електрика", "Сантехніка", "Опалення й вентиляція", "Вікна й двері", "Стіни", "Стеля", "Плитка",
+            "Підлога", "Меблі й кухня", "Прибирання"), w)
     }
 }

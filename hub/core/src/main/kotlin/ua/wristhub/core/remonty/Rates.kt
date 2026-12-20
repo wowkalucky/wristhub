@@ -29,19 +29,24 @@ object NbuRate {
 object MinfinIfRate {
     const val HOST = "minfin.com.ua"
     const val URL = "https://$HOST/ua/currency/ivano-frankovsk/usd/"
+    private val slug = mapOf(RateSource.IF to "ivano-frankovsk", RateSource.POLTAVA to "poltava")
+
+    /** The city's cash-rate page; null for a city typed in by hand (Коломия — not on Minfin). */
+    fun urlOf(s: RateSource): String? = slug[s]?.let { "https://$HOST/ua/currency/$it/usd/" }
     private val script = Regex("<script[^>]*application/ld\\+json[^>]*>(.*?)</script>", RegexOption.DOT_MATCHES_ALL)
 
-    fun parse(html: String): Double? = script.findAll(html).firstNotNullOfOrNull { m ->
-        try { find(json.parseToJsonElement(m.groupValues[1])) } catch (e: Exception) { null }
+    /** The cash sell rate; when the city has none today («-»), the banks' average sell rate there. */
+    fun parse(html: String): Double? = listOf("Середній готівковий курс", "Середній курс валюти в банках").firstNotNullOfOrNull { name ->
+        script.findAll(html).firstNotNullOfOrNull { m -> try { find(json.parseToJsonElement(m.groupValues[1]), name) } catch (e: Exception) { null } }
     }
 
-    private fun find(e: JsonElement): Double? = when (e) {
+    private fun find(e: JsonElement, name: String): Double? = when (e) {
         is JsonObject -> {
-            val hit = e["name"]?.str() == "Середній готівковий курс" && e["description"]?.str() == "Курс продажу"
+            val hit = e["name"]?.str() == name && e["description"]?.str() == "Курс продажу"
             if (hit) (e["currentExchangeRate"] as? JsonObject)?.get("price")?.let { p -> (p as? JsonPrimitive)?.let { it.doubleOrNull ?: it.contentOrNull?.toDoubleOrNull() } }
-            else e.values.firstNotNullOfOrNull { find(it) }
+            else e.values.firstNotNullOfOrNull { find(it, name) }
         }
-        is JsonArray -> e.firstNotNullOfOrNull { find(it) }
+        is JsonArray -> e.firstNotNullOfOrNull { find(it, name) }
         else -> null
     }
 
@@ -94,6 +99,9 @@ fun upsert(rates: List<DayRate>, r: DayRate): List<DayRate> {
 }
 
 object RatesNeeded {
+    /** Cities to fetch daily: Франківськ always, plus every automatic city an object goes by. */
+    fun cities(r: Remonty): Set<RateSource> = (setOf(RateSource.IF) + r.objects.map { it.localRate }).filter { MinfinIfRate.urlOf(it) != null }.toSet()
+
     /** Expense and payment dates (₴ only) with no НБУ rate of their own — to fetch back. */
     fun nbuDates(r: Remonty): List<String> {
         val have = r.rates.filter { it.source == RateSource.NBU }.map { it.date }.toSet()
@@ -106,7 +114,8 @@ class RatesFetch(private val relay: HttpRelay) {
     private fun get(url: String): String? = relay.execute(APP, hosts, HttpReq("GET", url)).takeIf { it.code == 200 && !it.fromCache }?.body
 
     fun nbu(d: LocalDate): DayRate? = get(NbuRate.url(d))?.let(NbuRate::parse)?.let { DayRate(d.toString(), RateSource.NBU, it) }
-    fun ivanoFrankivsk(today: LocalDate): DayRate? = get(MinfinIfRate.URL)?.let(MinfinIfRate::parse)?.let { DayRate(today.toString(), RateSource.IF, it) }
+    fun ivanoFrankivsk(today: LocalDate): DayRate? = city(RateSource.IF, today)
+    fun city(s: RateSource, today: LocalDate): DayRate? = MinfinIfRate.urlOf(s)?.let(::get)?.let(MinfinIfRate::parse)?.let { DayRate(today.toString(), s, it) }
 
     companion object { const val APP = "remonty" }
 }

@@ -4,6 +4,13 @@ import kotlin.math.roundToLong
 
 /** Reshaping the plan: merge and split stages, fix the baseline, add a dependency. Every operation is logged in [Remonty.history]. */
 object PlanOps {
+    /** One stage per standard work type the object does not have yet, over all its rooms (undated — the plan fills in). */
+    fun standardStages(r: Remonty, objId: String, newId: (String) -> String): Remonty {
+        val have = r.stages.filter { it.objId == objId }.map { it.workType }.toSet()
+        val add = Defaults.workTypes().filter { it !in have }.map { Stage(newId(it), objId, it) }
+        return if (add.isEmpty()) r else r.copy(stages = r.stages + add)
+    }
+
     /** In [split]'s dependentsOn: stands for the new stage's id, unknown to the caller beforehand. */
     const val NEW = "NEW"
 

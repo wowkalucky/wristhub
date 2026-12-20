@@ -24,7 +24,7 @@ object RFmt {
     fun uah(kop: Long) = Money.uah(kop) + " ₴"
     fun usd(cents: Long, approx: Boolean = false) = (if (approx) "≈ " else "") + "$ " + Money.uah(cents)
     fun usdOf(kop: Long, rate: Double?, approx: Boolean = false) = rate?.let { usd(RateBook.cents(kop, it), approx) } ?: "$ —"
-    val sourceName = mapOf(RateSource.NBU to "НБУ", RateSource.IF to "Франківськ", RateSource.KOLOMYIA to "Коломия")
+    val sourceName = mapOf(RateSource.NBU to "НБУ", RateSource.IF to "Франківськ", RateSource.KOLOMYIA to "Коломия", RateSource.POLTAVA to "Полтава")
 }
 
 /**
@@ -77,7 +77,8 @@ class RemontyActivity : Activity() {
     private fun build(into: LinearLayout, report: Boolean) {
         into.removeAllViews()
         if (!report && store.broken) into.addView(ui.label("Файл даних не читається — його збережено окремо й не перезаписано. Віднови з резервної копії в ⚙.", 14f, ui.warn).apply { setPadding(0, ui.dp(12), 0, 0) })
-        val r = store.load()
+        // The main course as this object sees it: НБУ or its own «Локальний».
+        val r = store.load().let { all -> all.copy(mainRate = ua.wristhub.core.remonty.RemontyScope.main(all, objId)) }
         val today = today()
         val todayRate = RateBook(r.rates).todayWithNote(r.mainRate, today)
         val rate = todayRate?.first
@@ -171,22 +172,57 @@ class RemontyActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
         // Months: paid solid, committed and expected lighter.
-        val months = Forecast.months(r, objId, today)
+        // The charts in ₴ or $ (one switch for both): $ — paid at each payment's day rate, the rest at today's.
+        val withCap = withCapital && t.capitalKop > 0 // «Враховувати придбання» reaches the charts too
+        val months = if (chartUsd) Forecast.monthsUsd(r, objId, today, withCap) else Forecast.months(r, objId, today, withCap)
         if (months.isNotEmpty()) into.addView(ui.cardBox().apply {
-            addView(ui.label("По місяцях, тис. ₴", 15f, ui.muted))
+            addView(LinearLayout(this@RemontyActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                addView(ui.label("По місяцях, тис. " + if (chartUsd) "$" else "₴", 15f, ui.muted), LinearLayout.LayoutParams(0, -2, 1f))
+                if (!report) listOf(false to "₴", true to "$").forEach { (usd, t) ->
+                    addView(ui.pill(t, chartUsd == usd, 13f) { chartUsd = usd; show() }.apply { setPadding(ui.dp(14), paddingTop, ui.dp(14), paddingBottom) },
+                        LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ui.dp(4) })
+                }
+            })
             addView(MonthBarsView(this@RemontyActivity).apply {
                 money = true
                 bars = months.map { m -> MonthBarsView.Bar(if (m.month == Forecast.UNDATED) "—" else m.month,
                     listOf(ui.ok to m.paidKop / 100_000f, ui.warn to m.committedKop / 100_000f, Color.parseColor("#5C6670") to m.expectedKop / 100_000f)) }
+                runningTotal = Forecast.cumulative(months.map { (it.paidKop + it.committedKop + it.expectedKop) / 100_000f })
             }, LinearLayout.LayoutParams(-1, ui.dp(170)).apply { topMargin = ui.dp(6) })
-            addView(ui.label("зелене — сплачено · помаранчеве — зобов'язання · сіре — очікувані · «—» — без дати", 11.5f, ui.muted))
+            addView(ui.label("зелене — сплачено · помаранчеве — зобов'язання · сіре — очікувані · «—» — без дати · помаранчева лінія — наростаючим підсумком (шкала праворуч)", 11.5f, ui.muted))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+
+        // Where the money goes, by category: a donut with a legend (paid + committed + expected).
+        val cats = Forecast.byCategory(r, objId, today).map { s ->
+            s.name to if (chartUsd) (s.paidUsd.cents + (rate?.let { RateBook.cents(s.committedKop + s.expectedKop, it) } ?: 0L)) / 100f
+                else (s.paidKop + s.committedKop + s.expectedKop) / 100f } +
+            (if (withCap) listOf("Придбання" to (if (chartUsd) Forecast.capitalUsd(r, objId, today).cents else t.capitalKop) / 100f) else emptyList())
+        val pie = PieView.of(cats)
+        if (pie.isNotEmpty()) into.addView(ui.cardBox().apply {
+            addView(ui.label("За категоріями, " + if (chartUsd) "$" else "₴", 15f, ui.muted))
+            val total = pie.sumOf { it.value.toDouble() }.toFloat()
+            addView(LinearLayout(this@RemontyActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0)
+                addView(PieView(this@RemontyActivity).apply { slices = pie; center = if (chartUsd) MoneyFmt.bigUsd(total) else MoneyFmt.big(total) }, LinearLayout.LayoutParams(ui.dp(130), ui.dp(130)).apply { rightMargin = ui.dp(14) })
+                addView(LinearLayout(this@RemontyActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    pie.forEach { sl -> addView(LinearLayout(this@RemontyActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(2), 0, ui.dp(2))
+                        addView(android.view.View(this@RemontyActivity).apply { background = ui.round(sl.color) }, LinearLayout.LayoutParams(ui.dp(10), ui.dp(10)).apply { rightMargin = ui.dp(6) })
+                        addView(ui.label(sl.name, 12.5f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
+                        addView(ui.label("${Math.round(sl.value * 100 / total)}%", 12.5f, ui.muted))
+                    }) }
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            })
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
         // Today's rates; the main one marked, tap to make another main, «ввести» for a manual one.
         into.addView(ui.cardBox().apply {
             addView(ui.label("Курс $ сьогодні", 15f, ui.muted))
             val book = RateBook(r.rates)
-            RateSource.values().forEach { s ->
+            val local = r.objects.firstOrNull { it.id == objId }?.localRate ?: RateSource.IF
+            listOf(RateSource.NBU, local).forEach { s ->
                 val on = book.on(today, s)
                 val failed = store.failedOn(s)
                 val text = when {
@@ -197,14 +233,14 @@ class RemontyActivity : Activity() {
                 }
                 addView(LinearLayout(this@RemontyActivity).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(6), 0, ui.dp(2))
-                    addView(ui.label((if (r.mainRate == s) "● " else "○ ") + RFmt.sourceName.getValue(s), 15f, if (r.mainRate == s) ui.accent else ui.text).apply {
+                    addView(ui.label((if (r.mainRate == s) "● " else "○ ") + (if (s == RateSource.NBU) "НБУ" else "Локальний · ${RFmt.sourceName.getValue(s)}"), 15f, if (r.mainRate == s) ui.accent else ui.text).apply {
                         setOnClickListener { store.update { it.copy(mainRate = s) }; show() }
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                     addView(ui.label(text, 15f, if (failed == today) ui.warn else ui.text))
                     if (!report) addView(ui.label("ввести", 13f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), 0, ui.dp(4)); setOnClickListener { typeRate(s) } })
                 })
             }
-            if (!report) addView(ui.label("● — основний курс для доларів; тап по назві — зробити основним", 11.5f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
+            if (!report) addView(ui.label("● — основний курс для доларів; тап по назві — зробити основним. Орієнтир локального — в ⚙ об'єкта.", 11.5f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
         // Next payments under deals.
@@ -232,6 +268,7 @@ class RemontyActivity : Activity() {
     }
 
     private var cut = 0 // breakdown: 0 categories, 1 rooms, 2 work types
+    private var chartUsd = false // the months chart and the category donut in $
     private var todayApprox = false
 
     /** Where the money goes: by category, room or work type — paid, committed, expected. */

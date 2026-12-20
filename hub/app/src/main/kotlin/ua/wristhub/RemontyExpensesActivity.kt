@@ -127,11 +127,25 @@ class RemontyExpensesActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
     }
 
+    private var showClosed = false
+
     private fun showDeals(r: Remonty) {
         val today = today()
+        // Paid in full — closed: its payments are plain expenses; kept out of sight under «Закриті».
+        val (closed, open) = r.deals.partition { Money.isClosed(it, r, today) }
         body.addView(ui.cardBox().apply {
-            if (r.deals.isEmpty()) addView(ui.label("Домовленість — замовлення з передоплатою чи поетапною оплатою: загальна сума, що вже сплачено (витрати «за домовленістю») і коли решта.", 14f, ui.muted))
-            r.deals.forEach { d ->
+            if (open.isEmpty()) addView(ui.label(if (closed.isEmpty()) "Домовленість — оплата, розтягнута в часі: передоплата й поетапні платежі. Загальна сума, що вже сплачено (витрати «за домовленістю») і коли решта. Сплачена повністю — закривається, її оплати лишаються звичайними витратами."
+                else "Відкритих домовленостей немає — усе сплачено.", 14f, ui.muted))
+            open.forEach { d -> dealRow(this, d, r, today) }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+        if (closed.isNotEmpty()) body.addView(ui.cardBox().apply {
+            addView(ui.label("Закриті · ${closed.size} " + if (showClosed) "▾" else "▸", 15f, ui.muted).apply { setOnClickListener { showClosed = !showClosed; show() } })
+            if (showClosed) closed.forEach { d -> dealRow(this, d, r, today) }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+    }
+
+    private fun dealRow(into: LinearLayout, d: Deal, r: Remonty, today: String) = into.apply {
+            run {
                 val paid = r.expenses.filter { it.dealId == d.id }.sumOf { it.kop }
                 val leftOrNull = Money.dealRemaining(d, r, today)
                 val left = leftOrNull ?: 0L
@@ -151,7 +165,6 @@ class RemontyExpensesActivity : Activity() {
                     Money.dealWarning(d, r, today)?.let { addView(ui.label("⚠ $it", 12f, ui.warn)) }
                 })
             }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
     }
 
     private fun pick(title: String, items: List<Pair<String?, String>>, onPick: (String?) -> Unit) {

@@ -31,7 +31,9 @@ data class Remonty(
 data class Obj(val id: String, val name: String, val areaM2: Double? = null, val rooms: List<Room> = emptyList(),
                val budgetKop: Long? = null, val reserveKop: Long? = null,
                /** Left out of the dashboard tabs; its data stays (settings, export). */
-               val hidden: Boolean = false)
+               val hidden: Boolean = false,
+               /** The object's «Локальний» course: the city rate it goes by (Франківськ — automatic, Коломия — typed in). */
+               val localRate: RateSource = RateSource.IF)
 
 @Serializable
 data class Room(val id: String, val name: String, val areaM2: Double? = null)
@@ -73,7 +75,7 @@ data class Deal(
 data class Planned(val date: String? = null, val kop: Long? = null, val usdCents: Long? = null)
 
 @Serializable
-enum class RateSource { NBU, IF, KOLOMYIA }
+enum class RateSource { NBU, IF, KOLOMYIA, POLTAVA }
 
 @Serializable
 data class DayRate(val date: String, val source: RateSource, val rate: Double, val manual: Boolean = false)
@@ -118,9 +120,9 @@ object Defaults {
     )
 
     /** Usual work types, roughly in the order they happen; the owner can type any other. */
-    fun workTypes(): List<String> = listOf("Демонтаж", "Електрика", "Сантехніка", "Опалення", "Вентиляція й кондиціонування", "Слабкострум",
-        "Стяжка", "Штукатурка", "Гіпсокартон", "Плитка", "Шпаклювання", "Фарбування", "Стеля", "Підлога", "Двері й вікна",
-        "Кухня й меблі", "Освітлення", "Прибирання")
+    /** Coarse stages, in the order work usually goes (Стіни = штукатурка, гіпсокартон, шпаклювання, фарбування). */
+    fun workTypes(): List<String> = listOf("Демонтаж", "Стяжка", "Електрика", "Сантехніка", "Опалення й вентиляція", "Вікна й двері", "Стіни",
+        "Стеля", "Плитка", "Підлога", "Меблі й кухня", "Прибирання")
 
     fun empty(): Remonty = Remonty(objects = listOf(Obj("flat", "Квартира")), categories = categories())
 }

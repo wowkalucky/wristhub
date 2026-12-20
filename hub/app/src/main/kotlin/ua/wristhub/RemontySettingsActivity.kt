@@ -146,9 +146,10 @@ class RemontySettingsActivity : Activity() {
             addView(ui.pill("+ категорія", false, 13f) { categoryForm(null) })
         }
         card("Основний курс для доларів") {
-            RateSource.values().forEach { s -> addView(ui.pill(RFmt.sourceName.getValue(s), r.mainRate == s, 13f) { store.update { it.copy(mainRate = s) }; show() },
+            // НБУ or «Локальний» — each object's own local reference (its dialog above).
+            listOf(RateSource.NBU to "НБУ", RateSource.IF to "Локальний").forEach { (s, n) -> addView(ui.pill(n, (r.mainRate == RateSource.NBU) == (s == RateSource.NBU), 13f) { store.update { it.copy(mainRate = s) }; show() },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) }) }
-            addView(hint("Витрата з вписаними доларами рахується за своїм курсом; інші — за основним курсом того дня."))
+            addView(hint("Локальний — курс міста, на яке орієнтується об'єкт (у діалозі об'єкта): Франківськ і Полтава — автоматично, Коломия — вручну. Витрата з вписаними доларами рахується за своїм курсом; інші — за основним курсом того дня."))
         }
         card("План") {
             addView(ui.pill("Майстер плану", true, 14f) { startActivity(Intent(this@RemontySettingsActivity, RemontySettingsActivity::class.java).putExtra(EXTRA_WIZARD, true)) })
@@ -230,6 +231,17 @@ class RemontySettingsActivity : Activity() {
         val area = field("Загальна площа, м² (порожньо — сума приміщень)", o.areaM2?.let { "%.1f".format(it).replace('.', ',') } ?: "", dec)
         val budget = field("Загальний бюджет, ₴ (необов'язково)", o.budgetKop?.let { Input.plain(it) } ?: "", dec)
         val reserve = field("Резерв на непередбачене, ₴", o.reserveKop?.let { Input.plain(it) } ?: "", dec)
+        var local = o.localRate
+        val localB = ui.pill("", false, 13f) {}
+        fun auto(s: RateSource) = ua.wristhub.core.remonty.MinfinIfRate.urlOf(s) != null
+        fun localText() { localB.text = "Локальний курс: " + RFmt.sourceName.getValue(local) + if (auto(local)) " (автоматично)" else " (вручну)" }
+        localText()
+        localB.setOnClickListener {
+            val opts = listOf(RateSource.IF, RateSource.POLTAVA, RateSource.KOLOMYIA)
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Орієнтир локального курсу")
+                .setItems(opts.map { RFmt.sourceName.getValue(it) + if (auto(it)) " — автоматично (Мінфін)" else " — вручну" }.toTypedArray()) { _, i -> local = opts[i]; localText() }.showStyled()
+        }
+        v.addView(localB, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
         // Hidden, not dropped: the values stay in the fields and are saved back unchanged.
         if (store.load().hideBudget) { budget.visibility = android.view.View.GONE; reserve.visibility = android.view.View.GONE }
         v.addView(ui.label("Приміщення: по рядку «назва площа» (напр. «Кухня 15,2»)", 12f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
@@ -242,9 +254,9 @@ class RemontySettingsActivity : Activity() {
                 val n = name.text.toString().trim().ifBlank { return@setPositiveButton }
                 val parsed = Input.rooms(rooms.text.toString(), o.rooms) { RemontyExpensesActivity.newId() }
                 val no = o.copy(name = n, areaM2 = area.text.toString().replace(',', '.').toDoubleOrNull(),
-                    budgetKop = Input.money(budget.text.toString()), reserveKop = Input.money(reserve.text.toString()), rooms = parsed)
+                    budgetKop = Input.money(budget.text.toString()), reserveKop = Input.money(reserve.text.toString()), rooms = parsed, localRate = local)
                 store.update { r -> r.copy(objects = if (r.objects.any { it.id == no.id }) r.objects.map { if (it.id == no.id) no.copy(hidden = it.hidden) else it } else r.objects + no,
-                    stages = r.stages.map { s -> if (s.objId == no.id) s.copy(roomIds = s.roomIds.filter { id -> parsed.any { it.id == id } }) else s }) }
+                    stages = r.stages.map { s -> if (s.objId == no.id) s.copy(roomIds = s.roomIds.filter { id -> parsed.any { it.id == id } }) else s }).let { x -> if (o0 == null) PlanOps.standardStages(x, no.id) { RemontyExpensesActivity.newId() } else x } }  // a new object starts with the standard stages
                 show()
             }
             .setNegativeButton("Скасувати", null)

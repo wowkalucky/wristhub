@@ -74,6 +74,9 @@ object Money {
     fun dealRemainingKop(d: Deal, r: Remonty, today: String): Long = dealRemaining(d, r, today) ?: 0L
 
     /** Planned payments not yet covered by what was paid, earliest first consumed; each with its open part, ₴. */
+    /** Paid in full: the deal is over — its payments are plain expenses, nothing is owed. */
+    fun isClosed(d: Deal, r: Remonty, today: String): Boolean = dealRemaining(d, r, today) == 0L && paidOn(d, r).isNotEmpty()
+
     fun openPlanned(d: Deal, r: Remonty, today: String): List<Pair<Planned, Long>> {
         var paid = paidOn(d, r).sumOf { it.kop }
         return d.planned.sortedBy { it.date ?: "9999" }.mapNotNull { p ->
@@ -246,13 +249,32 @@ object Forecast {
         return UsdSum(us.sumOf { it?.cents ?: 0L }, us.any { it == null || it.approxFrom != null })
     }
 
-    fun months(r: Remonty, objId: String?, today: String): List<MonthRow> {
+    /**
+     * [months] in US cents (the fields keep their names): paid at each payment's own day rate, committed and expected at
+     * today's. Without today's rate the still-to-pay parts are 0.
+     */
+    fun monthsUsd(r: Remonty, objId: String?, today: String, withCapital: Boolean = false): List<MonthRow> {
+        val book = RateBook(r.rates)
+        val now = book.today(r.mainRate, today)
+        val paid = (if (withCapital) r.expenses else r.reno).filter { inScope(objOf(r, it), objId) }.groupBy { it.date.substring(0, 7) }
+            .mapValues { (_, es) -> es.sumOf { book.usd(it, r.mainRate)?.cents ?: 0L } }
+        fun usd(kop: Long) = now?.let { RateBook.cents(kop, it) } ?: 0L
+        return months(r, objId, today, withCapital).map { m -> MonthRow(m.month, paid[m.month] ?: 0L, usd(m.committedKop), usd(m.expectedKop)) }
+    }
+
+    /** Running total — the right-hand scale of the months chart. */
+    fun cumulative(vs: List<Float>): List<Float> { var acc = 0f; return vs.map { acc += it; acc } }
+
+    /** Spending by month; [withCapital] — with «Придбання» (its payments, deals and budget) too. */
+    fun months(r: Remonty, objId: String?, today: String, withCapital: Boolean = false): List<MonthRow> {
+        val exps = if (withCapital) r.expenses else r.reno
+        val dls = if (withCapital) r.deals else r.renoDeals
         val paid = HashMap<String, Long>(); val committed = HashMap<String, Long>(); val expected = HashMap<String, Long>()
         fun add(m: HashMap<String, Long>, k: String, v: Long) { if (v != 0L) m[k] = (m[k] ?: 0L) + v }
         val thisMonth = today.substring(0, 7)
         val spans = Schedule.dates(r.stages, today)
-        r.reno.filter { inScope(objOf(r, it), objId) }.forEach { add(paid, it.date.substring(0, 7), it.kop) }
-        r.renoDeals.filter { inScope(objOf(r, it), objId) }.forEach { d ->
+        exps.filter { inScope(objOf(r, it), objId) }.forEach { add(paid, it.date.substring(0, 7), it.kop) }
+        dls.filter { inScope(objOf(r, it), objId) }.forEach { d ->
             var left = Money.dealRemainingKop(d, r, today)
             Money.openPlanned(d, r, today).forEach { (p, open) ->
                 val v = minOf(left, open); left -= v
@@ -261,8 +283,8 @@ object Forecast {
             val end = d.stageId?.let { spans[it]?.end }
             add(committed, end?.let { maxOf(it, today).substring(0, 7) } ?: UNDATED, left)
         }
-        r.stages.filter { inScope(it.objId, objId) && !it.done && !it.capital }.forEach { s ->
-            val total = stageMoney(r, s, today).expected
+        r.stages.filter { inScope(it.objId, objId) && !it.done && (withCapital || !it.capital) }.forEach { s ->
+            val total = stageMoney(r, s, today, includeCapital = withCapital).expected
             val sp = spans[s.id]
             if (sp?.start == null || sp.end == null) { add(expected, UNDATED, total); return@forEach }
             val from = maxOf(LocalDate.parse(sp.start), LocalDate.parse(today))
