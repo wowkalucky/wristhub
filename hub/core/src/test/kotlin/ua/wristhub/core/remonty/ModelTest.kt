@@ -35,4 +35,10 @@ class ModelTest {
     @Test fun garbageIsNull() {
         assertNull(RemontyCodec.decode("nope")); assertNull(RemontyCodec.decode(null))
     }
+
+    @Test fun defaultWorkTypes() {
+        val w = Defaults.workTypes()
+        assertEquals("Демонтаж", w.first()); assertEquals(w.size, w.toSet().size)
+        assertEquals(true, "Плитка" in w && "Електрика" in w && "Фарбування" in w)
+    }
 }

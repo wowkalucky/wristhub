@@ -61,6 +61,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <activity android:name=".RemontyStagesActivity" android:label="Ремонти" android:exported="false" />
         <activity android:name=".RemontyActivity" android:label="Ремонти" android:icon="@mipmap/ic_remonty" android:exported="false" android:windowSoftInputMode="adjustResize" />
 
         <provider

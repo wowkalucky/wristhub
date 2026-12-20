@@ -84,13 +84,15 @@ class RemontyActivity : Activity() {
         val paidUsd = Forecast.paidUsd(r, objId)
 
         // Where to go next.
+        body.addView(ui.pill("+ витрата", true, 15f) { RemontyExpensesActivity.open(this@RemontyActivity, obj = objId, add = true) },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
         body.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            fun go(label: String, filled: Boolean, onClick: () -> Unit) = addView(ui.pill(label, filled, 13f, onClick), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) })
-            go("+ витрата", true) { RemontyExpensesActivity.open(this@RemontyActivity, obj = objId, add = true) }
-            go("Витрати", false) { RemontyExpensesActivity.open(this@RemontyActivity, obj = objId) }
-            go("Домовленості", false) { RemontyExpensesActivity.open(this@RemontyActivity, deals = true, obj = objId) }
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+            fun go(label: String, onClick: () -> Unit) = addView(ui.pill(label, false, 13f, onClick), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) })
+            go("Витрати") { RemontyExpensesActivity.open(this@RemontyActivity, obj = objId) }
+            go("Етапи") { RemontyStagesActivity.open(this@RemontyActivity) }
+            go("Домовленості") { RemontyExpensesActivity.open(this@RemontyActivity, deals = true, obj = objId) }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
 
         // Price per m²: now → forecast.
         body.addView(ui.cardBox().apply {

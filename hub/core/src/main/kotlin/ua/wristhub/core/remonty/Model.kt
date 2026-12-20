@@ -93,5 +93,10 @@ object Defaults {
         Category("deliv", "Доставка, вантажники, вивіз сміття"), Category("tools", "Інструмент"),
     )
 
+    /** Usual work types, roughly in the order they happen; the owner can type any other. */
+    fun workTypes(): List<String> = listOf("Демонтаж", "Електрика", "Сантехніка", "Опалення", "Вентиляція й кондиціонування", "Слабкострум",
+        "Стяжка", "Штукатурка", "Гіпсокартон", "Плитка", "Шпаклювання", "Фарбування", "Стеля", "Підлога", "Двері й вікна",
+        "Кухня й меблі", "Освітлення", "Прибирання")
+
     fun empty(): Remonty = Remonty(objects = listOf(Obj("flat", "Квартира")), categories = categories())
 }
