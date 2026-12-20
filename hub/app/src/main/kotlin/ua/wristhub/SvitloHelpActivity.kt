@@ -28,7 +28,11 @@ class SvitloHelpActivity : Activity() {
         val days = Guide.demoDays(today)
         val rows = DayRows(this, ui)
         val cards = mutableMapOf<String, LinearLayout>()
-        val sections = if (intent.getStringExtra(EXTRA_TOPIC) == TOPIC_BOXES) ua.wristhub.core.boxes.BoxesGuide.help else Guide.help
+        val sections = when (intent.getStringExtra(EXTRA_TOPIC)) {
+            TOPIC_BOXES -> ua.wristhub.core.boxes.BoxesGuide.help
+            TOPIC_REMONTY -> ua.wristhub.core.remonty.RemontyGuide.help
+            else -> Guide.help
+        }
         sections.forEach { sec ->
             val card = ui.cardBox()
             card.addView(ui.label(sec.title, 18f, bold = true).apply { setPadding(0, 0, 0, ui.dp(6)) })
@@ -63,6 +67,7 @@ class SvitloHelpActivity : Activity() {
         private const val EXTRA_SECTION = "section"
         private const val EXTRA_TOPIC = "topic"
         const val TOPIC_BOXES = "boxes"
+        const val TOPIC_REMONTY = "remonty"
         /** The instruction screen; [topic] = null for Svitlo, [TOPIC_BOXES] for «Бокси». */
         fun open(ctx: Context, sectionId: String?, topic: String? = null) =
             ctx.startActivity(Intent(ctx, SvitloHelpActivity::class.java).apply {

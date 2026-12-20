@@ -805,5 +805,5 @@ class BoxesActivity : Activity() {
             .setNegativeButton("Скасувати", null).show()
     }
 
-    /** PNG report: months chart + per-box table (kWh · % · нараховано · перерахунок · оплачено · баланс) and a short text → Viber. */
+    /** PNG report: months chart + per-box table (kWh · % · нараховано · перерахунок · оплачено · баланс) and a short text → «Поділитися». */
 }

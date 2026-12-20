@@ -273,7 +273,7 @@ class BoxActivity : Activity() {
         layoutParams = LinearLayout.LayoutParams(ui.dp(44), ui.dp(44))
     }
 
-    /** The current view as a picture, for Viber. */
+    /** The current view as a picture, through the system «Поділитися». */
     internal fun share(title: String, file: String, text: String) {
         val w = body.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
         val sheet = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16)); setBackgroundColor(ui.bg) }

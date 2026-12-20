@@ -48,6 +48,11 @@ class RemontyActivity : Activity() {
             addView(ui.label("←", 26f).apply { setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() } })
             addView(android.widget.ImageView(this@RemontyActivity).apply { setImageResource(R.mipmap.ic_remonty) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { rightMargin = ui.dp(10) })
             addView(ui.label("Ремонти", 26f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(android.widget.ImageView(this@RemontyActivity).apply {
+                setImageResource(R.drawable.ic_share); contentDescription = "Поділитися"
+                setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10)); setOnClickListener { share() }
+            }, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
+            addView(ui.label("?", 22f, ui.muted).apply { setPadding(ui.dp(10), ui.dp(4), ui.dp(4), ui.dp(4)); contentDescription = "Інструкція"; setOnClickListener { SvitloHelpActivity.open(this@RemontyActivity, null, SvitloHelpActivity.TOPIC_REMONTY) } })
             addView(ui.label("⚙", 24f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4)); setOnClickListener { RemontySettingsActivity.open(this@RemontyActivity) } })
         })
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -65,14 +70,17 @@ class RemontyActivity : Activity() {
 
     private fun today() = RemontyStore.today().toString()
 
-    private fun show() {
-        body.removeAllViews()
+    private fun show() = build(body, report = false)
+
+    /** The dashboard into [into]; [report] — the picture to share: no buttons, no inputs. */
+    private fun build(into: LinearLayout, report: Boolean) {
+        into.removeAllViews()
         val r = store.load()
         val today = today()
         val rate = RateBook(r.rates).today(r.mainRate, today)
 
         // Objects: «Усі» and each one.
-        if (r.objects.size > 1) body.addView(android.widget.HorizontalScrollView(this).apply {
+        if (!report && r.objects.size > 1) into.addView(android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(LinearLayout(this@RemontyActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -85,9 +93,9 @@ class RemontyActivity : Activity() {
         val paidUsd = Forecast.paidUsd(r, objId)
 
         // Where to go next.
-        body.addView(ui.pill("+ витрата", true, 15f) { RemontyExpensesActivity.open(this@RemontyActivity, obj = objId, add = true) },
+        if (!report) into.addView(ui.pill("+ витрата", true, 15f) { RemontyExpensesActivity.open(this@RemontyActivity, obj = objId, add = true) },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
-        body.addView(LinearLayout(this).apply {
+        if (!report) into.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             fun go(label: String, onClick: () -> Unit) = addView(ui.pill(label, false, 13f, onClick), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) })
             go("Витрати") { RemontyExpensesActivity.open(this@RemontyActivity, obj = objId) }
@@ -96,7 +104,7 @@ class RemontyActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
 
         // Price per m²: now → forecast.
-        body.addView(ui.cardBox().apply {
+        into.addView(ui.cardBox().apply {
             addView(ui.label("Ціна за м²" + if (objId == null && r.objects.size > 1) " · в середньому" else "", 15f, ui.muted))
             if (t.perM2NowKop == null) addView(ui.label("вкажи площу в налаштуваннях", 15f, ui.warn).apply { setPadding(0, ui.dp(6), 0, 0) })
             else addView(LinearLayout(this@RemontyActivity).apply {
@@ -108,7 +116,7 @@ class RemontyActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
         // Paid / committed / expected against the budget; the reserve.
-        body.addView(ui.cardBox().apply {
+        into.addView(ui.cardBox().apply {
             fun row(name: String, kop: Long, usd: String, color: Int = ui.text, bold: Boolean = false) = addView(LinearLayout(this@RemontyActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(4), 0, ui.dp(4))
                 addView(ui.label(name, 15f, bold = bold), LinearLayout.LayoutParams(0, -2, 1f))
@@ -137,7 +145,7 @@ class RemontyActivity : Activity() {
 
         // Months: paid solid, committed and expected lighter.
         val months = Forecast.months(r, objId, today)
-        if (months.isNotEmpty()) body.addView(ui.cardBox().apply {
+        if (months.isNotEmpty()) into.addView(ui.cardBox().apply {
             addView(ui.label("По місяцях, тис. ₴", 15f, ui.muted))
             addView(MonthBarsView(this@RemontyActivity).apply {
                 money = true
@@ -148,7 +156,7 @@ class RemontyActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
         // Today's rates; the main one marked, tap to make another main, «ввести» for a manual one.
-        body.addView(ui.cardBox().apply {
+        into.addView(ui.cardBox().apply {
             addView(ui.label("Курс $ сьогодні", 15f, ui.muted))
             val book = RateBook(r.rates)
             RateSource.values().forEach { s ->
@@ -166,16 +174,16 @@ class RemontyActivity : Activity() {
                         setOnClickListener { store.update { it.copy(mainRate = s) }; show() }
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                     addView(ui.label(text, 15f, if (failed == today) ui.warn else ui.text))
-                    addView(ui.label("ввести", 13f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), 0, ui.dp(4)); setOnClickListener { typeRate(s) } })
+                    if (!report) addView(ui.label("ввести", 13f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), 0, ui.dp(4)); setOnClickListener { typeRate(s) } })
                 })
             }
-            addView(ui.label("● — основний курс для доларів; тап по назві — зробити основним", 11.5f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
+            if (!report) addView(ui.label("● — основний курс для доларів; тап по назві — зробити основним", 11.5f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
         // Next payments under deals.
         val next = r.deals.filter { d -> objId == null || d.objId == objId || r.stages.any { it.id == d.stageId && it.objId == objId } }
             .flatMap { d -> d.planned.filter { it.date != null }.map { d to it } }.sortedBy { it.second.date }.take(5)
-        if (next.isNotEmpty()) body.addView(ui.cardBox().apply {
+        if (next.isNotEmpty()) into.addView(ui.cardBox().apply {
             addView(ui.label("Найближчі платежі", 15f, ui.muted))
             next.forEach { (d, p) ->
                 val kop = Money.plannedKop(p, r, today)
@@ -187,10 +195,69 @@ class RemontyActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
-        if (r.stages.isEmpty() && r.expenses.isEmpty()) {
-            body.addView(ui.label("Почни з плану: об'єкти, приміщення й етапи — або просто записуй витрати.", 14f, ui.muted).apply { setPadding(ui.dp(4), ui.dp(16), ui.dp(4), ui.dp(6)) })
-            body.addView(ui.pill("Майстер плану", true, 15f) { RemontySettingsActivity.open(this@RemontyActivity, wizard = true) })
+        breakdown(into, r, today, rate)
+        if (report) into.addView(ui.label("WristHub · «Ремонти» · станом на ${today.substring(8, 10)}.${today.substring(5, 7)}.${today.substring(0, 4)}", 11.5f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) })
+        if (!report && r.stages.isEmpty() && r.expenses.isEmpty()) {
+            into.addView(ui.label("Почни з плану: об'єкти, приміщення й етапи — або просто записуй витрати.", 14f, ui.muted).apply { setPadding(ui.dp(4), ui.dp(16), ui.dp(4), ui.dp(6)) })
+            into.addView(ui.pill("Майстер плану", true, 15f) { RemontySettingsActivity.open(this@RemontyActivity, wizard = true) })
         }
+    }
+
+    private var cut = 0 // breakdown: 0 categories, 1 rooms, 2 work types
+
+    /** Where the money goes: by category, room or work type — paid, committed, expected. */
+    private fun breakdown(into: LinearLayout, r: Remonty, today: String, rate: Double?) {
+        val rows = when (cut) { 0 -> Forecast.byCategory(r, objId, today); 1 -> Forecast.byRoom(r, objId, today); else -> Forecast.byWorkType(r, objId, today) }
+            .filter { it.paidKop + it.committedKop + it.expectedKop > 0 }.sortedByDescending { it.paidKop + it.committedKop + it.expectedKop }
+        if (rows.isEmpty()) return
+        into.addView(ui.cardBox().apply {
+            addView(LinearLayout(this@RemontyActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                listOf("категорії", "приміщення", "роботи").forEachIndexed { i, n ->
+                    addView(ui.pill(n, cut == i, 12f) { cut = i; show() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) })
+                }
+            })
+            rows.forEach { s ->
+                val total = s.paidKop + s.committedKop + s.expectedKop
+                addView(LinearLayout(this@RemontyActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(6), 0, 0)
+                    addView(LinearLayout(this@RemontyActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(ui.label(s.name, 14f))
+                        addView(ui.label("сплачено ${RFmt.uah(s.paidKop)}" + (if (s.committedKop > 0) " · зобов. ${RFmt.uah(s.committedKop)}" else "") +
+                            (if (s.expectedKop > 0) " · очік. ${RFmt.uah(s.expectedKop)}" else ""), 11.5f, ui.muted))
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(LinearLayout(this@RemontyActivity).apply {
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.END
+                        addView(ui.label(RFmt.uah(total), 14f, bold = true).apply { gravity = Gravity.END })
+                        addView(ui.label(RFmt.usdOf(total, rate), 11.5f, ui.muted).apply { gravity = Gravity.END })
+                    })
+                })
+            }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+    }
+
+    /** The dashboard as a picture, through the system «Поділитися». */
+    private fun share() {
+        val w = body.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        val sheet = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(16)); setBackgroundColor(ui.bg) }
+        sheet.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(android.widget.ImageView(this@RemontyActivity).apply { setImageResource(R.mipmap.ic_remonty) }, LinearLayout.LayoutParams(ui.dp(32), ui.dp(32)).apply { rightMargin = ui.dp(8) })
+            addView(ui.label("Ремонти" + (objId?.let { id -> store.load().objects.firstOrNull { it.id == id }?.let { " · ${it.name}" } } ?: ""), 22f, bold = true))
+        })
+        val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        build(inner, report = true); sheet.addView(inner)
+        sheet.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED))
+        sheet.layout(0, 0, sheet.measuredWidth, sheet.measuredHeight)
+        val bmp = android.graphics.Bitmap.createBitmap(sheet.measuredWidth, sheet.measuredHeight, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp); c.drawColor(ui.bg); sheet.draw(c)
+        val f = java.io.File(java.io.File(cacheDir, "share").apply { mkdirs() }, "remonty.png")
+        f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        val uri = androidx.core.content.FileProvider.getUriForFile(this, "ua.wristhub.files", f)
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"; putExtra(Intent.EXTRA_STREAM, uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }, "Поділитися"))
     }
 
     /** One big ₴ figure with its caption and dollars. */
