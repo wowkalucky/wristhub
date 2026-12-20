@@ -74,18 +74,21 @@ object RatesJob {
         days.forEach { d ->
             try { fetch.nbu(d)?.let { got += it } ?: run { if (d == today) nbuOk = false } } catch (e: Exception) { if (d == today) nbuOk = false }
         }
-        val ifRate = try { fetch.ivanoFrankivsk(today) } catch (e: Exception) { null }
-        ifRate?.let { got += it }
+        // Every automatic city an object goes by («Локальний»): Франківськ, Полтава…
+        val cities = ua.wristhub.core.remonty.RatesNeeded.cities(r).associateWith { s -> try { fetch.city(s, today) } catch (e: Exception) { null } }
+        cities.values.filterNotNull().forEach { got += it }
         store.update { cur -> got.fold(cur) { acc, x -> acc.copy(rates = upsert(acc.rates, x)) } } // the owner may have typed something meanwhile
         store.setFailed(RateSource.NBU, if (nbuOk) null else today.toString())
-        store.setFailed(RateSource.IF, if (ifRate != null) null else today.toString())
-        HubLog.add("курси: НБУ ${if (nbuOk) "ok" else "не вдалося"}, Франківськ ${ifRate?.rate ?: "не вдалося"}")
+        cities.forEach { (s, v) -> store.setFailed(s, if (v != null) null else today.toString()) }
+        HubLog.add("курси: НБУ ${if (nbuOk) "ok" else "не вдалося"}, " + cities.entries.joinToString(", ") { (s, v) -> "${RFmt.sourceName.getValue(s)} ${v?.rate ?: "не вдалося"}" })
         nbuOk
     }
 
     fun needed(ctx: Context): Boolean {
         val t = RemontyStore.today().toString()
-        return RemontyStore(ctx).load().rates.none { it.date == t && it.source == RateSource.NBU }
+        val st = RemontyStore(ctx); val r = st.load()
+        // НБУ and every automatic city an object goes by (a city just chosen gets its rate the same day).
+        return (setOf(RateSource.NBU) + ua.wristhub.core.remonty.RatesNeeded.cities(r)).any { s -> r.rates.none { it.date == t && it.source == s } && st.failedOn(s) != t } // a failed one waits for tomorrow
     }
 
     fun schedule(ctx: Context) {

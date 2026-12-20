@@ -66,6 +66,12 @@ class RemontyStagesActivity : Activity() {
         body.removeAllViews()
         val r = store.load().let { RemontyScope.view(it, store.objOf(it)) } // this object's stages only
         if (r.stages.isEmpty()) { body.addView(ui.label("Етап — тип робіт у певних приміщеннях, з датами й бюджетом. «+ етап» угорі або майстер плану в налаштуваннях.", 14f, ui.muted).apply { setPadding(0, ui.dp(16), 0, 0) }); return }
+        // Only «Придбання» so far: offer the standard set in one tap.
+        if (r.stages.none { !it.capital }) r.objects.firstOrNull()?.let { o -> body.addView(ui.cardBox().apply {
+            addView(ui.label("Етапів робіт ще немає. Створити стандартний набір — ${Defaults.workTypes().size} етапів (демонтаж, електрика, сантехніка… прибирання) на всі приміщення, без дат? Зайві потім видалиш, схожі — зіллєш.", 14f, ui.muted))
+            addView(ui.pill("Створити стандартні етапи", true, 14f) { store.update { PlanOps.standardStages(it, o.id) { RemontyExpensesActivity.newId() } }; show() },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) }) }
         val spans = Schedule.dates(r.stages, today())
         val order = r.stages.sortedWith(compareBy({ spans[it.id]?.start ?: "9999" }, { it.workType }))
         body.addView(ui.cardBox().apply {
@@ -84,7 +90,7 @@ class RemontyStagesActivity : Activity() {
                 addView(android.widget.HorizontalScrollView(this@RemontyStagesActivity).apply {
                     isHorizontalScrollBarEnabled = false
                     addView(cal, LinearLayout.LayoutParams(cal.widthPx, cal.heightPx))
-                    post { scrollTo((cal.todayX - width / 3).coerceAtLeast(0), 0) }
+                    post { scrollTo(if (cal.focusX == cal.todayX) (cal.todayX - width / 3).coerceAtLeast(0) else (cal.focusX - ui.dp(8)).coerceAtLeast(0), 0) }
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
             addView(ui.label("контур — план · заливка — факт · пунктир — зсунуто через залежність · вертикаль — сьогодні", 11.5f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) })
@@ -298,6 +304,9 @@ class CalendarView(ctx: Context, private val rows: List<Row>, private val today:
     val widthPx get() = (days * dayPx).toInt()
     val heightPx get() = headerPx + rows.size * rowPx
     val todayX get() = x(today).toInt()
+    private val work = rows.flatMap { listOfNotNull(it.span?.start, it.span?.end, it.stage.planStart, it.stage.planEnd, it.stage.factStart, it.stage.factEnd) }
+    /** Where to open: today while work is ahead or under way; for work all in the past (a finished renovation) — its start. */
+    val focusX get() = if (work.isNotEmpty() && work.max() < today) x(work.min()).toInt() else todayX
 
     private fun x(date: String) = ChronoUnit.DAYS.between(first, LocalDate.parse(date)) * dayPx
 

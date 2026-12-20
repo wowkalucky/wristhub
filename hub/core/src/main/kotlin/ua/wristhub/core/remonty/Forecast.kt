@@ -74,6 +74,9 @@ object Money {
     fun dealRemainingKop(d: Deal, r: Remonty, today: String): Long = dealRemaining(d, r, today) ?: 0L
 
     /** Planned payments not yet covered by what was paid, earliest first consumed; each with its open part, ₴. */
+    /** Paid in full: the deal is over — its payments are plain expenses, nothing is owed. */
+    fun isClosed(d: Deal, r: Remonty, today: String): Boolean = dealRemaining(d, r, today) == 0L && paidOn(d, r).isNotEmpty()
+
     fun openPlanned(d: Deal, r: Remonty, today: String): List<Pair<Planned, Long>> {
         var paid = paidOn(d, r).sumOf { it.kop }
         return d.planned.sortedBy { it.date ?: "9999" }.mapNotNull { p ->
@@ -245,6 +248,9 @@ object Forecast {
         val us = r.reno.filter { inScope(objOf(r, it), objId) }.map { book.usd(it, r.mainRate) }
         return UsdSum(us.sumOf { it?.cents ?: 0L }, us.any { it == null || it.approxFrom != null })
     }
+
+    /** Running total — the right-hand scale of the months chart. */
+    fun cumulative(vs: List<Float>): List<Float> { var acc = 0f; return vs.map { acc += it; acc } }
 
     fun months(r: Remonty, objId: String?, today: String): List<MonthRow> {
         val paid = HashMap<String, Long>(); val committed = HashMap<String, Long>(); val expected = HashMap<String, Long>()

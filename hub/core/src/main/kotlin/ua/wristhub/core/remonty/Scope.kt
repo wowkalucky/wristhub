@@ -7,7 +7,11 @@ object RemontyScope {
         return saved?.takeIf { id -> tabs.any { it.id == id } } ?: tabs.firstOrNull()?.id ?: r.objects.firstOrNull()?.id
     }
 
-    fun view(r: Remonty, objId: String?): Remonty = if (objId == null) r else RemontyTransfer.pick(r, setOf(objId), shared = false)
+    fun view(r: Remonty, objId: String?): Remonty = if (objId == null) r else RemontyTransfer.pick(r, setOf(objId), shared = false).copy(mainRate = main(r, objId))
+
+    /** The main course as seen from an object: НБУ, or the object's own «Локальний» (any non-НБУ main means «Локальний»). */
+    fun main(r: Remonty, objId: String?): RateSource =
+        if (r.mainRate == RateSource.NBU) RateSource.NBU else r.objects.firstOrNull { it.id == objId }?.localRate ?: r.mainRate
 }
 
 /** Objects as the dashboard's tabs: their order is the list's, hidden ones are not tabs. */

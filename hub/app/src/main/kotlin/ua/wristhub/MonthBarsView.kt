@@ -12,13 +12,15 @@ import java.time.YearMonth
 /** Stacked bars per month (kWh by box, or shares). Shared by the «Бокси» screen and its PNG report. */
 object MonthBarsPainter {
     private val short = listOf("січ", "лют", "бер", "кві", "тра", "чер", "лип", "сер", "вер", "жов", "лис", "гру")
-    fun label(m: String, withYear: Boolean = true) = YearMonth.parse(m).let { short[it.monthValue - 1] + if (withYear) " ${it.year % 100}" else "" }
+    fun label(m: String, withYear: Boolean = true) = if (m.length != 7) m else YearMonth.parse(m).let { short[it.monthValue - 1] + if (withYear) " ${it.year % 100}" else "" }
 
     /** Draws into [w]×[h]; returns the x-range of each bar (for taps). [scale] multiplies text and strokes. */
-    fun draw(c: Canvas, w: Float, h: Float, bars: List<MonthBarsView.Bar>, share: Boolean, highlight: String?, scale: Float, muted: Int, yearLabels: Boolean = false): List<Pair<Float, Float>> {
+    fun draw(c: Canvas, w0: Float, h: Float, bars: List<MonthBarsView.Bar>, share: Boolean, highlight: String?, scale: Float, muted: Int, yearLabels: Boolean = false,
+             /** Running total on its own right-hand scale (an orange line over the bars). */ cum: List<Float>? = null): List<Pair<Float, Float>> {
         if (bars.isEmpty()) return emptyList()
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val labelH = 18f * scale; val topPad = 16f * scale; val left = 34f * scale
+        val w = if (cum != null) w0 - 44f * scale else w0
         val plotH = h - labelH - topPad
         val totals = bars.map { b -> b.parts.sumOf { it.second.toDouble() }.toFloat() }
         val max = if (share) 100f else (totals.maxOrNull() ?: 0f).coerceAtLeast(1f)
@@ -53,6 +55,19 @@ object MonthBarsPainter {
                 c.drawRect(RectF(x0 - 1.5f * scale, topPad + plotH - (if (share) plotH else tot / max * plotH) - 1.5f * scale, x0 + bw + 1.5f * scale, topPad + plotH), p)
                 p.style = Paint.Style.FILL
             }
+        }
+        if (cum != null && cum.size == bars.size) {
+            val cmax = (cum.maxOrNull() ?: 0f).coerceAtLeast(1f)
+            p.textSize = 10f * scale; p.textAlign = Paint.Align.LEFT; p.color = Color.parseColor("#FF7A1A")
+            // The chart is in thousands: a running total past 1000 reads as «1,2 млн».
+            fun k(t: Float) = if (t >= 1000f) "%.1f млн".format(java.util.Locale.ROOT, t / 1000f).replace('.', ',') else "${Math.round(t)}"
+            listOf(0f, cmax / 2, cmax).forEach { t -> c.drawText(k(t), w + 4f * scale, topPad + plotH - t / cmax * plotH + 4f * scale, p) }
+            p.style = Paint.Style.STROKE; p.strokeWidth = 2f * scale; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
+            val path = android.graphics.Path()
+            cum.forEachIndexed { i, v -> val x = left + slot * i + slot / 2; val y = topPad + plotH - v / cmax * plotH; if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
+            c.drawPath(path, p)
+            p.style = Paint.Style.FILL
+            cum.forEachIndexed { i, v -> c.drawCircle(left + slot * i + slot / 2, topPad + plotH - v / cmax * plotH, 2.2f * scale, p) }
         }
         // Month labels: the highlighted one always, others by step, never overlapping, kept inside the view.
         p.textSize = 9.5f * scale; p.textAlign = Paint.Align.LEFT
@@ -114,6 +129,13 @@ object MonthSplitPainter {
 /** Short money labels for charts: «12 480 ₴», axis «12k». */
 object MoneyFmt {
     fun uah(v: Float): String = "%,d".format(java.util.Locale.ROOT, Math.round(v)).replace(',', '\u00A0') + "\u00A0₴"
+    /** A big sum in ₴: «1,23 млн ₴», «616 тис ₴». */
+    fun big(v: Float): String = when {
+        Math.abs(v) >= 1_000_000f -> "%.2f млн ₴".format(java.util.Locale.ROOT, v / 1_000_000f).replace('.', ',')
+        Math.abs(v) >= 10_000f -> "${Math.round(v / 1000f)} тис ₴"
+        else -> uah(v)
+    }
+
     fun axis(v: Float): String = when {
         Math.abs(v) >= 10000f -> "${Math.round(v / 1000f)}k"
         Math.abs(v) >= 1000f -> "%.1fk".format(java.util.Locale.ROOT, v / 1000f).replace(".0k", "k").replace('.', ',')
@@ -231,6 +253,8 @@ class MonthBarsView(ctx: Context) : View(ctx) {
     var splitPaid: List<Float>? = null; set(v) { field = v; invalidate() }
     /** When set, draws one box's running ₴ instead of bars. */
     var cumulative: Cumulative? = null; set(v) { field = v; invalidate() }
+    /** Running total over the bars, on a right-hand scale. */
+    var runningTotal: List<Float>? = null; set(v) { field = v; invalidate() }
     private var downX = 0f; private var downY = 0f
     private var ranges: List<Pair<Float, Float>> = emptyList()
     private val density = ctx.resources.displayMetrics.density
@@ -240,7 +264,7 @@ class MonthBarsView(ctx: Context) : View(ctx) {
         if (sp != null) { MonthSplitPainter.draw(c, width.toFloat(), height.toFloat(), sp, density, Color.parseColor("#9AA4AF"), money, splitPaid); ranges = emptyList(); return }
         val cu = cumulative
         if (cu != null) { ranges = CumulativePainter.draw(c, width.toFloat(), height.toFloat(), cu, highlight, density, Color.parseColor("#9AA4AF"), yearLabels); return }
-        ranges = MonthBarsPainter.draw(c, width.toFloat(), height.toFloat(), bars, share, highlight, density, Color.parseColor("#9AA4AF"), yearLabels)
+        ranges = MonthBarsPainter.draw(c, width.toFloat(), height.toFloat(), bars, share, highlight, density, Color.parseColor("#9AA4AF"), yearLabels, runningTotal)
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
