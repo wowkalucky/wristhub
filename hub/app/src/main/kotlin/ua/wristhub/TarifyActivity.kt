@@ -178,6 +178,6 @@ class TarifyActivity : Activity() {
             }
             .setNegativeButton("Скасувати", null)
         if (m != null) dlg.setNeutralButton("Видалити") { _, _ -> store.meters = store.meters.filter { it.id != m.id }; show() }
-        dlg.show()
+        dlg.showStyled()
     }
 }

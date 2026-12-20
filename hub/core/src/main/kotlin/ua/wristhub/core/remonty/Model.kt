@@ -20,6 +20,10 @@ data class Remonty(
     val mainRate: RateSource = RateSource.NBU,
     val baseline: Baseline? = null,
     val history: List<PlanChange> = emptyList(),
+    /** The dashboard's «Враховувати капітальні»: totals and price per m² with the purchase. */
+    val includeCapital: Boolean = false,
+    /** «Приховати бюджет»: budget and reserve stay counted but are left off the screens and the shared picture. */
+    val hideBudget: Boolean = false,
 )
 
 /** A place being renovated: квартира, комора, паркомісце… [budgetKop]: optional top-down total; [reserveKop]: the cushion. */
@@ -41,6 +45,8 @@ data class Stage(
     val budget: Map<String, Long> = emptyMap(), val after: List<String> = emptyList(),
     val factStart: String? = null, val factEnd: String? = null, val done: Boolean = false,
     val progressPct: Int? = null, val notes: List<Note> = emptyList(),
+    /** The object's «Придбання»: capital costs, not renovation — see [Acquisition]. */
+    val capital: Boolean = false,
 )
 
 @Serializable
@@ -76,6 +82,22 @@ data class Baseline(val date: String, val objects: List<Obj>, val stages: List<S
 
 @Serializable
 data class PlanChange(val date: String, val text: String)
+
+/**
+ * Every object has one «Придбання» stage (purchase, re-registration, notary…): its expenses, deals and budget are capital
+ * costs — left out of the renovation view, counted with «Враховувати капітальні». It cannot be deleted, merged or split.
+ */
+object Acquisition {
+    const val NAME = "Придбання"
+    fun stageId(objId: String) = "buy-$objId"
+
+    /** Adds the missing «Придбання» stages (one per object); returns [r] itself when nothing is missing. */
+    fun ensure(r: Remonty): Remonty {
+        val missing = r.objects.filter { o -> r.stages.none { it.capital && it.objId == o.id } }
+        if (missing.isEmpty()) return r
+        return r.copy(stages = missing.map { Stage(stageId(it.id), it.id, NAME, capital = true) } + r.stages)
+    }
+}
 
 object RemontyCodec {
     const val VERSION = 1

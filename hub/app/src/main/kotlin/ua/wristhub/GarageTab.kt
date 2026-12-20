@@ -256,5 +256,5 @@ private fun BoxActivity.receiptDialog(r: GarageRow) {
             put(if (debt) kop else -kop)
         }
         .setNeutralButton("Очистити") { _, _ -> put(null) }
-        .setNegativeButton("Скасувати", null).show()
+        .setNegativeButton("Скасувати", null).showStyled()
 }

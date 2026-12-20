@@ -92,8 +92,11 @@ class RemontyActivity : Activity() {
             })
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
-        val t = Forecast.totals(r, objId, today)
+        val withCapital = r.includeCapital
+        val t = Forecast.totals(r, objId, today, withCapital)
         val paidUsd = Forecast.paidUsd(r, objId)
+        val capStages = r.stages.filter { it.capital && (objId == null || it.objId == objId) }.map { it.id }.toSet()
+        val hasCapital = r.stages.any { it.id in capStages && it.budget.isNotEmpty() } || r.expenses.any { it.stageId in capStages } || r.deals.any { it.stageId in capStages }
 
         // Where to go next.
         if (!report) into.addView(ui.pill("+ витрата", true, 15f) { RemontyExpensesActivity.open(this@RemontyActivity, obj = objId, add = true) },
@@ -109,15 +112,22 @@ class RemontyActivity : Activity() {
 
         // Price per m²: now → forecast.
         into.addView(ui.cardBox().apply {
-            addView(ui.label("Ціна за м²" + if (objId == null && r.objects.size > 1) " · в середньому" else "", 15f, ui.muted))
+            addView(ui.label("Ціна за м²" + (if (withCapital && t.capitalKop > 0) " · з придбанням" else "") + if (objId == null && r.objects.size > 1) " · в середньому" else "", 15f, ui.muted))
             if (t.perM2NowKop == null) addView(ui.label("вкажи площу в налаштуваннях", 15f, ui.warn).apply { setPadding(0, ui.dp(6), 0, 0) })
             else addView(LinearLayout(this@RemontyActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
-                addView(figure("зараз", t.perM2NowKop!!, RFmt.usd(Math.round(paidUsd.cents / t.areaM2!!), paidUsd.approx), ui.text), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(figure("зараз", t.perM2NowKop!!, if (withCapital) RFmt.usdOf(t.perM2NowKop!!, rate, true) else RFmt.usd(Math.round(paidUsd.cents / t.areaM2!!), paidUsd.approx), ui.text), LinearLayout.LayoutParams(0, -2, 1f))
                 addView(ui.label("→", 22f, ui.muted).apply { setPadding(ui.dp(6), 0, ui.dp(6), ui.dp(18)) })
                 addView(figure("прогноз", t.perM2ForecastKop!!, RFmt.usdOf(t.perM2ForecastKop!!, rate, approx), ui.accent), LinearLayout.LayoutParams(0, -2, 1f))
             })
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+
+        // Capital costs in or out.
+        if (!report && hasCapital) into.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(ui.dp(4), ui.dp(10), ui.dp(4), 0)
+            addView(ui.label("Враховувати придбання (капітальні)", 15f), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ui.switch(withCapital) { on -> store.update { it.copy(includeCapital = on) }; show() })
+        })
 
         // Paid / committed / expected against the budget; the reserve.
         into.addView(ui.cardBox().apply {
@@ -130,24 +140,31 @@ class RemontyActivity : Activity() {
                     addView(ui.label(usd, 12f, ui.muted).apply { gravity = Gravity.END })
                 })
             })
-            row("Сплачено", t.paidKop, RFmt.usd(paidUsd.cents, paidUsd.approx), ui.ok)
+            if (withCapital && t.capitalKop > 0) Forecast.capitalUsd(r, objId, today).let { c ->
+                row("Придбання", t.capitalKop, RFmt.usd(c.cents, c.approx))
+                if (t.capitalKop > t.capitalPaidKop) addView(ui.label("сплачено ${RFmt.uah(t.capitalPaidKop)}, решта — за домовленостями й планом", 12f, ui.muted))
+            }
+            row(if (withCapital && t.capitalKop > 0) "Сплачено за ремонт" else "Сплачено", t.paidKop, RFmt.usd(paidUsd.cents, paidUsd.approx), ui.ok)
             row("Зобов'язання", t.committedKop, RFmt.usdOf(t.committedKop, rate, approx), ui.warn)
             if (t.unknownRate) addView(ui.label("частина доларових домовленостей не врахована — курс невідомий", 12f, ui.warn))
             row("Очікувані", t.expectedKop, RFmt.usdOf(t.expectedKop, rate, approx))
-            row("Разом, прогноз", t.forecastKop, RFmt.usdOf(t.forecastKop, rate, approx), ui.accent, bold = true)
-            Forecast.baselineBudget(r, objId)?.let { b0 ->
-                val d = t.forecastKop - b0
+            row(if (withCapital && t.capitalKop > 0) "Разом з придбанням, прогноз" else "Разом, прогноз", t.forecastKop,
+                if (withCapital && t.capitalKop > 0) Forecast.capitalUsd(r, objId, today).let { c -> RFmt.usd(paidUsd.cents + c.cents + (rate?.let { RateBook.cents(t.committedKop + t.expectedKop, it) } ?: 0L), paidUsd.approx || approx || c.approx) }
+                else RFmt.usdOf(t.forecastKop, rate, approx), ui.accent, bold = true)
+            // «Приховати бюджет»: budget, reserve and the fixed plan stay counted, only not shown (screen and picture alike).
+            if (!r.hideBudget) Forecast.baselineBudget(r, objId)?.let { b0 ->
+                val d = t.renovationForecastKop - b0
                 addView(ui.label("зафіксований план ${r.baseline!!.date.substring(8, 10)}.${r.baseline!!.date.substring(5, 7)}: ${RFmt.uah(b0)} · прогноз " +
                     (if (d >= 0) "більший на ${RFmt.uah(d)}" else "менший на ${RFmt.uah(-d)}"), 13f, if (d > 0) ui.warn else ui.ok).apply { setPadding(0, ui.dp(2), 0, 0) })
             }
-            t.budgetKop?.let { b ->
+            if (!r.hideBudget) t.budgetKop?.let { b ->
                 row("Бюджет", b, RFmt.usdOf(b, rate, approx))
-                val diff = b - t.forecastKop
+                val diff = b - t.renovationForecastKop
                 addView(ui.label(if (diff >= 0) "у межах, запас ${RFmt.uah(diff)}" else "понад бюджет на ${RFmt.uah(-diff)}", 13f, if (diff >= 0) ui.ok else ui.warn).apply { setPadding(0, ui.dp(2), 0, 0) })
                 val topDown = r.objects.filter { objId == null || it.id == objId }.any { it.budgetKop != null }
                 if (topDown) addView(ui.label("розподілено ${RFmt.uah(t.allocatedKop)} з ${RFmt.uah(b)}", 13f, ui.muted))
             }
-            if (t.reserveKop > 0 || t.savedKop > 0 || t.overKop > 0) addView(ui.label(
+            if (!r.hideBudget && (t.reserveKop > 0 || t.savedKop > 0 || t.overKop > 0)) addView(ui.label(
                 "резерв: лишилось ${RFmt.uah(t.reserveLeftKop)} з ${RFmt.uah(t.reserveKop)}" +
                     (if (t.savedKop > 0) " · зекономлено ${RFmt.uah(t.savedKop)}" else "") + (if (t.overKop > 0) " · перевитрати ${RFmt.uah(t.overKop)}" else ""),
                 13f, if (t.reserveLeftKop < 0) ui.warn else ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
@@ -292,6 +309,6 @@ class RemontyActivity : Activity() {
                     show()
                 }
             }
-            .setNegativeButton("Скасувати", null).show()
+            .setNegativeButton("Скасувати", null).showStyled()
     }
 }
