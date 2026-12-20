@@ -199,11 +199,11 @@ class MainActivity : Activity() {
         val ws = WatchStatus.get(this)
         watchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (ws.problem) ui.accent else ui.muted)
         boxesWatchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (WatchStatus.boxes(this).problemFor("boxes")) ui.accent else ui.muted)
-        remontyLine?.text = RemontyStore(this).load().let { r ->
-            val o = r.objects.firstOrNull()
+        remontyLine?.text = RemontyStore(this).let { st -> st.load().let { r -> st.objOf(r) to r } }.let { (id, r) ->
+            val o = r.objects.firstOrNull { it.id == id } // the object chosen in «Ремонти»
             val t = ua.wristhub.core.remonty.Forecast.totals(r, o?.id, RemontyStore.today().toString())
             when {
-                r.stages.isEmpty() && r.expenses.isEmpty() -> "почни з плану"
+                r.stages.none { !it.capital } && r.expenses.isEmpty() -> "почни з плану"
                 t.perM2NowKop != null -> "${o?.name}: ${RFmt.uah(t.perM2NowKop!!)}/м² → ${RFmt.uah(t.perM2ForecastKop!!)}/м²"
                 else -> "${o?.name}: сплачено ${RFmt.uah(t.paidKop)} з ${RFmt.uah(t.forecastKop)}"
             }
