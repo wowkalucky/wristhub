@@ -58,3 +58,20 @@ class Ui(private val a: Activity) {
         }
     }
 }
+
+/**
+ * Dialog buttons by role: the main action (positive) in the accent, «Видалити…» in red wherever it sits, the rest plain.
+ * Use instead of `AlertDialog.Builder.show()`.
+ */
+fun android.app.AlertDialog.Builder.showStyled(): android.app.AlertDialog = show().also { it.paintButtons() }
+
+fun android.app.AlertDialog.paintButtons() {
+    val accent = Color.parseColor("#FF7A1A"); val danger = Color.parseColor("#E5484D"); val plain = Color.parseColor("#C9D1DA")
+    listOf(android.app.AlertDialog.BUTTON_POSITIVE, android.app.AlertDialog.BUTTON_NEGATIVE, android.app.AlertDialog.BUTTON_NEUTRAL).forEach { id ->
+        getButton(id)?.let { b ->
+            val destructive = b.text.toString().startsWith("Видалити")
+            b.setTextColor(when { destructive -> danger; id == android.app.AlertDialog.BUTTON_POSITIVE -> accent; else -> plain })
+            if (destructive || id == android.app.AlertDialog.BUTTON_POSITIVE) b.typeface = Typeface.DEFAULT_BOLD
+        }
+    }
+}

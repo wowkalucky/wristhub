@@ -292,6 +292,6 @@ class RemontyActivity : Activity() {
                     show()
                 }
             }
-            .setNegativeButton("Скасувати", null).show()
+            .setNegativeButton("Скасувати", null).showStyled()
     }
 }

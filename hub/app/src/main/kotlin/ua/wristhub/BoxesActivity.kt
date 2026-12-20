@@ -426,7 +426,7 @@ class BoxesActivity : Activity() {
                 store.ledger = Boxes.assignTech(store.ledger, key, regular.filterIndexed { i, _ -> checked[i] }.map { it.id }.toSet()); show()
             }
             .setNegativeButton("Скасувати", null)
-            .show()
+            .showStyled()
     }
 
     /**
@@ -499,7 +499,7 @@ class BoxesActivity : Activity() {
                 }
                 show()
             }
-            .setNegativeButton("Скасувати", null).show()
+            .setNegativeButton("Скасувати", null).showStyled()
     }
 
     private fun closeMonth() {
@@ -515,7 +515,7 @@ class BoxesActivity : Activity() {
                 store.ledger = Boxes.close(l.copy(months = (l.months.filter { it.month != key } + s).sortedBy { it.month }), key)
                 show()
             }
-            .setNegativeButton("Скасувати", null).show()
+            .setNegativeButton("Скасувати", null).showStyled()
     }
 
     /** Undo the latest close (a typo): core restores exactly what that close resolved in missed months. */
@@ -523,7 +523,7 @@ class BoxesActivity : Activity() {
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Скасувати закриття ${name(key)}?")
             .setPositiveButton("Так") { _, _ -> store.ledger = Boxes.reopen(store.ledger, key); show() }
-            .setNegativeButton("Ні", null).show()
+            .setNegativeButton("Ні", null).showStyled()
     }
 
     private fun fetchCabinet(silent: Boolean) {
@@ -694,7 +694,7 @@ class BoxesActivity : Activity() {
                 store.ledger = store.ledger.copy(boxes = boxes + store.ledger.boxes.filter { it.technical }, mode = mode, lossKwhPerDay = rate)
                 show(); if (store.mayTryCabinet()) fetchCabinet(silent = true)
             }
-            .setNegativeButton("Скасувати", null).show()
+            .setNegativeButton("Скасувати", null).showStyled()
     }
 
     @Deprecated("platform Activity API")
@@ -787,7 +787,7 @@ class BoxesActivity : Activity() {
             .setPositiveButton("Готово") { _, _ -> onPick(value()) }
             .setNegativeButton("Скасувати", null)
         if (allowNone) d.setNeutralButton("Не подав") { _, _ -> onPick(null) }
-        d.show()
+        d.showStyled()
     }
 
     /** Month and year on two wheels. */
@@ -803,7 +803,7 @@ class BoxesActivity : Activity() {
                 addView(m, LinearLayout.LayoutParams(0, -2, 1.4f)); addView(y, LinearLayout.LayoutParams(0, -2, 1f))
             })
             .setPositiveButton("Готово") { _, _ -> onPick(YearMonth.of(y.value, m.value)) }
-            .setNegativeButton("Скасувати", null).show()
+            .setNegativeButton("Скасувати", null).showStyled()
     }
 
     /** PNG report: months chart + per-box table (kWh · % · нараховано · перерахунок · оплачено · баланс) and a short text → «Поділитися». */

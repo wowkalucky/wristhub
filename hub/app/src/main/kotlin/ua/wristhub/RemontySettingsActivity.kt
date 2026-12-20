@@ -160,7 +160,7 @@ class RemontySettingsActivity : Activity() {
                 android.widget.Toast.makeText(this, "Спершу перенеси чи видали етапи й витрати цього об'єкта", android.widget.Toast.LENGTH_LONG).show()
             } else { store.update { it.copy(objects = it.objects.filter { x -> x.id != o.id }) }; show() }
         }
-        b.show()
+        b.showStyled()
     }
 
     private fun categoryForm(c: Category?) {
@@ -177,7 +177,7 @@ class RemontySettingsActivity : Activity() {
         if (c != null) b.setNeutralButton(if (c.hidden) "Показувати" else "Сховати") { _, _ ->
             store.update { r -> r.copy(categories = r.categories.map { if (it.id == c.id) it.copy(hidden = !it.hidden) else it }) }; show()
         }
-        b.show()
+        b.showStyled()
     }
 
     private fun fixPlan() {
@@ -186,7 +186,7 @@ class RemontySettingsActivity : Activity() {
             .setTitle("Зафіксувати план?")
             .setMessage(if (r.baseline != null) "Попередній зафіксований план буде замінено поточним." else "Поточні етапи, бюджети й дати стануть точкою відліку для «план / факт».")
             .setPositiveButton("Зафіксувати") { _, _ -> store.update { PlanOps.fixBaseline(it, today()) }; show() }
-            .setNegativeButton("Скасувати", null).show()
+            .setNegativeButton("Скасувати", null).showStyled()
     }
 
     /** The plan wizard: objects & rooms → work types → stages (dates, budgets, dependencies) → reserve → fix. Every step can be skipped. */

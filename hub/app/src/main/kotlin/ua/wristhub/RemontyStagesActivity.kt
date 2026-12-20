@@ -87,7 +87,7 @@ class RemontyStagesActivity : Activity() {
     }
 
     private fun pick(title: String, items: List<Pair<String?, String>>, onPick: (String?) -> Unit) =
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(title).setItems(items.map { it.second }.toTypedArray()) { _, i -> onPick(items[i].first) }.show()
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(title).setItems(items.map { it.second }.toTypedArray()) { _, i -> onPick(items[i].first) }.showStyled()
 
     private fun date(initial: String?, onPick: (String?) -> Unit) {
         val d = initial?.let(LocalDate::parse) ?: RemontyStore.today()
@@ -119,7 +119,7 @@ class RemontyStagesActivity : Activity() {
             pick("Тип робіт", Defaults.workTypes().map { it to it } + (null to "свій…")) { t ->
                 if (t != null) { s = s.copy(workType = t); refresh() }
                 else { val f = EditText(this).apply { hint = "Назва робіт" }
-                    AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setView(f).setPositiveButton("Готово") { _, _ -> f.text.toString().trim().takeIf { it.isNotEmpty() }?.let { s = s.copy(workType = it); refresh() } }.show() }
+                    AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setView(f).setPositiveButton("Готово") { _, _ -> f.text.toString().trim().takeIf { it.isNotEmpty() }?.let { s = s.copy(workType = it); refresh() } }.showStyled() }
             }
         }
         objB.setOnClickListener { pick("Об'єкт", r.objects.map { it.id to it.name }) { s = s.copy(objId = it!!, roomIds = emptyList()); refresh() } }
@@ -129,7 +129,7 @@ class RemontyStagesActivity : Activity() {
             val checked = pool.map { it.id in s.roomIds }.toBooleanArray()
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Приміщення")
                 .setMultiChoiceItems(pool.map { it.name }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
-                .setPositiveButton("Готово") { _, _ -> s = s.copy(roomIds = pool.filterIndexed { i, _ -> checked[i] }.map { it.id }); refresh() }.show()
+                .setPositiveButton("Готово") { _, _ -> s = s.copy(roomIds = pool.filterIndexed { i, _ -> checked[i] }.map { it.id }); refresh() }.showStyled()
         }
         startB.setOnClickListener { date(s.planStart) { s = s.copy(planStart = it); refresh() } }
         endB.setOnClickListener { date(s.planEnd ?: s.planStart) { s = s.copy(planEnd = it); refresh() } }
@@ -146,7 +146,7 @@ class RemontyStagesActivity : Activity() {
                     val loops = want.filter { ua.wristhub.core.remonty.Schedule.cycle(probe.stages, s.id, it) }
                     if (loops.isNotEmpty()) android.widget.Toast.makeText(this, "Не можна: вийде коло залежностей (${loops.mapNotNull { id -> r.stages.firstOrNull { it.id == id }?.workType }.joinToString()})", android.widget.Toast.LENGTH_LONG).show()
                     s = s.copy(after = want - loops.toSet()); refresh()
-                }.show()
+                }.showStyled()
         }
         listOf(typeB, objB, roomsB, startB, endB, fStartB, fEndB, afterB).forEach { v.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) }) }
         refresh()
@@ -192,7 +192,7 @@ class RemontyStagesActivity : Activity() {
             }
             .setNegativeButton("Скасувати", null)
         if (s0 != null) b.setNeutralButton("Ще…") { _, _ -> more(s0) }
-        b.show()
+        b.showStyled()
     }
 
     /** Split, merge, delete. */
@@ -214,7 +214,7 @@ class RemontyStagesActivity : Activity() {
                             expenses = it.expenses.map { e -> if (e.stageId == s.id) e.copy(stageId = null) else e },
                             deals = it.deals.map { d -> if (d.stageId == s.id) d.copy(stageId = null) else d }) }
                         show()
-                    }.setNegativeButton("Ні", null).show()
+                    }.setNegativeButton("Ні", null).showStyled()
             }
         }
     }
@@ -253,18 +253,18 @@ class RemontyStagesActivity : Activity() {
                         }
                     }
                     ask(0)
-                }.show()
+                }.showStyled()
         }
         fun step2() {
             if (moneyLabels.isEmpty()) return step3()
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Що переходить у новий етап")
                 .setMultiChoiceItems(moneyLabels.toTypedArray(), moneyChecks) { _, i, on -> moneyChecks[i] = on }
-                .setPositiveButton("Далі") { _, _ -> step3() }.show()
+                .setPositiveButton("Далі") { _, _ -> step3() }.showStyled()
         }
         if (rooms.isEmpty()) step2()
         else AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Приміщення нового етапу")
             .setMultiChoiceItems(rooms.map { it.name }.toTypedArray(), roomChecks) { _, i, on -> roomChecks[i] = on }
-            .setPositiveButton("Далі") { _, _ -> step2() }.show()
+            .setPositiveButton("Далі") { _, _ -> step2() }.showStyled()
     }
 
     companion object {

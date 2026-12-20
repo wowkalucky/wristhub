@@ -79,9 +79,9 @@ class BackupFlow(
                     .setMessage("Імпортовано: $what.")
                     .setPositiveButton("Добре", null)
                     .setNegativeButton("Повернути як було") { _, _ -> undo() }
-                    .show()
+                    .showStyled()
             }
-            .setNegativeButton("Скасувати", null).show()
+            .setNegativeButton("Скасувати", null).showStyled()
     }
 
     /** When the data before an import is still kept: «DD.MM», else null — show «Повернути дані до імпорту». */

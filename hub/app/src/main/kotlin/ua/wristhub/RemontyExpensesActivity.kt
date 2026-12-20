@@ -153,7 +153,7 @@ class RemontyExpensesActivity : Activity() {
 
     private fun pick(title: String, items: List<Pair<String?, String>>, onPick: (String?) -> Unit) {
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(title)
-            .setItems(items.map { it.second }.toTypedArray()) { _, i -> onPick(items[i].first) }.show()
+            .setItems(items.map { it.second }.toTypedArray()) { _, i -> onPick(items[i].first) }.showStyled()
     }
 
     private fun dealForm(d: Deal?) {
@@ -201,7 +201,7 @@ class RemontyExpensesActivity : Activity() {
             store.update { it.copy(deals = it.deals.filter { x -> x.id != d.id }, expenses = it.expenses.map { e -> if (e.dealId == d.id) e.copy(dealId = null) else e }) }
             show()
         }
-        b.show()
+        b.showStyled()
     }
 
     companion object {
@@ -241,7 +241,7 @@ object RemontyForms {
         val dateB = ui.pill("", false, 13f) {}; val catB = ui.pill("", false, 13f) {}; val objB = ui.pill("", false, 13f) {}
         val stageB = ui.pill("", false, 13f) {}; val roomsB = ui.pill("", false, 13f) {}; val dealB = ui.pill("", false, 13f) {}
         fun pick(title: String, items: List<Pair<String?, String>>, onPick: (String?) -> Unit) =
-            AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(title).setItems(items.map { it.second }.toTypedArray()) { _, i -> onPick(items[i].first) }.show()
+            AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(title).setItems(items.map { it.second }.toTypedArray()) { _, i -> onPick(items[i].first) }.showStyled()
         fun refresh() {
             dateB.text = "Дата: ${date.substring(8, 10)}.${date.substring(5, 7)}.${date.substring(0, 4)}"
             catB.text = "Категорія: " + (r.categories.firstOrNull { it.id == cat }?.name ?: "—")
@@ -265,7 +265,7 @@ object RemontyForms {
             val checked = pool.map { it.id in rooms }.toBooleanArray()
             AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Приміщення")
                 .setMultiChoiceItems(pool.map { it.name }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
-                .setPositiveButton("Готово") { _, _ -> rooms = pool.filterIndexed { i, _ -> checked[i] }.map { it.id }; refresh() }.show()
+                .setPositiveButton("Готово") { _, _ -> rooms = pool.filterIndexed { i, _ -> checked[i] }.map { it.id }; refresh() }.showStyled()
         }
         dealB.setOnClickListener { pick("За домовленістю", listOf(null to "—") + r.deals.map { it.id to it.title }) { deal = it; r.deals.firstOrNull { d -> d.id == it }?.let { d -> cat = d.catId; d.stageId?.let { s -> stage = s } }; refresh() } }
         listOf(dateB, catB, objB, stageB, roomsB, dealB).forEach { v.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) }) }
@@ -282,7 +282,7 @@ object RemontyForms {
             }
             .setNegativeButton("Скасувати", null)
         if (e != null) b.setNeutralButton("Видалити") { _, _ -> store.update { it.copy(expenses = it.expenses.filter { x -> x.id != e.id }) }; done() }
-        b.show()
+        b.showStyled()
         uah.requestFocus()
     }
 }
