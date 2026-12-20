@@ -173,13 +173,29 @@ class RemontySettingsActivity : Activity() {
     /** Objects: name, area, total budget, reserve, rooms with areas. */
     private fun objectsCard(r: Remonty) = card("Об'єкти") {
         addView(hint(if (r.hideBudget) "Квартира, комора, паркомісце… У кожного своя площа й приміщення." else "Квартира, комора, паркомісце… У кожного своя площа, приміщення, бюджет і резерв."))
-        if (r.objects.size > 1) addView(hint("Порядок тут — порядок вкладок на дашборді (↑ ↓). Прихований об'єкт не показується у вкладках, його дані лишаються."))
+        if (r.objects.size > 1) addView(hint("Порядок тут — порядок вкладок на дашборді: довгий натиск і перетягни. Перемикач — показувати у вкладках (дані прихованого лишаються)."))
         r.objects.forEachIndexed { i, o ->
           addView(LinearLayout(this@RemontySettingsActivity).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            val row = this
+            // Long press — drag onto another row's place.
+            if (r.objects.size > 1) {
+                setOnDragListener { v, e ->
+                    when (e.action) {
+                        android.view.DragEvent.ACTION_DRAG_STARTED -> true
+                        android.view.DragEvent.ACTION_DRAG_ENTERED -> { v.setBackgroundColor(0x33FF7A1A); true }
+                        android.view.DragEvent.ACTION_DRAG_EXITED, android.view.DragEvent.ACTION_DRAG_ENDED -> { v.background = null; v.alpha = 1f; true }
+                        android.view.DragEvent.ACTION_DROP -> { (e.localState as? String)?.let { id -> store.update { Objects.moveTo(it, id, i) }; show() }; true }
+                        else -> true
+                    }
+                }
+            }
             addView(LinearLayout(this@RemontySettingsActivity).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(8))
                 setOnClickListener { objectForm(o) }
+                if (r.objects.size > 1) setOnLongClickListener {
+                    row.startDragAndDrop(null, android.view.View.DragShadowBuilder(row), o.id, 0); row.alpha = 0.4f; true
+                }
                 addView(ui.label(o.name + if (o.hidden) " · приховано" else "", 16f, if (o.hidden) ui.muted else ui.text, bold = true))
                 addView(ui.label(listOfNotNull(
                     o.areaM2?.let { "площа ${"%.1f".format(it).replace('.', ',')} м²" },
@@ -187,13 +203,12 @@ class RemontySettingsActivity : Activity() {
                     o.budgetKop?.takeIf { !r.hideBudget }?.let { "бюджет ${RFmt.uah(it)}" }, o.reserveKop?.takeIf { !r.hideBudget }?.let { "резерв ${RFmt.uah(it)}" },
                 ).joinToString(" · ").ifBlank { if (r.hideBudget) "тап — площа, приміщення" else "тап — площа, приміщення, бюджет" }, 13f, ui.muted))
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            if (r.objects.size > 1) {
-                fun arrow(t: String, by: Int, on: Boolean) = addView(ui.label(t, 22f, if (on) ui.text else ui.muted).apply {
-                    gravity = Gravity.CENTER; alpha = if (on) 1f else 0.3f
-                    if (on) setOnClickListener { store.update { Objects.move(it, o.id, by) }; show() }
-                }, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
-                arrow("↑", -1, i > 0); arrow("↓", +1, i < r.objects.size - 1)
-            }
+            if (r.objects.size > 1) addView(ui.switch(!o.hidden) { on ->
+                var refused = false
+                store.update { x -> Objects.setHidden(x, o.id, !on) ?: x.also { refused = true } }
+                if (refused) android.widget.Toast.makeText(this@RemontySettingsActivity, "Це єдиний показаний об'єкт — його не сховати", android.widget.Toast.LENGTH_LONG).show()
+                show()
+            }.apply { setPadding(ui.dp(8), 0, 0, 0) })
           })
         }
         addView(ui.pill("+ об'єкт", false, 13f) { objectForm(null) })
@@ -210,11 +225,6 @@ class RemontySettingsActivity : Activity() {
         val reserve = field("Резерв на непередбачене, ₴", o.reserveKop?.let { Input.plain(it) } ?: "", dec)
         // Hidden, not dropped: the values stay in the fields and are saved back unchanged.
         if (store.load().hideBudget) { budget.visibility = android.view.View.GONE; reserve.visibility = android.view.View.GONE }
-        val shown = ui.switch(!o.hidden) {}
-        v.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0)
-            addView(ui.label("Показувати у вкладках", 15f), LinearLayout.LayoutParams(0, -2, 1f)); addView(shown)
-        })
         v.addView(ui.label("Приміщення: по рядку «назва площа» (напр. «Кухня 15,2»)", 12f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
         val rooms = field("", o.rooms.joinToString("\n") { it.name + (it.areaM2?.let { a -> " " + "%.1f".format(a).replace('.', ',') } ?: "") },
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply { minLines = 3 }
@@ -226,11 +236,8 @@ class RemontySettingsActivity : Activity() {
                 val parsed = Input.rooms(rooms.text.toString(), o.rooms) { RemontyExpensesActivity.newId() }
                 val no = o.copy(name = n, areaM2 = area.text.toString().replace(',', '.').toDoubleOrNull(),
                     budgetKop = Input.money(budget.text.toString()), reserveKop = Input.money(reserve.text.toString()), rooms = parsed)
-                var lastShown = false
-                store.update { r -> r.copy(objects = if (r.objects.any { it.id == no.id }) r.objects.map { if (it.id == no.id) no else it } else r.objects + no,
-                    stages = r.stages.map { s -> if (s.objId == no.id) s.copy(roomIds = s.roomIds.filter { id -> parsed.any { it.id == id } }) else s })
-                    .let { x -> Objects.setHidden(x, no.id, !shown.isChecked) ?: x.also { lastShown = true } } }
-                if (lastShown) android.widget.Toast.makeText(this, "Це єдиний показаний об'єкт — його не сховати", android.widget.Toast.LENGTH_LONG).show()
+                store.update { r -> r.copy(objects = if (r.objects.any { it.id == no.id }) r.objects.map { if (it.id == no.id) no.copy(hidden = it.hidden) else it } else r.objects + no,
+                    stages = r.stages.map { s -> if (s.objId == no.id) s.copy(roomIds = s.roomIds.filter { id -> parsed.any { it.id == id } }) else s }) }
                 show()
             }
             .setNegativeButton("Скасувати", null)

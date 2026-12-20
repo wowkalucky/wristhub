@@ -36,4 +36,11 @@ class ObjectsTest {
         assertSame(r, Objects.move(r, "a", -1), "already first")
         assertSame(r, Objects.move(r, "c", +1), "already last")
     }
+
+    @Test fun dragToAPlace() {
+        assertEquals(listOf("c", "a", "b"), Objects.moveTo(r, "c", 0).objects.map { it.id })
+        assertEquals(listOf("b", "c", "a"), Objects.moveTo(r, "a", 2).objects.map { it.id })
+        assertEquals(listOf("b", "c", "a"), Objects.moveTo(r, "a", 9).objects.map { it.id }, "past the end — last")
+        assertSame(r, Objects.moveTo(r, "b", 1))
+    }
 }

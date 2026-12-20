@@ -20,6 +20,13 @@ object Objects {
         return r.copy(objects = r.objects.map { if (it.id == id) it.copy(hidden = hidden) else it })
     }
 
+    /** Dragged to [index] (clamped); [r] itself when it stays. */
+    fun moveTo(r: Remonty, id: String, index: Int): Remonty {
+        val i = r.objects.indexOfFirst { it.id == id }; val j = index.coerceIn(0, r.objects.size - 1)
+        if (i < 0 || i == j) return r
+        return r.copy(objects = r.objects.toMutableList().apply { add(j, removeAt(i)) })
+    }
+
     /** One place up ([by] = -1) or down (+1); [r] itself when it cannot move. */
     fun move(r: Remonty, id: String, by: Int): Remonty {
         val i = r.objects.indexOfFirst { it.id == id }; val j = i + by
