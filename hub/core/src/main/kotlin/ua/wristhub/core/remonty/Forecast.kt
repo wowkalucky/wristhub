@@ -147,6 +147,17 @@ object Forecast {
     /** Per open stage × budgeted category: what is still expected. Done stages give their leftover to «зекономлено». */
     private class StageMoney(val expected: Long, val saved: Long, val over: Long)
 
+    /** Share of a stage's money already paid: paid / (paid + committed + expected); 0 when it has no money at all. */
+    fun paidShare(r: Remonty, s: Stage, today: String): Double {
+        val paid = r.expenses.filter { it.stageId == s.id }.sumOf { it.kop }
+        val committed = r.deals.filter { it.stageId == s.id }.sumOf { Money.dealRemainingKop(it, r, today) }
+        val total = paid + committed + expectedOf(r, s, today)
+        return if (total <= 0) 0.0 else paid.toDouble() / total
+    }
+
+    /** What a stage still expects to spend (its budget less paid and committed; 0 once done). */
+    fun expectedOf(r: Remonty, s: Stage, today: String): Long = if (s.done) 0L else stageMoney(r, s, today).expected
+
     private fun stageMoney(r: Remonty, s: Stage, today: String, includeCapital: Boolean = false): StageMoney {
         var exp = 0L; var saved = 0L; var over = 0L
         s.budget.forEach { (cat, budget) ->

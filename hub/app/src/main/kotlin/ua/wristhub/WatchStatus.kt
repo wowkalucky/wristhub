@@ -10,8 +10,10 @@ import ua.wristhub.core.WatchState
  */
 object WatchStatus {
     private const val BOXES_FILE = "watch-boxes"
+    private const val BUILD_FILE = "watch-build"
     private val file: String by lazy {
-        if (android.os.Build.VERSION.SDK_INT >= 28 && android.app.Application.getProcessName().endsWith(":boxes")) BOXES_FILE else "watch"
+        val proc = if (android.os.Build.VERSION.SDK_INT >= 28) android.app.Application.getProcessName() else ""
+        when { proc.endsWith(":boxes") -> BOXES_FILE; proc.endsWith(":build") -> BUILD_FILE; else -> "watch" }
     }
     private fun p(ctx: Context) = ctx.applicationContext.getSharedPreferences(file, Context.MODE_PRIVATE)
 
@@ -19,6 +21,11 @@ object WatchStatus {
     @Suppress("DEPRECATION")
     fun boxes(ctx: Context): WatchState =
         WatchState.decode(ctx.applicationContext.getSharedPreferences(BOXES_FILE, Context.MODE_MULTI_PROCESS).getString("state", null))
+
+    /** «Ремонти»'s link state as its own process (`:build`) last wrote it. */
+    @Suppress("DEPRECATION")
+    fun build(ctx: Context): WatchState =
+        WatchState.decode(ctx.applicationContext.getSharedPreferences(BUILD_FILE, Context.MODE_MULTI_PROCESS).getString("state", null))
 
     @Synchronized fun get(ctx: Context): WatchState = WatchState.decode(p(ctx).getString("state", null))
 

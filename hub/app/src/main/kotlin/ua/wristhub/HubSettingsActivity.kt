@@ -98,6 +98,7 @@ class HubSettingsActivity : Activity() {
     private fun applied(key: String) {
         when (key) {
             "boxes" -> if (Lab.on(this, "boxes")) BoxesLinkService.start(this) else stopService(Intent(this, BoxesLinkService::class.java))
+            "remonty" -> BuildLinkService.follow(this)
             "svitlo" -> startService(Intent(this, HubService::class.java).setAction(HubService.ACTION_WAKE))
         }
     }

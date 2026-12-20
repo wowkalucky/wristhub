@@ -276,9 +276,14 @@ object RemontyForms {
             val d = LocalDate.parse(date)
             DatePickerDialog(a, { _, y, m, dd -> date = LocalDate.of(y, m + 1, dd).toString(); refresh() }, d.year, d.monthValue - 1, d.dayOfMonth).show()
         }
-        catB.setOnClickListener { pick("Категорія", r.categories.filter { !it.hidden }.map { it.id to it.name }) { cat = it!!; refresh() } }
+        var catPicked = false
+        catB.setOnClickListener { pick("Категорія", r.categories.filter { !it.hidden }.map { it.id to it.name }) { cat = it!!; catPicked = true; refresh() } }
         objB.setOnClickListener { pick("Об'єкт", r.objects.map { it.id to it.name } + (null to "спільне (без об'єкта)")) { obj = it; if (r.stages.firstOrNull { s -> s.id == stage }?.objId != obj) stage = null; rooms = emptyList(); refresh() } }
-        stageB.setOnClickListener { pick("Етап", listOf(null to "без етапу") + r.stages.filter { obj == null || it.objId == obj }.map { it.id to stageName(r, it) }) { stage = it; r.stages.firstOrNull { s -> s.id == it }?.let { s -> obj = s.objId }; rooms = emptyList(); refresh() } }
+        stageB.setOnClickListener { pick("Етап", listOf(null to "без етапу") + r.stages.filter { obj == null || it.objId == obj }.map { it.id to stageName(r, it) }) { stage = it
+            r.stages.firstOrNull { s -> s.id == it }?.let { s -> obj = s.objId
+                // «Придбання»: a purchase is paperwork and payments, not «Освітлення» — unless a category was picked already.
+                if (s.capital && e == null && !catPicked && r.categories.any { c -> c.id == "docs" }) cat = "docs" }
+            rooms = emptyList(); refresh() } }
         roomsB.setOnClickListener {
             val pool = r.objects.firstOrNull { it.id == obj }?.rooms.orEmpty()
             val checked = pool.map { it.id in rooms }.toBooleanArray()
