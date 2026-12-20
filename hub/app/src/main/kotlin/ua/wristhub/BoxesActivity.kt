@@ -665,6 +665,12 @@ class BoxesActivity : Activity() {
                     .build(), null)
             }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) } })
         }
+        box.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(ui.pill("Експорт…", false, 13f) { backup.export() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(8) })
+            addView(ui.pill("Імпорт…", false, 13f) { backup.import() }, LinearLayout.LayoutParams(0, -2, 1f))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
+        box.addView(ui.label("Експорт — уся історія «Боксів» одним файлом (без даних входу в кабінет): збережи на Google Диск і відкрий на іншому телефоні через «Імпорт».", 12f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
         box.addView(ui.pill("Імпорт відновленої історії…", false, 13f) {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }, IMPORT)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
@@ -693,6 +699,7 @@ class BoxesActivity : Activity() {
     @Deprecated("platform Activity API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (backup.onResult(requestCode, resultCode, data)) return
         val uri = data?.data
         if (requestCode != IMPORT || resultCode != RESULT_OK || uri == null) return
         val msg = try {
@@ -704,6 +711,19 @@ class BoxesActivity : Activity() {
         } catch (e: Exception) { "Не вдалося імпортувати: ${e.message ?: e.javaClass.simpleName}" }
         android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show()
         show()
+    }
+
+    /** Backup of the whole ledger and cabinet totals (never the cabinet login) through the file picker. */
+    private val backup by lazy {
+        BackupFlow(this, "boxes", "boxes", 1,
+            current = { ua.wristhub.core.Backup.wrap("boxes", 1, ua.wristhub.core.Backup.boxesBody(store.ledger, store.cabinet)) },
+            describe = { r -> ua.wristhub.core.Backup.boxesFrom(r.body)?.let { (l, _) ->
+                "${l.boxes.count { !it.technical }} боксів, ${l.months.size} місяців, ${l.payments.size} оплат" +
+                    (l.months.maxOfOrNull { it.month }?.let { " · останній ${name(it)}" } ?: "") } },
+            replace = { r -> ua.wristhub.core.Backup.boxesFrom(r.body)?.let { (l, cab) -> store.ledger = l; store.cabinet = cab }; show(); BoxesWidget.updateAll(this) },
+            restore = { text -> (ua.wristhub.core.Backup.unwrap(text, "boxes", 1) as? ua.wristhub.core.Backup.Result.Ok)?.let { ok ->
+                ua.wristhub.core.Backup.boxesFrom(ok.body)?.let { (l, cab) -> store.ledger = l; store.cabinet = cab } }; show(); BoxesWidget.updateAll(this) },
+        )
     }
 
     companion object { private const val IMPORT = 41; const val ACTION = "ua.wristhub.BOXES"; const val EXTRA_MONTH = "month" }
