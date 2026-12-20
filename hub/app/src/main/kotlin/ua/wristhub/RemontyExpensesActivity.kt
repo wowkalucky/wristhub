@@ -157,7 +157,13 @@ class RemontyExpensesActivity : Activity() {
                         addView(ui.label(d.title + if (d.party.isNotBlank()) " · ${d.party}" else "", 16f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
                         addView(ui.label(d.totalUsdCents?.let { RFmt.usd(it) } ?: d.totalKop?.let { RFmt.uah(it) } ?: "", 15f))
                     })
-                    addView(ui.label("сплачено ${RFmt.uah(paid)} · залишок " + (leftOrNull?.let { RFmt.uah(it) } ?: "невідомий (немає курсу $)"), 13f, if (leftOrNull == null || left > 0) ui.warn else ui.ok))
+                    // A deal in dollars is followed in dollars: paid and left in $, hryvnias beside.
+                    val usdLine = d.totalUsdCents?.let { tot ->
+                        val book = ua.wristhub.core.remonty.RateBook(r.rates)
+                        val paidUsd = r.expenses.filter { it.dealId == d.id }.sumOf { book.usd(it, r.mainRate)?.cents ?: 0L }
+                        "сплачено ${RFmt.usd(paidUsd)} · залишок ${RFmt.usd((tot - paidUsd).coerceAtLeast(0))}" + (leftOrNull?.let { " ≈ ${RFmt.uah(it)}" } ?: "")
+                    }
+                    addView(ui.label(usdLine ?: ("сплачено ${RFmt.uah(paid)} · залишок " + (leftOrNull?.let { RFmt.uah(it) } ?: "невідомий (немає курсу $)")), 13f, if (leftOrNull == null || left > 0) ui.warn else ui.ok))
                     d.planned.sortedBy { it.date ?: "9999" }.forEach { p ->
                         addView(ui.label("  ${p.date?.let { "${it.substring(8, 10)}.${it.substring(5, 7)}.${it.substring(0, 4)}" } ?: "без дати"} — " +
                             (p.usdCents?.let { RFmt.usd(it) } ?: RFmt.uah(p.kop ?: 0)), 13f, ui.muted))
@@ -251,7 +257,7 @@ object RemontyForms {
         val r = RemontyScope.view(all, scope)
         val v = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }
         val money = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        val uah = EditText(a).apply { hint = "Сума, ₴"; inputType = money; textSize = 22f; e?.let { setText(Input.plain(it.kop)) } }.also { v.addView(it) }
+        val uah = EditText(a).apply { hint = "Сума, ₴ (або лише в доларах нижче)"; inputType = money; textSize = 22f; e?.let { setText(Input.plain(it.kop)) } }.also { v.addView(it) }
         val usd = EditText(a).apply { hint = "Сума, $ — якщо платив чи міняв доларами"; inputType = money; e?.usdCents?.let { setText(Input.plain(it)) } }.also { v.addView(it) }
         var date = e?.date ?: RemontyStore.today().toString()
         var cat = e?.catId ?: r.categories.firstOrNull { !it.hidden }?.id ?: "mat"
@@ -298,15 +304,26 @@ object RemontyForms {
         val b = AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(if (e == null) "Нова витрата" else "Витрата")
             .setView(android.widget.ScrollView(a).apply { addView(v) })
-            .setPositiveButton("Зберегти") { _, _ ->
-                val kop = Input.money(uah.text.toString()) ?: return@setPositiveButton
-                val ne = Expense(e?.id ?: RemontyExpensesActivity.newId(), date, kop, Input.money(usd.text.toString()), cat, obj, stage, rooms, note.text.toString().trim(), deal)
-                store.update { it.copy(expenses = it.expenses.filter { x -> x.id != ne.id } + ne) }
-                done()
-            }
+            .setPositiveButton("Зберегти", null) // handled below: an empty sum keeps the form open
             .setNegativeButton("Скасувати", null)
         if (e != null) b.setNeutralButton("Видалити") { _, _ -> store.update { it.copy(expenses = it.expenses.filter { x -> x.id != e.id }) }; done() }
-        b.showStyled()
+        val dlg = b.showStyled()
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            // Dollars alone are priced at the day's course (the object's main one, else НБУ) and keep their own rate.
+            val book = ua.wristhub.core.remonty.RateBook(all.rates)
+            val main = ua.wristhub.core.remonty.RemontyScope.main(all, obj)
+            val course = book.on(date, main)?.first ?: book.on(date, ua.wristhub.core.remonty.RateSource.NBU)?.first
+            val am = Input.amounts(uah.text.toString(), usd.text.toString(), course)
+            if (am == null) {
+                if (Input.money(usd.text.toString()) != null) usd.error = "немає курсу на цю дату — впиши й суму в гривнях"
+                else uah.error = "впиши суму в гривнях або в доларах"
+                return@setOnClickListener
+            }
+            val ne = Expense(e?.id ?: RemontyExpensesActivity.newId(), date, am.kop, am.usdCents, cat, obj, stage, rooms, note.text.toString().trim(), deal)
+            store.update { it.copy(expenses = it.expenses.filter { x -> x.id != ne.id } + ne) }
+            dlg.dismiss()
+            done()
+        }
         uah.requestFocus()
     }
 }
