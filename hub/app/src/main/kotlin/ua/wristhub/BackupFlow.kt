@@ -21,6 +21,10 @@ class BackupFlow(
     private val describe: (Backup.Result.Ok) -> String?, // «N місяців, M оплат» or null when the body is unusable
     private val replace: (Backup.Result.Ok) -> Unit,
     private val restore: (String) -> Unit, // the kept file text, to undo
+    /** Optional: ask what goes into the file, then call back with the wrapped text and a file-name suffix (or null). */
+    private val exportPick: ((done: (text: String, suffix: String?) -> Unit) -> Unit)? = null,
+    /** Optional: ask what to take from the file, then [commit] it; false when the body is unusable. */
+    private val importPick: ((ok: Backup.Result.Ok, commit: (what: String, action: () -> Unit) -> Unit) -> Boolean)? = null,
 ) {
     private var pendingExport: String? = null
 
@@ -29,8 +33,14 @@ class BackupFlow(
      * picker with one that has no Drive in it); any messenger or «Файли» works too.
      */
     fun export() {
-        val f = File(File(a.cacheDir, "share").apply { mkdirs() }, "$stem-${LocalDate.now()}.json")
-        f.writeText(current())
+        val pick = exportPick ?: return send(current(), null)
+        pick { text, suffix -> send(text, suffix) }
+    }
+
+    private fun send(text: String, suffix: String?) {
+        val name = listOfNotNull(stem, suffix?.replace(Regex("[^\\p{L}\\p{N}]+"), "-")?.trim('-')?.takeIf { it.isNotEmpty() }, LocalDate.now().toString()).joinToString("-")
+        val f = File(File(a.cacheDir, "share").apply { mkdirs() }, "$name.json")
+        f.writeText(text)
         val uri = androidx.core.content.FileProvider.getUriForFile(a, "ua.wristhub.files", f)
         a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
             type = "application/json"; putExtra(Intent.EXTRA_STREAM, uri); putExtra(Intent.EXTRA_SUBJECT, f.name)
@@ -67,21 +77,24 @@ class BackupFlow(
     }
 
     private fun confirm(r: Backup.Result.Ok) {
+        importPick?.let { pick -> if (!pick(r) { what, action -> commit(what, action) }) toast("Файл пошкоджений або не той"); return }
         val what = describe(r) ?: return toast("Файл пошкоджений або не той")
         AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Замінити дані?")
             .setMessage("У файлі: $what.\nПоточні дані збережуться — імпорт можна скасувати.")
-            .setPositiveButton("Замінити") { _, _ ->
-                // Keep the state from before the first import until it is restored: a second import must not overwrite it.
-                val kept = File(a.filesDir, "$stem-before-import.json").apply { if (!exists()) writeText(current()) }
-                replace(r)
-                AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setMessage("Імпортовано: $what.")
-                    .setPositiveButton("Добре", null)
-                    .setNegativeButton("Повернути як було") { _, _ -> undo() }
-                    .showStyled()
-            }
+            .setPositiveButton("Замінити") { _, _ -> commit(what) { replace(r) } }
             .setNegativeButton("Скасувати", null).showStyled()
+    }
+
+    /** Keeps the data from before the first import (a second import must not overwrite it), applies, offers to undo. */
+    private fun commit(what: String, action: () -> Unit) {
+        File(a.filesDir, "$stem-before-import.json").apply { if (!exists()) writeText(current()) }
+        action()
+        AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setMessage("Імпортовано: $what.")
+            .setPositiveButton("Добре", null)
+            .setNegativeButton("Повернути як було") { _, _ -> undo() }
+            .showStyled()
     }
 
     /** When the data before an import is still kept: «DD.MM», else null — show «Повернути дані до імпорту». */
