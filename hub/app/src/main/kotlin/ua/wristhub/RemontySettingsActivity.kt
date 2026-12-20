@@ -123,7 +123,6 @@ class RemontySettingsActivity : Activity() {
                     o.areaM2?.let { "площа ${"%.1f".format(it).replace('.', ',')} м²" },
                     o.rooms.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.name },
                     o.budgetKop?.let { "бюджет ${RFmt.uah(it)}" }, o.reserveKop?.let { "резерв ${RFmt.uah(it)}" },
-                    o.capitalKop?.let { "купівля ${RFmt.uah(it)}" },
                 ).joinToString(" · ").ifBlank { "тап — площа, приміщення, бюджет" }, 13f, ui.muted))
             })
         }
@@ -139,10 +138,6 @@ class RemontySettingsActivity : Activity() {
         val area = field("Загальна площа, м² (порожньо — сума приміщень)", o.areaM2?.let { "%.1f".format(it).replace('.', ',') } ?: "", dec)
         val budget = field("Загальний бюджет, ₴ (необов'язково)", o.budgetKop?.let { Input.plain(it) } ?: "", dec)
         val reserve = field("Резерв на непередбачене, ₴", o.reserveKop?.let { Input.plain(it) } ?: "", dec)
-        v.addView(ui.label("Купівля — капітальні витрати (рахуються, коли на дашборді ввімкнено «Враховувати капітальні»)", 12f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
-        val capital = field("Купівля, ₴", o.capitalKop?.let { Input.plain(it) } ?: "", dec)
-        val capitalUsd = field("Купівля, $ — якщо купували за долари", o.capitalUsdCents?.let { Input.plain(it) } ?: "", dec)
-        val capitalDate = field("Дата купівлі, ДД.ММ.РРРР", o.capitalDate?.let { "${it.substring(8, 10)}.${it.substring(5, 7)}.${it.substring(0, 4)}" } ?: "", InputType.TYPE_CLASS_DATETIME)
         v.addView(ui.label("Приміщення: по рядку «назва площа» (напр. «Кухня 15,2»)", 12f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
         val rooms = field("", o.rooms.joinToString("\n") { it.name + (it.areaM2?.let { a -> " " + "%.1f".format(a).replace('.', ',') } ?: "") },
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply { minLines = 3 }
@@ -153,9 +148,7 @@ class RemontySettingsActivity : Activity() {
                 val n = name.text.toString().trim().ifBlank { return@setPositiveButton }
                 val parsed = Input.rooms(rooms.text.toString(), o.rooms) { RemontyExpensesActivity.newId() }
                 val no = o.copy(name = n, areaM2 = area.text.toString().replace(',', '.').toDoubleOrNull(),
-                    budgetKop = Input.money(budget.text.toString()), reserveKop = Input.money(reserve.text.toString()), rooms = parsed,
-                    capitalKop = Input.money(capital.text.toString()), capitalUsdCents = Input.money(capitalUsd.text.toString()),
-                    capitalDate = Input.date(capitalDate.text.toString()))
+                    budgetKop = Input.money(budget.text.toString()), reserveKop = Input.money(reserve.text.toString()), rooms = parsed)
                 store.update { r -> r.copy(objects = if (r.objects.any { it.id == no.id }) r.objects.map { if (it.id == no.id) no else it } else r.objects + no,
                     stages = r.stages.map { s -> if (s.objId == no.id) s.copy(roomIds = s.roomIds.filter { id -> parsed.any { it.id == id } }) else s }) }
                 show()

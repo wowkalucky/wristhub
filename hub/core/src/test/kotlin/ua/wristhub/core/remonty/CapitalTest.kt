@@ -2,60 +2,62 @@ package ua.wristhub.core.remonty
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
+/** Capital costs live in each object's «Придбання» stage: out of the renovation view, in «Капітальні» when counted. */
 class CapitalTest {
     private val today = "2027-01-10"
-    private val flat = Obj("flat", "Квартира", areaM2 = 50.0, capitalKop = 2_000_000_00, capitalUsdCents = 50_000_00, capitalDate = "2026-06-01")
-    private val box = Obj("box", "Комора", areaM2 = 5.0, capitalKop = 100_000_00, capitalDate = "2026-06-01")
-    private val r = Remonty(objects = listOf(flat, box), categories = Defaults.categories(),
+    private val flat = Obj("flat", "Квартира", areaM2 = 50.0)
+    private val box = Obj("box", "Комора", areaM2 = 5.0)
+    private val base = Acquisition.ensure(Remonty(objects = listOf(flat, box), categories = Defaults.categories(),
         stages = listOf(Stage("s", "flat", "Плитка", budget = mapOf("mat" to 10_000_00))),
-        expenses = listOf(Expense("e", "2027-01-05", 4_000_00, catId = "mat", objId = "flat", stageId = "s")),
-        rates = listOf(DayRate("2026-06-01", RateSource.NBU, 40.0), DayRate("2027-01-05", RateSource.NBU, 40.0)))
+        rates = listOf(DayRate("2026-06-01", RateSource.NBU, 40.0), DayRate("2027-01-05", RateSource.NBU, 40.0))))
+    private val buyFlat = Acquisition.stageId("flat")
+    private val r = base.copy(
+        stages = base.stages.map { if (it.id == buyFlat) it.copy(budget = mapOf("docs" to 2_100_000_00)) else it },
+        expenses = listOf(
+            Expense("e", "2027-01-05", 4_000_00, catId = "mat", objId = "flat", stageId = "s"),
+            Expense("buy", "2026-06-01", 2_000_000_00, 50_000_00, "docs", "flat", buyFlat),
+        ),
+        deals = listOf(Deal("notary", "Переоформлення", objId = "flat", stageId = buyFlat, catId = "docs", totalKop = 40_000_00)),
+    )
 
-    @Test fun capitalIsOutUnlessAsked() {
+    @Test fun everyObjectHasOneAcquisitionStage() {
+        assertEquals(listOf("Придбання", "Придбання"), base.stages.filter { it.capital }.map { it.workType })
+        assertEquals(base, Acquisition.ensure(base), "idempotent")
+        assertTrue(Acquisition.ensure(Defaults.empty()).stages.single().capital)
+    }
+
+    @Test fun renovationViewLeavesItOut() {
         val t = Forecast.totals(r, "flat", today)
-        assertEquals(0, t.capitalKop); assertEquals(10_000_00, t.forecastKop); assertEquals(80_00, t.perM2NowKop)
+        assertEquals(4_000_00, t.paidKop); assertEquals(0, t.committedKop); assertEquals(6_000_00, t.expectedKop)
+        assertEquals(0, t.capitalKop); assertEquals(10_000_00, t.allocatedKop); assertEquals(80_00, t.perM2NowKop)
+        assertEquals(4_000_00, Forecast.months(r, "flat", today).sumOf { it.paidKop + it.committedKop + it.expectedKop } - 6_000_00)
+        assertTrue(Forecast.byCategory(r, "flat", today).none { it.key == "docs" })
+        assertTrue(Forecast.byWorkType(r, "flat", today).none { it.key == "Придбання" })
     }
 
-    @Test fun capitalJoinsTotalsAndPricePerM2() {
+    @Test fun countedItIsPaidCommittedAndExpected() {
         val t = Forecast.totals(r, "flat", today, withCapital = true)
-        assertEquals(2_000_000_00, t.capitalKop)
-        assertEquals(2_010_000_00, t.forecastKop)
-        assertEquals(40_080_00, t.perM2NowKop) // (2 000 000 + 4 000) / 50
-        assertEquals(10_000_00, t.renovationForecastKop, "budget comparisons stay on the renovation")
+        // paid 2 000 000 + deal 40 000 + expected (2 100 000 − 2 000 000 − 40 000) = 2 100 000
+        assertEquals(2_100_000_00, t.capitalKop)
+        assertEquals(10_000_00, t.renovationForecastKop)
+        assertEquals(2_110_000_00, t.forecastKop)
+        assertEquals((2_000_000_00L + 4_000_00) / 50, t.perM2NowKop, "now: what is paid, with the purchase")
     }
 
-    @Test fun capitalNeverInflatesTheMonths() {
-        assertEquals(4_000_00, Forecast.months(r, "flat", today).sumOf { it.paidKop })
+    @Test fun capitalDollars() {
+        // 50 000 $ paid in dollars + (40 000 + 60 000) ₴ still to come at 40
+        assertEquals(UsdSum(50_000_00 + 2_500_00, true), Forecast.capitalUsd(r, "flat", today))
     }
 
-    @Test fun capitalDollarsOwnAmountElseRateOfItsDay() {
-        assertEquals(UsdSum(50_000_00, false), Forecast.capitalUsd(r, "flat"))
-        assertEquals(UsdSum(50_000_00 + 2_500_00, false), Forecast.capitalUsd(r, null)) // 100 000 ₴ at 40
+    @Test fun acquisitionCannotBeMergedOrSplitAway() {
+        assertNull(PlanOps.mergeOrNull(r, "s", buyFlat, today)); assertNull(PlanOps.mergeOrNull(r, buyFlat, "s", today))
     }
 
-    @Test fun allObjectsAddUp() {
-        assertEquals(2_100_000_00, Forecast.totals(r, null, today, withCapital = true).capitalKop)
-    }
-
-    @Test fun oldFilesDecodeWithoutCapital() {
-        val old = RemontyCodec.encode(r.copy(objects = listOf(Obj("flat", "Квартира"))))
-        assertEquals(null, RemontyCodec.decode(old)!!.objects.single().capitalKop)
-    }
-
-    private val withCapEx = r.copy(expenses = r.expenses + Expense("c", "2027-01-05", 300_000_00, catId = "docs", objId = "flat", stageId = "s", capital = true))
-
-    @Test fun capitalExpenseIsOutOfTheRenovation() {
-        val t = Forecast.totals(withCapEx, "flat", today)
-        assertEquals(4_000_00, t.paidKop); assertEquals(6_000_00, t.expectedKop, "not against the stage budget")
-        assertEquals(4_000_00, Forecast.months(withCapEx, "flat", today).sumOf { it.paidKop })
-        assertEquals(0, Forecast.byCategory(withCapEx, "flat", today).firstOrNull { it.key == "docs" }?.paidKop ?: 0)
-        assertEquals(UsdSum(100_00, false), Forecast.paidUsd(withCapEx, "flat"))
-    }
-
-    @Test fun capitalExpenseJoinsTheCapitalRow() {
-        val t = Forecast.totals(withCapEx, "flat", today, withCapital = true)
-        assertEquals(2_000_000_00 + 300_000_00, t.capitalKop)
-        assertEquals(UsdSum(50_000_00 + 7_500_00, false), Forecast.capitalUsd(withCapEx, "flat"))
+    @Test fun oldFilesGetTheStage() {
+        val old = RemontyCodec.decode(RemontyCodec.encode(Remonty(objects = listOf(flat), categories = Defaults.categories())))!!
+        assertEquals(1, Acquisition.ensure(old).stages.count { it.capital })
     }
 }

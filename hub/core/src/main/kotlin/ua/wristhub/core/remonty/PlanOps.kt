@@ -69,6 +69,7 @@ object PlanOps {
     /** [merge], or null when the two are linked through another stage (merging would close a loop). */
     fun mergeOrNull(r: Remonty, keepId: String, goneId: String, today: String): Remonty? {
         val byId = r.stages.associateBy { it.id }
+        if (byId[keepId]?.capital == true || byId[goneId]?.capital == true) return null // «Придбання» stays as it is
         fun reaches(from: String, to: String, seen: MutableSet<String> = HashSet()): Boolean =
             seen.add(from) && byId[from]?.after.orEmpty().any { it == to || reaches(it, to, seen) }
         fun viaOther(a: String, b: String) = byId[a]?.after.orEmpty().any { it != b && reaches(it, b) }

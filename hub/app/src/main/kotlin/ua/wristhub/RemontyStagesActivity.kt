@@ -115,6 +115,7 @@ class RemontyStagesActivity : Activity() {
             fStartB.text = "Факт: почали ${fmt(s.factStart)}"; fEndB.text = "Факт: завершили ${fmt(s.factEnd)}"
             afterB.text = "Після: " + (s.after.mapNotNull { id -> r.stages.firstOrNull { it.id == id }?.let { RemontyForms.stageName(r, it) } }.joinToString(", ").ifBlank { "ні від чого не залежить" })
         }
+        if (s.capital) typeB.isEnabled = false
         typeB.setOnClickListener {
             pick("Тип робіт", Defaults.workTypes().map { it to it } + (null to "свій…")) { t ->
                 if (t != null) { s = s.copy(workType = t); refresh() }
@@ -191,7 +192,7 @@ class RemontyStagesActivity : Activity() {
                 show()
             }
             .setNegativeButton("Скасувати", null)
-        if (s0 != null) b.setNeutralButton("Ще…") { _, _ -> more(s0) }
+        if (s0 != null && !s0.capital) b.setNeutralButton("Ще…") { _, _ -> more(s0) } // «Придбання» is never split, merged or deleted
         b.showStyled()
     }
 
@@ -200,7 +201,7 @@ class RemontyStagesActivity : Activity() {
         val r = store.load()
         pick(RemontyForms.stageName(r, s), listOf("split" to "Розділити…", "merge" to "Злити з…", "delete" to "Видалити")) { what ->
             when (what) {
-                "merge" -> pick("Злити «${s.workType}» з…", r.stages.filter { it.id != s.id && it.objId == s.objId }.map { it.id to RemontyForms.stageName(r, it) }) { other ->
+                "merge" -> pick("Злити «${s.workType}» з…", r.stages.filter { it.id != s.id && it.objId == s.objId && !it.capital }.map { it.id to RemontyForms.stageName(r, it) }) { other ->
                     var looped = false
                     store.update { cur -> PlanOps.mergeOrNull(cur, s.id, other!!, today()) ?: cur.also { looped = true } }
                     if (looped) android.widget.Toast.makeText(this, "Не можна злити: між ними є інший етап у залежностях — вийшло б коло", android.widget.Toast.LENGTH_LONG).show()

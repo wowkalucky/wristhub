@@ -33,13 +33,14 @@ class RemontyStore(ctx: Context) {
 
     val broken: Boolean get() { file.read(); return file.broken }
 
-    fun load(): Remonty = RemontyCodec.decode(file.read()) ?: Defaults.empty()
+    /** Every object comes with its «Придбання» stage (added on the fly for data saved before it existed). */
+    fun load(): Remonty = ua.wristhub.core.remonty.Acquisition.ensure(RemontyCodec.decode(file.read()) ?: Defaults.empty())
 
     fun save(r: Remonty): Boolean = file.write(RemontyCodec.encode(r))
 
     /** Read-modify-write under one lock: a rate fetched meanwhile is never lost. */
     fun update(change: (Remonty) -> Remonty): Boolean =
-        file.update { text -> RemontyCodec.encode(change(RemontyCodec.decode(text) ?: Defaults.empty())) }
+        file.update { text -> RemontyCodec.encode(change(ua.wristhub.core.remonty.Acquisition.ensure(RemontyCodec.decode(text) ?: Defaults.empty()))) }
 
     /** The day an automatic fetch last failed, per source ("2026-12-20"), for the small «не вдалося» line. */
     fun failedOn(s: RateSource): String? = p.getString("failed.${s.name}", null)
