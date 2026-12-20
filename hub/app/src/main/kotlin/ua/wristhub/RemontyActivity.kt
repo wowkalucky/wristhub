@@ -151,19 +151,20 @@ class RemontyActivity : Activity() {
             row(if (withCapital && t.capitalKop > 0) "Разом з придбанням, прогноз" else "Разом, прогноз", t.forecastKop,
                 if (withCapital && t.capitalKop > 0) Forecast.capitalUsd(r, objId, today).let { c -> RFmt.usd(paidUsd.cents + c.cents + (rate?.let { RateBook.cents(t.committedKop + t.expectedKop, it) } ?: 0L), paidUsd.approx || approx || c.approx) }
                 else RFmt.usdOf(t.forecastKop, rate, approx), ui.accent, bold = true)
-            Forecast.baselineBudget(r, objId)?.let { b0 ->
+            // «Приховати бюджет»: budget, reserve and the fixed plan stay counted, only not shown (screen and picture alike).
+            if (!r.hideBudget) Forecast.baselineBudget(r, objId)?.let { b0 ->
                 val d = t.renovationForecastKop - b0
                 addView(ui.label("зафіксований план ${r.baseline!!.date.substring(8, 10)}.${r.baseline!!.date.substring(5, 7)}: ${RFmt.uah(b0)} · прогноз " +
                     (if (d >= 0) "більший на ${RFmt.uah(d)}" else "менший на ${RFmt.uah(-d)}"), 13f, if (d > 0) ui.warn else ui.ok).apply { setPadding(0, ui.dp(2), 0, 0) })
             }
-            t.budgetKop?.let { b ->
+            if (!r.hideBudget) t.budgetKop?.let { b ->
                 row("Бюджет", b, RFmt.usdOf(b, rate, approx))
                 val diff = b - t.renovationForecastKop
                 addView(ui.label(if (diff >= 0) "у межах, запас ${RFmt.uah(diff)}" else "понад бюджет на ${RFmt.uah(-diff)}", 13f, if (diff >= 0) ui.ok else ui.warn).apply { setPadding(0, ui.dp(2), 0, 0) })
                 val topDown = r.objects.filter { objId == null || it.id == objId }.any { it.budgetKop != null }
                 if (topDown) addView(ui.label("розподілено ${RFmt.uah(t.allocatedKop)} з ${RFmt.uah(b)}", 13f, ui.muted))
             }
-            if (t.reserveKop > 0 || t.savedKop > 0 || t.overKop > 0) addView(ui.label(
+            if (!r.hideBudget && (t.reserveKop > 0 || t.savedKop > 0 || t.overKop > 0)) addView(ui.label(
                 "резерв: лишилось ${RFmt.uah(t.reserveLeftKop)} з ${RFmt.uah(t.reserveKop)}" +
                     (if (t.savedKop > 0) " · зекономлено ${RFmt.uah(t.savedKop)}" else "") + (if (t.overKop > 0) " · перевитрати ${RFmt.uah(t.overKop)}" else ""),
                 13f, if (t.reserveLeftKop < 0) ui.warn else ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })

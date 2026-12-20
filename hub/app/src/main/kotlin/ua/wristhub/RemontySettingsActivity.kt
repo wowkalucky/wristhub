@@ -80,6 +80,14 @@ class RemontySettingsActivity : Activity() {
         if (step >= 0) return wizard(r)
         if (store.broken) body.addView(ui.label("Файл даних не читається — його збережено окремо й не перезаписано. Віднови з резервної копії («Імпорт…») або онови WristHub.", 14f, ui.warn).apply { setPadding(0, ui.dp(12), 0, 0) })
         objectsCard(r)
+        card("Бюджет") {
+            addView(LinearLayout(this@RemontySettingsActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                addView(ui.label("Приховати бюджет", 15f), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(ui.switch(r.hideBudget) { on -> store.update { it.copy(hideBudget = on) }; show() })
+            })
+            addView(hint("Бюджет і резерв рахуються як завжди, але не показуються на дашборді, у картинці «Поділитися» та в об'єктах."))
+        }
         card("Категорії") {
             addView(hint("Тап — перейменувати чи сховати. Сховані не пропонуються в нових витратах."))
             r.categories.forEach { c -> addView(ui.label((if (c.hidden) "○ " else "● ") + c.name, 15f, if (c.hidden) ui.muted else ui.text).apply {
@@ -113,7 +121,7 @@ class RemontySettingsActivity : Activity() {
 
     /** Objects: name, area, total budget, reserve, rooms with areas. */
     private fun objectsCard(r: Remonty) = card("Об'єкти") {
-        addView(hint("Квартира, комора, паркомісце… У кожного своя площа, приміщення, бюджет і резерв."))
+        addView(hint(if (r.hideBudget) "Квартира, комора, паркомісце… У кожного своя площа й приміщення." else "Квартира, комора, паркомісце… У кожного своя площа, приміщення, бюджет і резерв."))
         r.objects.forEach { o ->
             addView(LinearLayout(this@RemontySettingsActivity).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(8))
@@ -122,8 +130,8 @@ class RemontySettingsActivity : Activity() {
                 addView(ui.label(listOfNotNull(
                     o.areaM2?.let { "площа ${"%.1f".format(it).replace('.', ',')} м²" },
                     o.rooms.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.name },
-                    o.budgetKop?.let { "бюджет ${RFmt.uah(it)}" }, o.reserveKop?.let { "резерв ${RFmt.uah(it)}" },
-                ).joinToString(" · ").ifBlank { "тап — площа, приміщення, бюджет" }, 13f, ui.muted))
+                    o.budgetKop?.takeIf { !r.hideBudget }?.let { "бюджет ${RFmt.uah(it)}" }, o.reserveKop?.takeIf { !r.hideBudget }?.let { "резерв ${RFmt.uah(it)}" },
+                ).joinToString(" · ").ifBlank { if (r.hideBudget) "тап — площа, приміщення" else "тап — площа, приміщення, бюджет" }, 13f, ui.muted))
             })
         }
         addView(ui.pill("+ об'єкт", false, 13f) { objectForm(null) })
@@ -138,6 +146,8 @@ class RemontySettingsActivity : Activity() {
         val area = field("Загальна площа, м² (порожньо — сума приміщень)", o.areaM2?.let { "%.1f".format(it).replace('.', ',') } ?: "", dec)
         val budget = field("Загальний бюджет, ₴ (необов'язково)", o.budgetKop?.let { Input.plain(it) } ?: "", dec)
         val reserve = field("Резерв на непередбачене, ₴", o.reserveKop?.let { Input.plain(it) } ?: "", dec)
+        // Hidden, not dropped: the values stay in the fields and are saved back unchanged.
+        if (store.load().hideBudget) { budget.visibility = android.view.View.GONE; reserve.visibility = android.view.View.GONE }
         v.addView(ui.label("Приміщення: по рядку «назва площа» (напр. «Кухня 15,2»)", 12f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
         val rooms = field("", o.rooms.joinToString("\n") { it.name + (it.areaM2?.let { a -> " " + "%.1f".format(a).replace('.', ',') } ?: "") },
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply { minLines = 3 }

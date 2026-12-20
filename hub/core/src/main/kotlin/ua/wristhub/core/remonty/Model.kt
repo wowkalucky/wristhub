@@ -22,6 +22,8 @@ data class Remonty(
     val history: List<PlanChange> = emptyList(),
     /** The dashboard's «Враховувати капітальні»: totals and price per m² with the purchase. */
     val includeCapital: Boolean = false,
+    /** «Приховати бюджет»: budget and reserve stay counted but are left off the screens and the shared picture. */
+    val hideBudget: Boolean = false,
 )
 
 /** A place being renovated: квартира, комора, паркомісце… [budgetKop]: optional top-down total; [reserveKop]: the cushion. */
