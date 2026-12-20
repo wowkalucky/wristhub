@@ -1,0 +1,214 @@
+package ua.wristhub.core.remonty
+
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import kotlin.math.roundToLong
+
+data class Span(val start: String?, val end: String?, val shifted: Boolean)
+
+/** Where stages land in time: facts win; an unfinished stage past its end lasts at least until today; late predecessors push dependents. */
+object Schedule {
+    private fun d(s: String) = LocalDate.parse(s)
+
+    /** Would «[from] starts after [to] finishes» close a loop (does [to] already depend on [from])? */
+    fun cycle(stages: List<Stage>, from: String, to: String): Boolean {
+        if (from == to) return true
+        val byId = stages.associateBy { it.id }
+        val seen = HashSet<String>()
+        fun dependsOn(id: String): Boolean {
+            if (!seen.add(id)) return false
+            return byId[id]?.after.orEmpty().any { it == from || dependsOn(it) }
+        }
+        return dependsOn(to)
+    }
+
+    fun dates(stages: List<Stage>, today: String): Map<String, Span> {
+        val byId = stages.associateBy { it.id }
+        val out = HashMap<String, Span>()
+        val visiting = HashSet<String>()
+        fun span(id: String): Span {
+            out[id]?.let { return it }
+            val s = byId[id] ?: return Span(null, null, false)
+            if (!visiting.add(id)) return Span(s.planStart, s.planEnd, false) // a loop slipped in: stop here
+            var start = s.factStart ?: s.planStart
+            var end = s.factEnd ?: s.planEnd
+            var shifted = false
+            if (s.factStart == null && start != null) {
+                val latest = s.after.mapNotNull { p ->
+                    val ps = byId[p] ?: return@mapNotNull null
+                    if (ps.done && ps.factEnd == null) null else span(p).end
+                }.maxOrNull()
+                if (latest != null && d(latest) >= d(start)) {
+                    val newStart = d(latest).plusDays(1)
+                    if (end != null) end = newStart.plusDays(ChronoUnit.DAYS.between(d(start), d(end))).toString()
+                    start = newStart.toString(); shifted = true
+                }
+            }
+            val finished = s.done || s.factEnd != null
+            if (!finished && end != null && end < today) end = today
+            return Span(start, end, shifted).also { out[id] = it; visiting.remove(id) }
+        }
+        stages.forEach { span(it.id) }
+        return out
+    }
+}
+
+/** Deals: what is still owed. */
+object Money {
+    private fun paidOn(d: Deal, r: Remonty) = r.expenses.filter { it.dealId == d.id }
+
+    fun dealRemainingKop(d: Deal, r: Remonty, today: String): Long {
+        val book = RateBook(r.rates)
+        val payments = paidOn(d, r)
+        d.totalUsdCents?.let { total ->
+            val paidUsd = payments.sumOf { book.usd(it, r.mainRate)?.cents ?: 0L }
+            val left = (total - paidUsd).coerceAtLeast(0)
+            val rate = book.today(r.mainRate, today) ?: return 0
+            return RateBook.kop(left, rate)
+        }
+        val total = d.totalKop ?: d.planned.sumOf { plannedKop(it, r, today) }
+        return (total - payments.sumOf { it.kop }).coerceAtLeast(0)
+    }
+
+    fun plannedKop(p: Planned, r: Remonty, today: String): Long =
+        p.kop ?: p.usdCents?.let { c -> RateBook(r.rates).today(r.mainRate, today)?.let { RateBook.kop(c, it) } } ?: 0L
+
+    /** When the dated payments do not add up to what is left (beyond 1 %). */
+    fun dealWarning(d: Deal, r: Remonty, today: String): String? {
+        if (d.planned.isEmpty()) return null
+        val left = dealRemainingKop(d, r, today)
+        val planned = d.planned.sumOf { plannedKop(it, r, today) }
+        if (kotlin.math.abs(planned - left) <= left / 100) return null
+        return "заплановані платежі ${uah(planned)} ₴, а залишок ${uah(left)} ₴"
+    }
+
+    fun uah(kop: Long): String = "%,d".format(kop / 100).replace(',', ' ')
+}
+
+data class Totals(
+    val paidKop: Long, val committedKop: Long, val expectedKop: Long, val savedKop: Long, val overKop: Long,
+    val reserveKop: Long, val reserveLeftKop: Long, val budgetKop: Long?, val allocatedKop: Long, val areaM2: Double?,
+) {
+    val forecastKop get() = paidKop + committedKop + expectedKop
+    val perM2NowKop: Long? get() = areaM2?.takeIf { it > 0 }?.let { (paidKop / it).roundToLong() }
+    val perM2ForecastKop: Long? get() = areaM2?.takeIf { it > 0 }?.let { (forecastKop / it).roundToLong() }
+}
+
+data class MonthRow(val month: String, val paidKop: Long, val committedKop: Long, val expectedKop: Long)
+
+data class Slice(val key: String, val name: String, val paidKop: Long, val committedKop: Long, val expectedKop: Long)
+
+/** Totals, month rows and breakdowns for one object, or for all of them ([objId] = null, shared spending included). */
+object Forecast {
+    const val UNDATED = "—"
+
+    private fun stageObj(r: Remonty, id: String?) = r.stages.firstOrNull { it.id == id }?.objId
+    private fun objOf(r: Remonty, e: Expense) = e.objId ?: stageObj(r, e.stageId)
+    private fun objOf(r: Remonty, d: Deal) = d.objId ?: stageObj(r, d.stageId)
+    private fun inScope(o: String?, objId: String?) = objId == null || o == objId
+
+    fun area(o: Obj): Double? = o.areaM2 ?: o.rooms.mapNotNull { it.areaM2 }.sum().takeIf { it > 0 }
+
+    /** Per open stage × budgeted category: what is still expected. Done stages give their leftover to «зекономлено». */
+    private class StageMoney(val expected: Long, val saved: Long, val over: Long)
+
+    private fun stageMoney(r: Remonty, s: Stage, today: String): StageMoney {
+        var exp = 0L; var saved = 0L; var over = 0L
+        s.budget.forEach { (cat, budget) ->
+            val paid = r.expenses.filter { it.stageId == s.id && it.catId == cat }.sumOf { it.kop }
+            val committed = r.deals.filter { it.stageId == s.id && it.catId == cat }.sumOf { Money.dealRemainingKop(it, r, today) }
+            val left = budget - paid - committed
+            if (left < 0) over += -left
+            else if (s.done) saved += left else exp += left
+        }
+        return StageMoney(exp, saved, over)
+    }
+
+    fun totals(r: Remonty, objId: String?, today: String): Totals {
+        val objs = r.objects.filter { objId == null || it.id == objId }
+        val stages = r.stages.filter { inScope(it.objId, objId) }
+        val paid = r.expenses.filter { inScope(objOf(r, it), objId) }.sumOf { it.kop }
+        val committed = r.deals.filter { inScope(objOf(r, it), objId) }.sumOf { Money.dealRemainingKop(it, r, today) }
+        val sm = stages.map { stageMoney(r, it, today) }
+        val saved = sm.sumOf { it.saved }; val over = sm.sumOf { it.over }
+        val reserve = objs.sumOf { it.reserveKop ?: 0L }
+        val allocated = stages.sumOf { it.budget.values.sum() }
+        val budgets = objs.map { o -> o.budgetKop ?: (r.stages.filter { it.objId == o.id }.sumOf { it.budget.values.sum() } + (o.reserveKop ?: 0L)) }
+        val budget = budgets.sum().takeIf { it > 0 || objs.any { it.budgetKop != null } }
+        val areas = objs.mapNotNull { area(it) }
+        return Totals(paid, committed, sm.sumOf { it.expected }, saved, over, reserve, reserve + saved - over, budget, allocated, areas.sum().takeIf { it > 0 })
+    }
+
+    fun months(r: Remonty, objId: String?, today: String): List<MonthRow> {
+        val paid = HashMap<String, Long>(); val committed = HashMap<String, Long>(); val expected = HashMap<String, Long>()
+        fun add(m: HashMap<String, Long>, k: String, v: Long) { if (v != 0L) m[k] = (m[k] ?: 0L) + v }
+        val thisMonth = today.substring(0, 7)
+        val spans = Schedule.dates(r.stages, today)
+        r.expenses.filter { inScope(objOf(r, it), objId) }.forEach { add(paid, it.date.substring(0, 7), it.kop) }
+        r.deals.filter { inScope(objOf(r, it), objId) }.forEach { d ->
+            var left = Money.dealRemainingKop(d, r, today)
+            d.planned.sortedBy { it.date ?: "9999" }.forEach { p ->
+                val v = minOf(left, Money.plannedKop(p, r, today)); left -= v
+                add(committed, p.date?.let { maxOf(it, today).substring(0, 7) } ?: UNDATED, v)
+            }
+            val end = d.stageId?.let { spans[it]?.end }
+            add(committed, end?.let { maxOf(it, today).substring(0, 7) } ?: UNDATED, left)
+        }
+        r.stages.filter { inScope(it.objId, objId) && !it.done }.forEach { s ->
+            val total = stageMoney(r, s, today).expected
+            val sp = spans[s.id]
+            if (sp?.start == null || sp.end == null) { add(expected, UNDATED, total); return@forEach }
+            val from = maxOf(LocalDate.parse(sp.start), LocalDate.parse(today))
+            val to = LocalDate.parse(sp.end)
+            if (to < from) { add(expected, thisMonth, total); return@forEach }
+            val days = ChronoUnit.DAYS.between(from, to) + 1
+            val perMonth = generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }.groupingBy { it.toString().substring(0, 7) }.eachCount()
+            var given = 0L
+            perMonth.entries.forEachIndexed { i, (m, n) ->
+                val v = if (i == perMonth.size - 1) total - given else total * n / days
+                given += v; add(expected, m, v)
+            }
+        }
+        val keys = (paid.keys + committed.keys + expected.keys).sortedWith(compareBy({ it == UNDATED }, { it }))
+        return keys.map { MonthRow(it, paid[it] ?: 0, committed[it] ?: 0, expected[it] ?: 0) }
+    }
+
+    fun byCategory(r: Remonty, objId: String?, today: String): List<Slice> = r.categories.map { c ->
+        val stages = r.stages.filter { inScope(it.objId, objId) }
+        Slice(c.id, c.name,
+            r.expenses.filter { it.catId == c.id && inScope(objOf(r, it), objId) }.sumOf { it.kop },
+            r.deals.filter { it.catId == c.id && inScope(objOf(r, it), objId) }.sumOf { Money.dealRemainingKop(it, r, today) },
+            stages.filter { !it.done }.sumOf { s -> stageMoney(r, s.copy(budget = s.budget.filterKeys { it == c.id }), today).expected })
+    }.filter { it.paidKop + it.committedKop + it.expectedKop > 0 }
+
+    fun byWorkType(r: Remonty, objId: String?, today: String): List<Slice> =
+        r.stages.filter { inScope(it.objId, objId) }.groupBy { it.workType }.map { (wt, ss) ->
+            val ids = ss.map { it.id }.toSet()
+            Slice(wt, wt, r.expenses.filter { it.stageId in ids }.sumOf { it.kop },
+                r.deals.filter { it.stageId in ids }.sumOf { Money.dealRemainingKop(it, r, today) },
+                ss.filter { !it.done }.sumOf { stageMoney(r, it, today).expected })
+        }
+
+    /** Spending split over rooms: by area when all the rooms have it, else evenly. */
+    fun byRoom(r: Remonty, objId: String?, today: String): List<Slice> {
+        val rooms = r.objects.filter { objId == null || it.id == objId }.flatMap { it.rooms }
+        val byId = rooms.associateBy { it.id }
+        val paid = HashMap<String, Long>(); val committed = HashMap<String, Long>(); val expected = HashMap<String, Long>()
+        fun spread(m: HashMap<String, Long>, ids: List<String>, v: Long) {
+            val rs = ids.mapNotNull { byId[it] }
+            if (rs.isEmpty() || v == 0L) return
+            val areas = rs.map { it.areaM2 }
+            val weights = if (areas.all { it != null && it > 0 }) areas.map { it!! } else rs.map { 1.0 }
+            val sum = weights.sum(); var given = 0L
+            rs.forEachIndexed { i, room ->
+                val part = if (i == rs.size - 1) v - given else (v * weights[i] / sum).roundToLong()
+                given += part; m[room.id] = (m[room.id] ?: 0L) + part
+            }
+        }
+        val stages = r.stages.associateBy { it.id }
+        r.expenses.forEach { e -> spread(paid, e.roomIds.ifEmpty { stages[e.stageId]?.roomIds.orEmpty() }, e.kop) }
+        r.deals.forEach { d -> spread(committed, stages[d.stageId]?.roomIds.orEmpty(), Money.dealRemainingKop(d, r, today)) }
+        r.stages.filter { !it.done }.forEach { s -> spread(expected, s.roomIds, stageMoney(r, s, today).expected) }
+        return rooms.map { Slice(it.id, it.name, paid[it.id] ?: 0, committed[it.id] ?: 0, expected[it.id] ?: 0) }
+    }
+}
