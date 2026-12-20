@@ -665,6 +665,7 @@ class BoxesActivity : Activity() {
                     .build(), null)
             }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) } })
         }
+        backup.keptOn()?.let { d -> box.addView(ui.pill("Повернути дані до імпорту ($d)", false, 13f) { backup.undo() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) }) }
         box.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(ui.pill("Експорт…", false, 13f) { backup.export() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(8) })

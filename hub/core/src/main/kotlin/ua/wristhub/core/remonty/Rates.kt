@@ -68,6 +68,9 @@ class RateBook(private val rates: List<DayRate>) {
 
     fun today(main: RateSource, today: String): Double? = on(today, main)?.first
 
+    /** Today's rate with «≈ курс за DD.MM» when it is an earlier day's. */
+    fun todayWithNote(main: RateSource, today: String): Pair<Double, String?>? = on(today, main)
+
     companion object {
         fun cents(kop: Long, rate: Double): Long = (kop / rate).roundToLong()
         fun kop(cents: Long, rate: Double): Long = (cents * rate).roundToLong()
@@ -79,6 +82,14 @@ fun upsert(rates: List<DayRate>, r: DayRate): List<DayRate> {
     val same = rates.firstOrNull { it.date == r.date && it.source == r.source }
     if (same != null && same.manual && !r.manual) return rates
     return (rates.filterNot { it.date == r.date && it.source == r.source } + r).sortedWith(compareBy({ it.date }, { it.source }))
+}
+
+object RatesNeeded {
+    /** Expense and payment dates (₴ only) with no НБУ rate of their own — to fetch back. */
+    fun nbuDates(r: Remonty): List<String> {
+        val have = r.rates.filter { it.source == RateSource.NBU }.map { it.date }.toSet()
+        return r.expenses.filter { it.usdCents == null && it.date !in have }.map { it.date }.distinct().sorted()
+    }
 }
 
 class RatesFetch(private val relay: HttpRelay) {

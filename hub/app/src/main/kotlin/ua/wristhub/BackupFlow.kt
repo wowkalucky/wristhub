@@ -62,15 +62,26 @@ class BackupFlow(
             .setTitle("Замінити дані?")
             .setMessage("У файлі: $what.\nПоточні дані збережуться — імпорт можна скасувати.")
             .setPositiveButton("Замінити") { _, _ ->
-                val kept = File(a.filesDir, "$stem-before-import.json").apply { writeText(current()) }
+                // Keep the state from before the first import until it is restored: a second import must not overwrite it.
+                val kept = File(a.filesDir, "$stem-before-import.json").apply { if (!exists()) writeText(current()) }
                 replace(r)
                 AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setMessage("Імпортовано: $what.")
                     .setPositiveButton("Добре", null)
-                    .setNegativeButton("Повернути як було") { _, _ -> restore(kept.readText()); toast("Повернуто") }
+                    .setNegativeButton("Повернути як було") { _, _ -> undo() }
                     .show()
             }
             .setNegativeButton("Скасувати", null).show()
+    }
+
+    /** When the data before an import is still kept: «DD.MM», else null — show «Повернути дані до імпорту». */
+    fun keptOn(): String? = File(a.filesDir, "$stem-before-import.json").takeIf { it.exists() }?.let {
+        java.text.SimpleDateFormat("dd.MM", java.util.Locale.ROOT).format(java.util.Date(it.lastModified())) }
+
+    fun undo() {
+        val kept = File(a.filesDir, "$stem-before-import.json")
+        if (!kept.exists()) return
+        restore(kept.readText()); kept.delete(); toast("Повернуто дані до імпорту")
     }
 
     private fun toast(s: String) = android.widget.Toast.makeText(a, s, android.widget.Toast.LENGTH_LONG).show()

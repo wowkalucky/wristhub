@@ -9,6 +9,14 @@ object Input {
 
     fun plain(k: Long): String = if (k % 100 == 0L) "${k / 100}" else "%d,%02d".format(k / 100, k % 100)
 
+    /** Rooms typed one per line, «назва площа»; ids kept by position, so a renamed room keeps every link. */
+    fun rooms(text: String, old: List<Room>, newId: () -> String): List<Room> =
+        text.lines().map { it.trim() }.filter { it.isNotEmpty() }.mapIndexed { i, line ->
+            val a = line.substringAfterLast(' ', "").replace(',', '.').toDoubleOrNull()
+            val name = if (a != null) line.substringBeforeLast(' ').trim() else line
+            Room(old.getOrNull(i)?.id ?: newId(), name, a)
+        }
+
     /** «01.03.2027» / «1.3.27» → "2027-03-01"; anything else → null. */
     fun date(s: String): String? {
         val p = s.trim().split('.').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 3 } ?: return null

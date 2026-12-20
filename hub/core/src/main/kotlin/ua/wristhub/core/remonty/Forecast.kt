@@ -57,17 +57,30 @@ object Schedule {
 object Money {
     private fun paidOn(d: Deal, r: Remonty) = r.expenses.filter { it.dealId == d.id }
 
-    fun dealRemainingKop(d: Deal, r: Remonty, today: String): Long {
+    /** What is still owed, ₴; null when a dollar deal cannot be converted (no rate today, or a payment with no rate) — never a made-up 0. */
+    fun dealRemaining(d: Deal, r: Remonty, today: String): Long? {
         val book = RateBook(r.rates)
         val payments = paidOn(d, r)
         d.totalUsdCents?.let { total ->
-            val paidUsd = payments.sumOf { book.usd(it, r.mainRate)?.cents ?: 0L }
-            val left = (total - paidUsd).coerceAtLeast(0)
-            val rate = book.today(r.mainRate, today) ?: return 0
-            return RateBook.kop(left, rate)
+            val paid = payments.map { book.usd(it, r.mainRate)?.cents ?: return null }.sum()
+            val rate = book.today(r.mainRate, today) ?: return null
+            return RateBook.kop((total - paid).coerceAtLeast(0), rate)
         }
         val total = d.totalKop ?: d.planned.sumOf { plannedKop(it, r, today) }
         return (total - payments.sumOf { it.kop }).coerceAtLeast(0)
+    }
+
+    /** For sums: an unknown remainder counts as 0 there, and [Totals.unknownRate] says so. */
+    fun dealRemainingKop(d: Deal, r: Remonty, today: String): Long = dealRemaining(d, r, today) ?: 0L
+
+    /** Planned payments not yet covered by what was paid, earliest first consumed; each with its open part, ₴. */
+    fun openPlanned(d: Deal, r: Remonty, today: String): List<Pair<Planned, Long>> {
+        var paid = paidOn(d, r).sumOf { it.kop }
+        return d.planned.sortedBy { it.date ?: "9999" }.mapNotNull { p ->
+            val amount = plannedKop(p, r, today)
+            val covered = minOf(paid, amount); paid -= covered
+            (amount - covered).takeIf { it > 0 }?.let { p to it }
+        }
     }
 
     fun plannedKop(p: Planned, r: Remonty, today: String): Long =
@@ -76,8 +89,8 @@ object Money {
     /** When the dated payments do not add up to what is left (beyond 1 %). */
     fun dealWarning(d: Deal, r: Remonty, today: String): String? {
         if (d.planned.isEmpty()) return null
-        val left = dealRemainingKop(d, r, today)
-        val planned = d.planned.sumOf { plannedKop(it, r, today) }
+        val left = dealRemaining(d, r, today) ?: return "курс долара невідомий — залишок не порахувати"
+        val planned = openPlanned(d, r, today).sumOf { it.second }
         if (kotlin.math.abs(planned - left) <= left / 100) return null
         return "заплановані платежі ${uah(planned)} ₴, а залишок ${uah(left)} ₴"
     }
@@ -88,6 +101,8 @@ object Money {
 data class Totals(
     val paidKop: Long, val committedKop: Long, val expectedKop: Long, val savedKop: Long, val overKop: Long,
     val reserveKop: Long, val reserveLeftKop: Long, val budgetKop: Long?, val allocatedKop: Long, val areaM2: Double?,
+    /** Some dollar deal could not be converted: its remainder is left out of the sums. */
+    val unknownRate: Boolean = false,
 ) {
     val forecastKop get() = paidKop + committedKop + expectedKop
     val perM2NowKop: Long? get() = areaM2?.takeIf { it > 0 }?.let { (paidKop / it).roundToLong() }
@@ -131,7 +146,9 @@ object Forecast {
         val objs = r.objects.filter { objId == null || it.id == objId }
         val stages = r.stages.filter { inScope(it.objId, objId) }
         val paid = r.expenses.filter { inScope(objOf(r, it), objId) }.sumOf { it.kop }
-        val committed = r.deals.filter { inScope(objOf(r, it), objId) }.sumOf { Money.dealRemainingKop(it, r, today) }
+        val deals = r.deals.filter { inScope(objOf(r, it), objId) }
+        val committed = deals.sumOf { Money.dealRemainingKop(it, r, today) }
+        val unknown = deals.any { Money.dealRemaining(it, r, today) == null }
         val sm = stages.map { stageMoney(r, it, today) }
         val saved = sm.sumOf { it.saved }; val over = sm.sumOf { it.over }
         val reserve = objs.sumOf { it.reserveKop ?: 0L }
@@ -139,7 +156,15 @@ object Forecast {
         val budgets = objs.map { o -> o.budgetKop ?: (r.stages.filter { it.objId == o.id }.sumOf { it.budget.values.sum() } + (o.reserveKop ?: 0L)) }
         val budget = budgets.sum().takeIf { it > 0 || objs.any { it.budgetKop != null } }
         val areas = objs.mapNotNull { area(it) }
-        return Totals(paid, committed, sm.sumOf { it.expected }, saved, over, reserve, reserve + saved - over, budget, allocated, areas.sum().takeIf { it > 0 })
+        return Totals(paid, committed, sm.sumOf { it.expected }, saved, over, reserve, reserve + saved - over, budget, allocated, areas.sum().takeIf { it > 0 }, unknown)
+    }
+
+    /** The budget of the fixed plan (top-down if set, else its stages + reserve), to set the forecast against. */
+    fun baselineBudget(r: Remonty, objId: String?): Long? {
+        val b = r.baseline ?: return null
+        return b.objects.filter { objId == null || it.id == objId }.sumOf { o ->
+            o.budgetKop ?: (b.stages.filter { it.objId == o.id }.sumOf { it.budget.values.sum() } + (o.reserveKop ?: 0L))
+        }
     }
 
     /** Paid, in dollars: each expense at its own rate, else its day's main-source rate. */
@@ -157,8 +182,8 @@ object Forecast {
         r.expenses.filter { inScope(objOf(r, it), objId) }.forEach { add(paid, it.date.substring(0, 7), it.kop) }
         r.deals.filter { inScope(objOf(r, it), objId) }.forEach { d ->
             var left = Money.dealRemainingKop(d, r, today)
-            d.planned.sortedBy { it.date ?: "9999" }.forEach { p ->
-                val v = minOf(left, Money.plannedKop(p, r, today)); left -= v
+            Money.openPlanned(d, r, today).forEach { (p, open) ->
+                val v = minOf(left, open); left -= v
                 add(committed, p.date?.let { maxOf(it, today).substring(0, 7) } ?: UNDATED, v)
             }
             val end = d.stageId?.let { spans[it]?.end }

@@ -134,7 +134,7 @@ class RemontyStagesActivity : Activity() {
         startB.setOnClickListener { date(s.planStart) { s = s.copy(planStart = it); refresh() } }
         endB.setOnClickListener { date(s.planEnd ?: s.planStart) { s = s.copy(planEnd = it); refresh() } }
         fStartB.setOnClickListener { date(s.factStart) { s = s.copy(factStart = it); refresh() } }
-        fEndB.setOnClickListener { date(s.factEnd) { s = s.copy(factEnd = it, done = it != null || s.done); refresh() } }
+        fEndB.setOnClickListener { date(s.factEnd) { s = s.copy(factEnd = it, done = it != null); refresh() } }
         afterB.setOnClickListener {
             val others = r.stages.filter { it.id != s.id }
             val checked = others.map { it.id in s.after }.toBooleanArray()
@@ -182,8 +182,9 @@ class RemontyStagesActivity : Activity() {
             .setTitle(if (s0 == null) "Новий етап" else RemontyForms.stageName(r, s))
             .setView(android.widget.ScrollView(this).apply { addView(v) })
             .setPositiveButton("Зберегти") { _, _ ->
-                val budget = fields.mapNotNull { (id, f) -> Input.money(f.text.toString())?.let { id to it } }.toMap()
-                var out = s.copy(budget = budget, progressPct = pct.text.toString().toIntOrNull()?.coerceIn(0, 100))
+                val typed = fields.mapNotNull { (id, f) -> Input.money(f.text.toString())?.let { id to it } }.toMap()
+                var out = PlanOps.editBudget(s, typed, r.categories.filter { it.hidden }.map { it.id }.toSet())
+                    .copy(progressPct = pct.text.toString().toIntOrNull()?.coerceIn(0, 100))
                 note.text.toString().trim().takeIf { it.isNotEmpty() }?.let { out = out.copy(notes = out.notes + Note(today, it)) }
                 store.update { it.copy(stages = it.stages.filter { x -> x.id != out.id } + out) }
                 show()
@@ -198,8 +199,11 @@ class RemontyStagesActivity : Activity() {
         val r = store.load()
         pick(RemontyForms.stageName(r, s), listOf("split" to "Розділити…", "merge" to "Злити з…", "delete" to "Видалити")) { what ->
             when (what) {
-                "merge" -> pick("Злити «${s.workType}» з…", r.stages.filter { it.id != s.id }.map { it.id to RemontyForms.stageName(r, it) }) { other ->
-                    store.save(PlanOps.merge(r, s.id, other!!, today())); show()
+                "merge" -> pick("Злити «${s.workType}» з…", r.stages.filter { it.id != s.id && it.objId == s.objId }.map { it.id to RemontyForms.stageName(r, it) }) { other ->
+                    var looped = false
+                    store.update { cur -> PlanOps.mergeOrNull(cur, s.id, other!!, today()) ?: cur.also { looped = true } }
+                    if (looped) android.widget.Toast.makeText(this, "Не можна злити: між ними є інший етап у залежностях — вийшло б коло", android.widget.Toast.LENGTH_LONG).show()
+                    show()
                 }
                 "split" -> splitForm(s)
                 "delete" -> AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -234,10 +238,10 @@ class RemontyStagesActivity : Activity() {
                     val dependents = r.stages.filter { s.id in it.after }
                     val choices = mutableMapOf<String, Set<String>>()
                     fun finish() {
-                        val (out, _) = PlanOps.split(r, s.id, newRooms.map { it.id },
+                        store.update { cur -> PlanOps.split(cur, s.id, newRooms.map { it.id },
                             ex.filterIndexed { i, _ -> moneyChecks[i] }.map { it.id }.toSet(),
-                            dl.filterIndexed { i, _ -> moneyChecks[ex.size + i] }.map { it.id }.toSet(), share, choices, today())
-                        store.save(out); show()
+                            dl.filterIndexed { i, _ -> moneyChecks[ex.size + i] }.map { it.id }.toSet(), share, choices, today()).first }
+                        show()
                     }
                     fun ask(i: Int) {
                         if (i >= dependents.size) return finish()

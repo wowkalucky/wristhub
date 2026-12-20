@@ -22,21 +22,24 @@ import ua.wristhub.core.remonty.RemontyCodec
 import ua.wristhub.core.remonty.upsert
 import ua.wristhub.core.svitlo.OutageCalendar
 
-/** «Ремонти» data: one JSON file, written atomically (temp file → rename). */
+/**
+ * «Ремонти» data: one JSON file, written atomically under a process-wide lock. A file that no longer decodes is kept
+ * aside and never overwritten ([broken]) — the screens say so instead of starting from empty.
+ */
 class RemontyStore(ctx: Context) {
     private val app = ctx.applicationContext
-    private val file = File(app.filesDir, "remonty.json")
+    private val file = ua.wristhub.core.SafeJsonFile(File(app.filesDir, "remonty.json")) { RemontyCodec.decode(it) != null }
     private val p = app.getSharedPreferences("remonty", Context.MODE_PRIVATE)
 
-    @Synchronized fun load(): Remonty = RemontyCodec.decode(if (file.exists()) file.readText() else null) ?: Defaults.empty()
+    val broken: Boolean get() { file.read(); return file.broken }
 
-    @Synchronized fun save(r: Remonty) {
-        val tmp = File(app.filesDir, "remonty.json.tmp")
-        tmp.writeText(RemontyCodec.encode(r))
-        if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
-    }
+    fun load(): Remonty = RemontyCodec.decode(file.read()) ?: Defaults.empty()
 
-    @Synchronized fun update(change: (Remonty) -> Remonty) = save(change(load()))
+    fun save(r: Remonty): Boolean = file.write(RemontyCodec.encode(r))
+
+    /** Read-modify-write under one lock: a rate fetched meanwhile is never lost. */
+    fun update(change: (Remonty) -> Remonty): Boolean =
+        file.update { text -> RemontyCodec.encode(change(RemontyCodec.decode(text) ?: Defaults.empty())) }
 
     /** The day an automatic fetch last failed, per source ("2026-12-20"), for the small «не вдалося» line. */
     fun failedOn(s: RateSource): String? = p.getString("failed.${s.name}", null)
@@ -60,14 +63,15 @@ object RatesJob {
         val from = listOfNotNull(lastNbu?.plusDays(1), today.minusDays(31)).maxOrNull() ?: today
         val got = mutableListOf<DayRate>()
         var nbuOk = true
-        generateSequence(from) { it.plusDays(1) }.takeWhile { it <= today }.forEach { d ->
+        // Recent days, plus older expense dates that have no rate of their own (at most 60 per run).
+        val days = (generateSequence(from) { it.plusDays(1) }.takeWhile { it <= today }.toList() +
+            ua.wristhub.core.remonty.RatesNeeded.nbuDates(r).take(60).map(LocalDate::parse)).distinct()
+        days.forEach { d ->
             try { fetch.nbu(d)?.let { got += it } ?: run { if (d == today) nbuOk = false } } catch (e: Exception) { if (d == today) nbuOk = false }
         }
         val ifRate = try { fetch.ivanoFrankivsk(today) } catch (e: Exception) { null }
         ifRate?.let { got += it }
-        r = store.load() // the owner may have typed something meanwhile
-        got.forEach { r = r.copy(rates = upsert(r.rates, it)) }
-        store.save(r)
+        store.update { cur -> got.fold(cur) { acc, x -> acc.copy(rates = upsert(acc.rates, x)) } } // the owner may have typed something meanwhile
         store.setFailed(RateSource.NBU, if (nbuOk) null else today.toString())
         store.setFailed(RateSource.IF, if (ifRate != null) null else today.toString())
         HubLog.add("курси: НБУ ${if (nbuOk) "ok" else "не вдалося"}, Франківськ ${ifRate?.rate ?: "не вдалося"}")

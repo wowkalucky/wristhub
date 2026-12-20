@@ -128,7 +128,8 @@ class RemontyExpensesActivity : Activity() {
             if (r.deals.isEmpty()) addView(ui.label("Домовленість — замовлення з передоплатою чи поетапною оплатою: загальна сума, що вже сплачено (витрати «за домовленістю») і коли решта.", 14f, ui.muted))
             r.deals.forEach { d ->
                 val paid = r.expenses.filter { it.dealId == d.id }.sumOf { it.kop }
-                val left = Money.dealRemainingKop(d, r, today)
+                val leftOrNull = Money.dealRemaining(d, r, today)
+                val left = leftOrNull ?: 0L
                 addView(LinearLayout(this@RemontyExpensesActivity).apply {
                     orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(8))
                     setOnClickListener { dealForm(d) }
@@ -137,7 +138,7 @@ class RemontyExpensesActivity : Activity() {
                         addView(ui.label(d.title + if (d.party.isNotBlank()) " · ${d.party}" else "", 16f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
                         addView(ui.label(d.totalUsdCents?.let { RFmt.usd(it) } ?: d.totalKop?.let { RFmt.uah(it) } ?: "", 15f))
                     })
-                    addView(ui.label("сплачено ${RFmt.uah(paid)} · залишок ${RFmt.uah(left)}", 13f, if (left > 0) ui.warn else ui.ok))
+                    addView(ui.label("сплачено ${RFmt.uah(paid)} · залишок " + (leftOrNull?.let { RFmt.uah(it) } ?: "невідомий (немає курсу $)"), 13f, if (leftOrNull == null || left > 0) ui.warn else ui.ok))
                     d.planned.sortedBy { it.date ?: "9999" }.forEach { p ->
                         addView(ui.label("  ${p.date?.let { "${it.substring(8, 10)}.${it.substring(5, 7)}.${it.substring(0, 4)}" } ?: "без дати"} — " +
                             (p.usdCents?.let { RFmt.usd(it) } ?: RFmt.uah(p.kop ?: 0)), 13f, ui.muted))

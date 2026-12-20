@@ -22,7 +22,7 @@ import ua.wristhub.core.remonty.upsert
 object RFmt {
     fun uah(kop: Long) = Money.uah(kop) + " ₴"
     fun usd(cents: Long, approx: Boolean = false) = (if (approx) "≈ " else "") + "$ " + Money.uah(cents)
-    fun usdOf(kop: Long, rate: Double?) = rate?.let { usd(RateBook.cents(kop, it)) } ?: "$ —"
+    fun usdOf(kop: Long, rate: Double?, approx: Boolean = false) = rate?.let { usd(RateBook.cents(kop, it), approx) } ?: "$ —"
     val sourceName = mapOf(RateSource.NBU to "НБУ", RateSource.IF to "Франківськ", RateSource.KOLOMYIA to "Коломия")
 }
 
@@ -75,9 +75,12 @@ class RemontyActivity : Activity() {
     /** The dashboard into [into]; [report] — the picture to share: no buttons, no inputs. */
     private fun build(into: LinearLayout, report: Boolean) {
         into.removeAllViews()
+        if (!report && store.broken) into.addView(ui.label("Файл даних не читається — його збережено окремо й не перезаписано. Віднови з резервної копії в ⚙.", 14f, ui.warn).apply { setPadding(0, ui.dp(12), 0, 0) })
         val r = store.load()
         val today = today()
-        val rate = RateBook(r.rates).today(r.mainRate, today)
+        val todayRate = RateBook(r.rates).todayWithNote(r.mainRate, today)
+        val rate = todayRate?.first
+        val approx = todayRate?.second != null
 
         // Objects: «Усі» and each one.
         if (!report && r.objects.size > 1) into.addView(android.widget.HorizontalScrollView(this).apply {
@@ -111,7 +114,7 @@ class RemontyActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
                 addView(figure("зараз", t.perM2NowKop!!, RFmt.usd(Math.round(paidUsd.cents / t.areaM2!!), paidUsd.approx), ui.text), LinearLayout.LayoutParams(0, -2, 1f))
                 addView(ui.label("→", 22f, ui.muted).apply { setPadding(ui.dp(6), 0, ui.dp(6), ui.dp(18)) })
-                addView(figure("прогноз", t.perM2ForecastKop!!, RFmt.usdOf(t.perM2ForecastKop!!, rate), ui.accent), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(figure("прогноз", t.perM2ForecastKop!!, RFmt.usdOf(t.perM2ForecastKop!!, rate, approx), ui.accent), LinearLayout.LayoutParams(0, -2, 1f))
             })
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
@@ -127,11 +130,17 @@ class RemontyActivity : Activity() {
                 })
             })
             row("Сплачено", t.paidKop, RFmt.usd(paidUsd.cents, paidUsd.approx), ui.ok)
-            row("Зобов'язання", t.committedKop, RFmt.usdOf(t.committedKop, rate), ui.warn)
-            row("Очікувані", t.expectedKop, RFmt.usdOf(t.expectedKop, rate))
-            row("Разом, прогноз", t.forecastKop, RFmt.usdOf(t.forecastKop, rate), ui.accent, bold = true)
+            row("Зобов'язання", t.committedKop, RFmt.usdOf(t.committedKop, rate, approx), ui.warn)
+            if (t.unknownRate) addView(ui.label("частина доларових домовленостей не врахована — курс невідомий", 12f, ui.warn))
+            row("Очікувані", t.expectedKop, RFmt.usdOf(t.expectedKop, rate, approx))
+            row("Разом, прогноз", t.forecastKop, RFmt.usdOf(t.forecastKop, rate, approx), ui.accent, bold = true)
+            Forecast.baselineBudget(r, objId)?.let { b0 ->
+                val d = t.forecastKop - b0
+                addView(ui.label("зафіксований план ${r.baseline!!.date.substring(8, 10)}.${r.baseline!!.date.substring(5, 7)}: ${RFmt.uah(b0)} · прогноз " +
+                    (if (d >= 0) "більший на ${RFmt.uah(d)}" else "менший на ${RFmt.uah(-d)}"), 13f, if (d > 0) ui.warn else ui.ok).apply { setPadding(0, ui.dp(2), 0, 0) })
+            }
             t.budgetKop?.let { b ->
-                row("Бюджет", b, RFmt.usdOf(b, rate))
+                row("Бюджет", b, RFmt.usdOf(b, rate, approx))
                 val diff = b - t.forecastKop
                 addView(ui.label(if (diff >= 0) "у межах, запас ${RFmt.uah(diff)}" else "понад бюджет на ${RFmt.uah(-diff)}", 13f, if (diff >= 0) ui.ok else ui.warn).apply { setPadding(0, ui.dp(2), 0, 0) })
                 val topDown = r.objects.filter { objId == null || it.id == objId }.any { it.budgetKop != null }
@@ -164,8 +173,8 @@ class RemontyActivity : Activity() {
                 val failed = store.failedOn(s)
                 val text = when {
                     on != null && on.second == null -> "%.2f".format(on.first).replace('.', ',')
+                    on != null -> "%.2f".format(on.first).replace('.', ',') + " · " + on.second + if (failed == today) " · не вдалося оновити" else ""
                     failed == today -> "не вдалося, ${failed.substring(8, 10)}.${failed.substring(5, 7)}"
-                    on != null -> "%.2f".format(on.first).replace('.', ',') + " · " + on.second
                     else -> if (s == RateSource.KOLOMYIA) "вручну" else "ще немає"
                 }
                 addView(LinearLayout(this@RemontyActivity).apply {
@@ -182,11 +191,11 @@ class RemontyActivity : Activity() {
 
         // Next payments under deals.
         val next = r.deals.filter { d -> objId == null || d.objId == objId || r.stages.any { it.id == d.stageId && it.objId == objId } }
-            .flatMap { d -> d.planned.filter { it.date != null }.map { d to it } }.sortedBy { it.second.date }.take(5)
+            .flatMap { d -> Money.openPlanned(d, r, today).filter { it.first.date != null }.map { d to it } }.sortedBy { it.second.first.date }.take(5)
         if (next.isNotEmpty()) into.addView(ui.cardBox().apply {
             addView(ui.label("Найближчі платежі", 15f, ui.muted))
-            next.forEach { (d, p) ->
-                val kop = Money.plannedKop(p, r, today)
+            next.forEach { (d, open) ->
+                val (p, kop) = open
                 addView(LinearLayout(this@RemontyActivity).apply {
                     orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(4), 0, 0)
                     addView(ui.label("${p.date!!.substring(8, 10)}.${p.date!!.substring(5, 7)}  ${d.title}", 15f, if (p.date!! < today) ui.warn else ui.text), LinearLayout.LayoutParams(0, -2, 1f))
@@ -195,6 +204,7 @@ class RemontyActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
+        todayApprox = approx
         breakdown(into, r, today, rate)
         if (report) into.addView(ui.label("WristHub · «Ремонти» · станом на ${today.substring(8, 10)}.${today.substring(5, 7)}.${today.substring(0, 4)}", 11.5f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) })
         if (!report && r.stages.isEmpty() && r.expenses.isEmpty()) {
@@ -204,6 +214,7 @@ class RemontyActivity : Activity() {
     }
 
     private var cut = 0 // breakdown: 0 categories, 1 rooms, 2 work types
+    private var todayApprox = false
 
     /** Where the money goes: by category, room or work type — paid, committed, expected. */
     private fun breakdown(into: LinearLayout, r: Remonty, today: String, rate: Double?) {
@@ -230,7 +241,7 @@ class RemontyActivity : Activity() {
                     addView(LinearLayout(this@RemontyActivity).apply {
                         orientation = LinearLayout.VERTICAL; gravity = Gravity.END
                         addView(ui.label(RFmt.uah(total), 14f, bold = true).apply { gravity = Gravity.END })
-                        addView(ui.label(RFmt.usdOf(total, rate), 11.5f, ui.muted).apply { gravity = Gravity.END })
+                        addView(ui.label(RFmt.usdOf(total, rate, todayApprox), 11.5f, ui.muted).apply { gravity = Gravity.END })
                     })
                 })
             }

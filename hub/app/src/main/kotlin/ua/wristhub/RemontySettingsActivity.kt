@@ -38,7 +38,7 @@ class RemontySettingsActivity : Activity() {
             describe = { ok -> RemontyCodec.decode(ok.body.toString())?.let { r ->
                 "${r.objects.size} об'єкт(и), ${r.stages.size} етапів, ${r.expenses.size} витрат, ${r.deals.size} домовленостей" +
                     (r.baseline?.let { " · план від ${it.date.substring(8, 10)}.${it.date.substring(5, 7)}" } ?: "") } },
-            replace = { ok -> RemontyCodec.decode(ok.body.toString())?.let { store.save(it) }; show() },
+            replace = { ok -> RemontyCodec.decode(ok.body.toString())?.let { r -> if (store.broken) java.io.File(filesDir, "remonty.json").delete(); store.save(r) }; show() },
             restore = { text -> (Backup.unwrap(text, "remonty", RemontyCodec.VERSION) as? Backup.Result.Ok)?.let { ok -> RemontyCodec.decode(ok.body.toString())?.let { store.save(it) } }; show() },
         )
     }
@@ -78,6 +78,7 @@ class RemontySettingsActivity : Activity() {
         body.removeAllViews()
         val r = store.load()
         if (step >= 0) return wizard(r)
+        if (store.broken) body.addView(ui.label("Файл даних не читається — його збережено окремо й не перезаписано. Віднови з резервної копії («Імпорт…») або онови WristHub.", 14f, ui.warn).apply { setPadding(0, ui.dp(12), 0, 0) })
         objectsCard(r)
         card("Категорії") {
             addView(hint("Тап — перейменувати чи сховати. Сховані не пропонуються в нових витратах."))
@@ -98,6 +99,7 @@ class RemontySettingsActivity : Activity() {
         }
         card("Резервна копія") {
             addView(hint("Усі «Ремонти» одним файлом — збережи на Google Диск, відкрий на іншому телефоні через «Імпорт»."))
+            backup.keptOn()?.let { d -> addView(ui.pill("Повернути дані до імпорту ($d)", false, 13f) { backup.undo() }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = ui.dp(6) }) }
             addView(LinearLayout(this@RemontySettingsActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 addView(ui.pill("Експорт…", false, 13f) { backup.export() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(8) })
@@ -144,12 +146,7 @@ class RemontySettingsActivity : Activity() {
             .setView(android.widget.ScrollView(this).apply { addView(v) })
             .setPositiveButton("Зберегти") { _, _ ->
                 val n = name.text.toString().trim().ifBlank { return@setPositiveButton }
-                val parsed = rooms.text.toString().lines().map { it.trim() }.filter { it.isNotEmpty() }.map { line ->
-                    val last = line.substringAfterLast(' ', "")
-                    val a = last.replace(',', '.').toDoubleOrNull()
-                    val nm = if (a != null) line.substringBeforeLast(' ').trim() else line
-                    Room(o.rooms.firstOrNull { it.name == nm }?.id ?: RemontyExpensesActivity.newId(), nm, a)
-                }
+                val parsed = Input.rooms(rooms.text.toString(), o.rooms) { RemontyExpensesActivity.newId() }
                 val no = o.copy(name = n, areaM2 = area.text.toString().replace(',', '.').toDoubleOrNull(),
                     budgetKop = Input.money(budget.text.toString()), reserveKop = Input.money(reserve.text.toString()), rooms = parsed)
                 store.update { r -> r.copy(objects = if (r.objects.any { it.id == no.id }) r.objects.map { if (it.id == no.id) no else it } else r.objects + no,
@@ -188,7 +185,7 @@ class RemontySettingsActivity : Activity() {
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("Зафіксувати план?")
             .setMessage(if (r.baseline != null) "Попередній зафіксований план буде замінено поточним." else "Поточні етапи, бюджети й дати стануть точкою відліку для «план / факт».")
-            .setPositiveButton("Зафіксувати") { _, _ -> store.save(PlanOps.fixBaseline(r, today())); show() }
+            .setPositiveButton("Зафіксувати") { _, _ -> store.update { PlanOps.fixBaseline(it, today()) }; show() }
             .setNegativeButton("Скасувати", null).show()
     }
 
@@ -209,7 +206,11 @@ class RemontySettingsActivity : Activity() {
                             addView(ui.switch(wt in have) { on ->
                                 store.update { x ->
                                     if (on) x.copy(stages = x.stages + Stage(RemontyExpensesActivity.newId(), o.id, wt, o.rooms.map { it.id }))
-                                    else x.copy(stages = x.stages.filterNot { it.objId == o.id && it.workType == wt && x.expenses.none { e -> e.stageId == it.id } })
+                                    else {
+                                        // Only stages with nothing recorded on them go; links to them are dropped.
+                                        val gone = x.stages.filter { it.objId == o.id && it.workType == wt && x.expenses.none { e -> e.stageId == it.id } && x.deals.none { d -> d.stageId == it.id } }.map { it.id }.toSet()
+                                        x.copy(stages = x.stages.filterNot { it.id in gone }.map { it.copy(after = it.after - gone) })
+                                    }
                                 }
                             })
                         })
@@ -224,7 +225,7 @@ class RemontySettingsActivity : Activity() {
             3 -> objectsCard(r).also { body.addView(hint("Тап по об'єкту — резерв (зазвичай 10–15 %) і, якщо хочеш, загальний бюджет: тоді видно «розподілено X з Y».")) }
             4 -> card("Зафіксувати") {
                 addView(hint("Зафіксований план — точка відліку: дашборд і зведення порівнюють з ним. Зафіксувати знову можна будь-коли."))
-                addView(ui.pill("Зафіксувати план", true, 14f) { store.save(PlanOps.fixBaseline(store.load(), today())); finish() })
+                addView(ui.pill("Зафіксувати план", true, 14f) { fixPlan() })
             }
         }
         body.addView(LinearLayout(this).apply {

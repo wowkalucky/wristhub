@@ -66,6 +66,20 @@ object PlanOps {
         return log(out, today, "Розділено ${label(s)}") to newId
     }
 
+    /** [merge], or null when the two are linked through another stage (merging would close a loop). */
+    fun mergeOrNull(r: Remonty, keepId: String, goneId: String, today: String): Remonty? {
+        val byId = r.stages.associateBy { it.id }
+        fun reaches(from: String, to: String, seen: MutableSet<String> = HashSet()): Boolean =
+            seen.add(from) && byId[from]?.after.orEmpty().any { it == to || reaches(it, to, seen) }
+        fun viaOther(a: String, b: String) = byId[a]?.after.orEmpty().any { it != b && reaches(it, b) }
+        if (viaOther(keepId, goneId) || viaOther(goneId, keepId)) return null
+        return merge(r, keepId, goneId, today)
+    }
+
+    /** The stage's budget from the form's fields; categories hidden from the form keep theirs. */
+    fun editBudget(s: Stage, typed: Map<String, Long>, hiddenIds: Set<String>): Stage =
+        s.copy(budget = s.budget.filterKeys { it in hiddenIds } + typed)
+
     fun fixBaseline(r: Remonty, today: String): Remonty =
         log(r.copy(baseline = Baseline(today, r.objects, r.stages)), today, "Зафіксовано план")
 
