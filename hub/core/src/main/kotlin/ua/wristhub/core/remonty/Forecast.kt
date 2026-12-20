@@ -103,9 +103,13 @@ data class Totals(
     val reserveKop: Long, val reserveLeftKop: Long, val budgetKop: Long?, val allocatedKop: Long, val areaM2: Double?,
     /** Some dollar deal could not be converted: its remainder is left out of the sums. */
     val unknownRate: Boolean = false,
+    /** The purchase, when counted (0 otherwise). */
+    val capitalKop: Long = 0,
 ) {
-    val forecastKop get() = paidKop + committedKop + expectedKop
-    val perM2NowKop: Long? get() = areaM2?.takeIf { it > 0 }?.let { (paidKop / it).roundToLong() }
+    /** The renovation alone — what budgets and the reserve are about. */
+    val renovationForecastKop get() = paidKop + committedKop + expectedKop
+    val forecastKop get() = renovationForecastKop + capitalKop
+    val perM2NowKop: Long? get() = areaM2?.takeIf { it > 0 }?.let { ((paidKop + capitalKop) / it).roundToLong() }
     val perM2ForecastKop: Long? get() = areaM2?.takeIf { it > 0 }?.let { (forecastKop / it).roundToLong() }
 }
 
@@ -142,7 +146,7 @@ object Forecast {
         return StageMoney(exp, saved, over)
     }
 
-    fun totals(r: Remonty, objId: String?, today: String): Totals {
+    fun totals(r: Remonty, objId: String?, today: String, withCapital: Boolean = false): Totals {
         val objs = r.objects.filter { objId == null || it.id == objId }
         val stages = r.stages.filter { inScope(it.objId, objId) }
         val paid = r.expenses.filter { inScope(objOf(r, it), objId) }.sumOf { it.kop }
@@ -156,7 +160,8 @@ object Forecast {
         val budgets = objs.map { o -> o.budgetKop ?: (r.stages.filter { it.objId == o.id }.sumOf { it.budget.values.sum() } + (o.reserveKop ?: 0L)) }
         val budget = budgets.sum().takeIf { it > 0 || objs.any { it.budgetKop != null } }
         val areas = objs.mapNotNull { area(it) }
-        return Totals(paid, committed, sm.sumOf { it.expected }, saved, over, reserve, reserve + saved - over, budget, allocated, areas.sum().takeIf { it > 0 }, unknown)
+        val capital = if (withCapital) objs.sumOf { it.capitalKop ?: 0L } else 0L
+        return Totals(paid, committed, sm.sumOf { it.expected }, saved, over, reserve, reserve + saved - over, budget, allocated, areas.sum().takeIf { it > 0 }, unknown, capital)
     }
 
     /** The budget of the fixed plan (top-down if set, else its stages + reserve), to set the forecast against. */
@@ -165,6 +170,15 @@ object Forecast {
         return b.objects.filter { objId == null || it.id == objId }.sumOf { o ->
             o.budgetKop ?: (b.stages.filter { it.objId == o.id }.sumOf { it.budget.values.sum() } + (o.reserveKop ?: 0L))
         }
+    }
+
+    /** The purchase in dollars: the amount paid in dollars, else ₴ at the main rate of the purchase day. */
+    fun capitalUsd(r: Remonty, objId: String?): UsdSum {
+        val book = RateBook(r.rates)
+        val us = r.objects.filter { (objId == null || it.id == objId) && (it.capitalKop ?: 0L) > 0 }.map { o ->
+            o.capitalUsdCents?.let { Usd(it, null) } ?: o.capitalDate?.let { d -> book.on(d, r.mainRate)?.let { (rate, note) -> Usd(RateBook.cents(o.capitalKop!!, rate), note) } }
+        }
+        return UsdSum(us.sumOf { it?.cents ?: 0L }, us.any { it == null || it.approxFrom != null })
     }
 
     /** Paid, in dollars: each expense at its own rate, else its day's main-source rate. */

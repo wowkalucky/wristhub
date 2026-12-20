@@ -20,12 +20,18 @@ data class Remonty(
     val mainRate: RateSource = RateSource.NBU,
     val baseline: Baseline? = null,
     val history: List<PlanChange> = emptyList(),
+    /** The dashboard's «Враховувати капітальні»: totals and price per m² with the purchase. */
+    val includeCapital: Boolean = false,
 )
 
-/** A place being renovated: квартира, комора, паркомісце… [budgetKop]: optional top-down total; [reserveKop]: the cushion. */
+/**
+ * A place being renovated: квартира, комора, паркомісце… [budgetKop]: optional top-down total; [reserveKop]: the cushion;
+ * [capitalKop]: what buying it cost (with [capitalUsdCents] when bought in dollars) — counted only when asked.
+ */
 @Serializable
 data class Obj(val id: String, val name: String, val areaM2: Double? = null, val rooms: List<Room> = emptyList(),
-               val budgetKop: Long? = null, val reserveKop: Long? = null)
+               val budgetKop: Long? = null, val reserveKop: Long? = null,
+               val capitalKop: Long? = null, val capitalUsdCents: Long? = null, val capitalDate: String? = null)
 
 @Serializable
 data class Room(val id: String, val name: String, val areaM2: Double? = null)
