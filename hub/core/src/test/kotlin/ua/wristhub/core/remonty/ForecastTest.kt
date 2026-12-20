@@ -120,4 +120,11 @@ class ForecastTest {
         assertEquals(500_00, rows.single { it.key == "bath" }.paidKop)
         assertEquals(1_500_00, rows.single { it.key == "kit" }.paidKop)
     }
+
+    @Test fun paidInDollarsUsesEachExpenseRateAndFlagsApprox() {
+        val own = Expense("x", "2027-01-05", 46_000_00, 1_000_00, "mat", "flat")
+        val exact = r(expenses = listOf(own, pay(4_000_00, stage = null, date = "2027-01-01")))
+        assertEquals(UsdSum(1_100_00, false), Forecast.paidUsd(exact, "flat"))
+        assertEquals(UsdSum(1_100_00, true), Forecast.paidUsd(exact.copy(expenses = listOf(own, pay(4_000_00, stage = null, date = "2027-01-03"))), "flat"))
+    }
 }

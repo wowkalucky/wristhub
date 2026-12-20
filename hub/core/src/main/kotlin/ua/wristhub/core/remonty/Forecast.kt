@@ -94,6 +94,9 @@ data class Totals(
     val perM2ForecastKop: Long? get() = areaM2?.takeIf { it > 0 }?.let { (forecastKop / it).roundToLong() }
 }
 
+/** A dollar sum; [approx] — some part used a nearest earlier day's rate, or had no rate at all. */
+data class UsdSum(val cents: Long, val approx: Boolean)
+
 data class MonthRow(val month: String, val paidKop: Long, val committedKop: Long, val expectedKop: Long)
 
 data class Slice(val key: String, val name: String, val paidKop: Long, val committedKop: Long, val expectedKop: Long)
@@ -137,6 +140,13 @@ object Forecast {
         val budget = budgets.sum().takeIf { it > 0 || objs.any { it.budgetKop != null } }
         val areas = objs.mapNotNull { area(it) }
         return Totals(paid, committed, sm.sumOf { it.expected }, saved, over, reserve, reserve + saved - over, budget, allocated, areas.sum().takeIf { it > 0 })
+    }
+
+    /** Paid, in dollars: each expense at its own rate, else its day's main-source rate. */
+    fun paidUsd(r: Remonty, objId: String?): UsdSum {
+        val book = RateBook(r.rates)
+        val us = r.expenses.filter { inScope(objOf(r, it), objId) }.map { book.usd(it, r.mainRate) }
+        return UsdSum(us.sumOf { it?.cents ?: 0L }, us.any { it == null || it.approxFrom != null })
     }
 
     fun months(r: Remonty, objId: String?, today: String): List<MonthRow> {

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- «Ремонти»: a house outline with rising cost bars inside, yellow → orange like «Світло». 108dp canvas, 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFC940" android:strokeWidth="6" android:strokeLineJoin="round" android:strokeLineCap="round"
+        android:pathData="M30,52 L54,30 L78,52" />
+    <path android:strokeColor="#FFA226" android:strokeWidth="6" android:strokeLineJoin="round"
+        android:pathData="M36,48 L36,78 L72,78 L72,48" />
+    <path android:fillColor="#FF8E1F" android:pathData="M42,64h6v10h-6z" />
+    <path android:fillColor="#FF7A1A" android:pathData="M51,58h6v16h-6z" />
+    <path android:fillColor="#FF7A1A" android:pathData="M60,52h6v22h-6z" />
+</vector>

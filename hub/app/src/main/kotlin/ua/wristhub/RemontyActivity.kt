@@ -1,0 +1,201 @@
+package ua.wristhub
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import ua.wristhub.core.remonty.DayRate
+import ua.wristhub.core.remonty.Forecast
+import ua.wristhub.core.remonty.Money
+import ua.wristhub.core.remonty.RateBook
+import ua.wristhub.core.remonty.RateSource
+import ua.wristhub.core.remonty.Remonty
+import ua.wristhub.core.remonty.upsert
+
+/** Money as the dashboard says it: «12 345 ₴» big, «$ 274» small under it. */
+object RFmt {
+    fun uah(kop: Long) = Money.uah(kop) + " ₴"
+    fun usd(cents: Long, approx: Boolean = false) = (if (approx) "≈ " else "") + "$ " + Money.uah(cents)
+    fun usdOf(kop: Long, rate: Double?) = rate?.let { usd(RateBook.cents(kop, it)) } ?: "$ —"
+    val sourceName = mapOf(RateSource.NBU to "НБУ", RateSource.IF to "Франківськ", RateSource.KOLOMYIA to "Коломия")
+}
+
+/**
+ * «Ремонти» dashboard: price per m² now → forecast, paid / committed / expected against the budget, the reserve,
+ * months, today's rates and the next deal payments. Every ₴ figure has its dollars under it.
+ */
+class RemontyActivity : Activity() {
+    private lateinit var ui: Ui
+    private lateinit var store: RemontyStore
+    private lateinit var body: LinearLayout
+    private var objId: String? = null // null = «Усі»
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (!Lab.on(this, "remonty")) { startActivity(Intent(this, MainActivity::class.java)); finish(); return }
+        ui = Ui(this); window.statusBarColor = ui.bg
+        store = RemontyStore(this)
+        objId = store.load().objects.firstOrNull()?.id
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(ui.label("←", 26f).apply { setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() } })
+            addView(android.widget.ImageView(this@RemontyActivity).apply { setImageResource(R.mipmap.ic_remonty) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { rightMargin = ui.dp(10) })
+            addView(ui.label("Ремонти", 26f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+        })
+        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(body)
+        setContentView(ui.page(root))
+        RatesJob.schedule(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        show()
+        if (RatesJob.needed(this)) Thread { RatesJob.run(this); runOnUiThread { if (!isDestroyed) show() } }.start()
+    }
+
+    private fun today() = RemontyStore.today().toString()
+
+    private fun show() {
+        body.removeAllViews()
+        val r = store.load()
+        val today = today()
+        val rate = RateBook(r.rates).today(r.mainRate, today)
+
+        // Objects: «Усі» and each one.
+        if (r.objects.size > 1) body.addView(android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(LinearLayout(this@RemontyActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(ui.pill("Усі", objId == null, 13f) { objId = null; show() }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(4) })
+                r.objects.forEach { o -> addView(ui.pill(o.name, objId == o.id, 13f) { objId = o.id; show() }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(4) }) }
+            })
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+
+        val t = Forecast.totals(r, objId, today)
+        val paidUsd = Forecast.paidUsd(r, objId)
+
+        // Price per m²: now → forecast.
+        body.addView(ui.cardBox().apply {
+            addView(ui.label("Ціна за м²" + if (objId == null && r.objects.size > 1) " · в середньому" else "", 15f, ui.muted))
+            if (t.perM2NowKop == null) addView(ui.label("вкажи площу в налаштуваннях", 15f, ui.warn).apply { setPadding(0, ui.dp(6), 0, 0) })
+            else addView(LinearLayout(this@RemontyActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
+                addView(figure("зараз", t.perM2NowKop!!, RFmt.usd(Math.round(paidUsd.cents / t.areaM2!!), paidUsd.approx), ui.text), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(ui.label("→", 22f, ui.muted).apply { setPadding(ui.dp(6), 0, ui.dp(6), ui.dp(18)) })
+                addView(figure("прогноз", t.perM2ForecastKop!!, RFmt.usdOf(t.perM2ForecastKop!!, rate), ui.accent), LinearLayout.LayoutParams(0, -2, 1f))
+            })
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+
+        // Paid / committed / expected against the budget; the reserve.
+        body.addView(ui.cardBox().apply {
+            fun row(name: String, kop: Long, usd: String, color: Int = ui.text, bold: Boolean = false) = addView(LinearLayout(this@RemontyActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(4), 0, ui.dp(4))
+                addView(ui.label(name, 15f, bold = bold), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(LinearLayout(this@RemontyActivity).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.END
+                    addView(ui.label(RFmt.uah(kop), if (bold) 18f else 16f, color, bold = true).apply { gravity = Gravity.END })
+                    addView(ui.label(usd, 12f, ui.muted).apply { gravity = Gravity.END })
+                })
+            })
+            row("Сплачено", t.paidKop, RFmt.usd(paidUsd.cents, paidUsd.approx), ui.ok)
+            row("Зобов'язання", t.committedKop, RFmt.usdOf(t.committedKop, rate), ui.warn)
+            row("Очікувані", t.expectedKop, RFmt.usdOf(t.expectedKop, rate))
+            row("Разом, прогноз", t.forecastKop, RFmt.usdOf(t.forecastKop, rate), ui.accent, bold = true)
+            t.budgetKop?.let { b ->
+                row("Бюджет", b, RFmt.usdOf(b, rate))
+                val diff = b - t.forecastKop
+                addView(ui.label(if (diff >= 0) "у межах, запас ${RFmt.uah(diff)}" else "понад бюджет на ${RFmt.uah(-diff)}", 13f, if (diff >= 0) ui.ok else ui.warn).apply { setPadding(0, ui.dp(2), 0, 0) })
+                val topDown = r.objects.filter { objId == null || it.id == objId }.any { it.budgetKop != null }
+                if (topDown) addView(ui.label("розподілено ${RFmt.uah(t.allocatedKop)} з ${RFmt.uah(b)}", 13f, ui.muted))
+            }
+            if (t.reserveKop > 0 || t.savedKop > 0 || t.overKop > 0) addView(ui.label(
+                "резерв: лишилось ${RFmt.uah(t.reserveLeftKop)} з ${RFmt.uah(t.reserveKop)}" +
+                    (if (t.savedKop > 0) " · зекономлено ${RFmt.uah(t.savedKop)}" else "") + (if (t.overKop > 0) " · перевитрати ${RFmt.uah(t.overKop)}" else ""),
+                13f, if (t.reserveLeftKop < 0) ui.warn else ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+
+        // Months: paid solid, committed and expected lighter.
+        val months = Forecast.months(r, objId, today)
+        if (months.isNotEmpty()) body.addView(ui.cardBox().apply {
+            addView(ui.label("По місяцях, тис. ₴", 15f, ui.muted))
+            addView(MonthBarsView(this@RemontyActivity).apply {
+                money = true
+                bars = months.map { m -> MonthBarsView.Bar(if (m.month == Forecast.UNDATED) "—" else m.month,
+                    listOf(ui.ok to m.paidKop / 100_000f, ui.warn to m.committedKop / 100_000f, Color.parseColor("#5C6670") to m.expectedKop / 100_000f)) }
+            }, LinearLayout.LayoutParams(-1, ui.dp(170)).apply { topMargin = ui.dp(6) })
+            addView(ui.label("зелене — сплачено · помаранчеве — зобов'язання · сіре — очікувані · «—» — без дати", 11.5f, ui.muted))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+
+        // Today's rates; the main one marked, tap to make another main, «ввести» for a manual one.
+        body.addView(ui.cardBox().apply {
+            addView(ui.label("Курс $ сьогодні", 15f, ui.muted))
+            val book = RateBook(r.rates)
+            RateSource.values().forEach { s ->
+                val on = book.on(today, s)
+                val failed = store.failedOn(s)
+                val text = when {
+                    on != null && on.second == null -> "%.2f".format(on.first).replace('.', ',')
+                    failed == today -> "не вдалося, ${failed.substring(8, 10)}.${failed.substring(5, 7)}"
+                    on != null -> "%.2f".format(on.first).replace('.', ',') + " · " + on.second
+                    else -> if (s == RateSource.KOLOMYIA) "вручну" else "ще немає"
+                }
+                addView(LinearLayout(this@RemontyActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(6), 0, ui.dp(2))
+                    addView(ui.label((if (r.mainRate == s) "● " else "○ ") + RFmt.sourceName.getValue(s), 15f, if (r.mainRate == s) ui.accent else ui.text).apply {
+                        setOnClickListener { store.update { it.copy(mainRate = s) }; show() }
+                    }, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(ui.label(text, 15f, if (failed == today) ui.warn else ui.text))
+                    addView(ui.label("ввести", 13f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), 0, ui.dp(4)); setOnClickListener { typeRate(s) } })
+                })
+            }
+            addView(ui.label("● — основний курс для доларів; тап по назві — зробити основним", 11.5f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+
+        // Next payments under deals.
+        val next = r.deals.filter { d -> objId == null || d.objId == objId || r.stages.any { it.id == d.stageId && it.objId == objId } }
+            .flatMap { d -> d.planned.filter { it.date != null }.map { d to it } }.sortedBy { it.second.date }.take(5)
+        if (next.isNotEmpty()) body.addView(ui.cardBox().apply {
+            addView(ui.label("Найближчі платежі", 15f, ui.muted))
+            next.forEach { (d, p) ->
+                val kop = Money.plannedKop(p, r, today)
+                addView(LinearLayout(this@RemontyActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(4), 0, 0)
+                    addView(ui.label("${p.date!!.substring(8, 10)}.${p.date!!.substring(5, 7)}  ${d.title}", 15f, if (p.date!! < today) ui.warn else ui.text), LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(ui.label(RFmt.uah(kop), 15f, bold = true))
+                })
+            }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+
+        if (r.stages.isEmpty() && r.expenses.isEmpty()) body.addView(ui.label("Почни з плану: об'єкти, приміщення й етапи — або просто записуй витрати.", 14f, ui.muted).apply { setPadding(ui.dp(4), ui.dp(16), ui.dp(4), 0) })
+    }
+
+    /** One big ₴ figure with its caption and dollars. */
+    private fun figure(caption: String, kop: Long, usd: String, color: Int) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(6), 0, 0)
+        addView(ui.label(caption, 12f, ui.muted))
+        addView(ui.label(RFmt.uah(kop), 24f, color, bold = true))
+        addView(ui.label(usd, 12f, ui.muted))
+    }
+
+    private fun typeRate(s: RateSource) {
+        val f = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL; hint = "напр. 45,20" }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Курс $ · ${RFmt.sourceName.getValue(s)} · сьогодні")
+            .setView(LinearLayout(this).apply { setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0); addView(f, LinearLayout.LayoutParams(-1, -2)) })
+            .setPositiveButton("Зберегти") { _, _ ->
+                f.text.toString().trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 1 }?.let { v ->
+                    store.update { it.copy(rates = upsert(it.rates, DayRate(today(), s, v, manual = true))) }
+                    show()
+                }
+            }
+            .setNegativeButton("Скасувати", null).show()
+    }
+}

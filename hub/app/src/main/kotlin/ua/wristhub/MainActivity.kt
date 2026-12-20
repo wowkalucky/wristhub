@@ -16,6 +16,7 @@ class MainActivity : Activity() {
     private var watchMark: android.widget.ImageView? = null
     private var boxesWatchMark: android.widget.ImageView? = null
     private var boxesLine: TextView? = null
+    private var remontyLine: TextView? = null
     private lateinit var svitloLine: TextView
     private lateinit var tarifyLine: TextView
     private lateinit var updateLine: TextView
@@ -125,6 +126,22 @@ class MainActivity : Activity() {
             addView(ui.label("›", 26f, ui.muted))
             setOnClickListener { startActivity(Intent(this@MainActivity, BoxesActivity::class.java)) }
         })
+        if (Lab.on(this, "remonty")) apps.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
+            isClickable = true; isFocusable = true
+            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
+            addView(android.widget.ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_remonty) }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { rightMargin = ui.dp(12) })
+            val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(ui.label("Ремонти", 16f, bold = true))
+            remontyLine = ui.label("", 13f, ui.muted); col.addView(remontyLine)
+            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(android.widget.ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_flask); contentDescription = "Лабораторія"
+                imageTintList = android.content.res.ColorStateList.valueOf(ui.muted)
+            }, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(10) })
+            addView(ui.label("›", 26f, ui.muted))
+            setOnClickListener { startActivity(Intent(this@MainActivity, RemontyActivity::class.java)) }
+        })
         root.addView(apps)
 
         val up = ui.cardBox()
@@ -182,6 +199,15 @@ class MainActivity : Activity() {
         val ws = WatchStatus.get(this)
         watchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (ws.problem) ui.accent else ui.muted)
         boxesWatchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (WatchStatus.boxes(this).problemFor("boxes")) ui.accent else ui.muted)
+        remontyLine?.text = RemontyStore(this).load().let { r ->
+            val o = r.objects.firstOrNull()
+            val t = ua.wristhub.core.remonty.Forecast.totals(r, o?.id, RemontyStore.today().toString())
+            when {
+                r.stages.isEmpty() && r.expenses.isEmpty() -> "почни з плану"
+                t.perM2NowKop != null -> "${o?.name}: ${RFmt.uah(t.perM2NowKop!!)}/м² → ${RFmt.uah(t.perM2ForecastKop!!)}/м²"
+                else -> "${o?.name}: сплачено ${RFmt.uah(t.paidKop)} з ${RFmt.uah(t.forecastKop)}"
+            }
+        }
         boxesLine?.text = BoxesStore(this).let { st ->
             ua.wristhub.core.boxes.OpenMonths.list(st.ledger, st.cabinet, java.time.YearMonth.now(ua.wristhub.core.svitlo.OutageCalendar.KYIV))
                 .firstOrNull()?.let { "${ua.wristhub.core.boxes.Boxes.monthName(it.month)}: ${it.status}" } ?: "усе закрито"
