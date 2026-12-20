@@ -104,12 +104,6 @@ export default {
             ctx.lineTo(CX + 50, CY - 40);
             ctx.stroke();
         }
-        ctx.fillStyle = '#14161A';
-        ctx.font = '28px';
-        ctx.textAlign = 'center';
-        for (var j = 0; j < v.segments.length; j++) {
-            var t = v.segments[j];
-            if (t.label) ctx.fillText(t.label, CX + R * Math.cos(t.mid), CY + R * Math.sin(t.mid) + 10);
-        }
+        // No box numbers on the watch: the lite canvas cannot centre text reliably, and colour says enough.
     }
 };
