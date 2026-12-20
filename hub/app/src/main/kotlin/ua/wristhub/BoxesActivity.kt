@@ -28,7 +28,7 @@ import java.time.YearMonth
 import java.time.ZonedDateTime
 import java.util.UUID
 
-/** Лабораторія «Бокси»: the garage bill split between sub-metered boxes, month by month (the garage as a whole: BoxActivity «Гараж»). */
+/** «Бокси»: the garage bill split between sub-metered boxes, month by month (the garage as a whole: BoxActivity «Гараж»). */
 class BoxesActivity : Activity() {
     private lateinit var ui: Ui
     private lateinit var store: BoxesStore

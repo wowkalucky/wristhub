@@ -46,7 +46,10 @@ class HubService : Service() {
             }
             ACTION_RELINK -> worker.execute { relink() }
             // Opening WristHub: after an update the service may have started in the background, when Health refused it.
-            ACTION_WAKE -> worker.execute { if (link?.ready != true) { HubLog.add("relink on open"); relink() } }
+            ACTION_WAKE -> worker.execute {
+                if (!Lab.on(this, "svitlo")) relink() // drops the link
+                else if (link?.ready != true) { HubLog.add("relink on open"); relink(); SvitloJob.run(this) }
+            }
             ACTION_PROBE -> link?.probe(listOf(1024, 2048, 4096, 8192, 16384))
         }
         return START_STICKY
@@ -60,6 +63,8 @@ class HubService : Service() {
     }
 
     private fun relink() {
+        // «Світло» switched off: no watch link for it (the Boxes watch app has its own process).
+        if (!Lab.on(this, "svitlo")) { link?.stop(); link = null; return }
         val r = router ?: return
         try {
             link?.stop()

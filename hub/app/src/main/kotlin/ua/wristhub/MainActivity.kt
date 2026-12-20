@@ -12,7 +12,6 @@ import android.widget.TextView
 /** WristHub main screen: the watch link and the list of micro-apps (each opens its own phone screen). */
 class MainActivity : Activity() {
     private lateinit var ui: Ui
-    private lateinit var log: TextView
     private var watchMark: android.widget.ImageView? = null
     private var boxesWatchMark: android.widget.ImageView? = null
     private var boxesLine: TextView? = null
@@ -66,13 +65,18 @@ class MainActivity : Activity() {
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(android.widget.ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { rightMargin = ui.dp(10) })
-            addView(ui.label("WristHub", 26f, bold = true))
+            addView(ui.label("WristHub", 26f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ui.label("⚙", 26f, ui.muted).apply {
+                contentDescription = "Налаштування"; setPadding(ui.dp(12), 0, ui.dp(4), 0)
+                setOnClickListener { startActivity(Intent(this@MainActivity, HubSettingsActivity::class.java)) }
+            })
         })
 
         whatsNew()?.let { root.addView(it) }
 
         val apps = ui.cardBox()
         apps.addView(ui.label("Мікро-застосунки", 17f, bold = true))
+        val rows = HashMap<String, View>() // added below in the owner's order, only those switched on (⚙)
         // Watch apps with their own row here; «Бокси» (also on the watch) keeps its Lab row below.
         WatchApps.all.filter { it.app == "svitlo" }.forEach { a ->
             val row = LinearLayout(this).apply {
@@ -92,10 +96,10 @@ class MainActivity : Activity() {
                 row.setOnClickListener { startActivity(Intent(this, SvitloActivity::class.java)) }
             } else row.addView(ui.label(a.app, 15f), LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(ui.label("›", 26f, ui.muted))
-            apps.addView(row)
+            rows[a.app] = row
         }
         // Phone-only micro-app (no watch part yet).
-        apps.addView(LinearLayout(this).apply {
+        rows["tarify"] = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
             isClickable = true; isFocusable = true
             background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
@@ -106,8 +110,8 @@ class MainActivity : Activity() {
             addView(col, LinearLayout.LayoutParams(0, -2, 1f))
             addView(ui.label("›", 26f, ui.muted))
             setOnClickListener { startActivity(Intent(this@MainActivity, TarifyActivity::class.java)) }
-        })
-        if (Lab.on(this, "boxes")) apps.addView(LinearLayout(this).apply {
+        }
+        rows["boxes"] = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
             isClickable = true; isFocusable = true
             background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
@@ -118,15 +122,15 @@ class MainActivity : Activity() {
             addView(col, LinearLayout.LayoutParams(0, -2, 1f))
             // Lab flask, then the watch part — tinted like Svitlo's.
             addView(android.widget.ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.ic_flask); contentDescription = "Лабораторія"
+                setImageResource(R.drawable.ic_flask); contentDescription = "Експериментальний"
                 imageTintList = android.content.res.ColorStateList.valueOf(ui.muted)
             }, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(8) })
             boxesWatchMark = android.widget.ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_watch); contentDescription = "Годинник" }
             addView(boxesWatchMark, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(10) })
             addView(ui.label("›", 26f, ui.muted))
             setOnClickListener { startActivity(Intent(this@MainActivity, BoxesActivity::class.java)) }
-        })
-        if (Lab.on(this, "remonty")) apps.addView(LinearLayout(this).apply {
+        }
+        rows["remonty"] = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
             isClickable = true; isFocusable = true
             background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
@@ -136,27 +140,20 @@ class MainActivity : Activity() {
             remontyLine = ui.label("", 13f, ui.muted); col.addView(remontyLine)
             addView(col, LinearLayout.LayoutParams(0, -2, 1f))
             addView(android.widget.ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.ic_flask); contentDescription = "Лабораторія"
+                setImageResource(R.drawable.ic_flask); contentDescription = "Експериментальний"
                 imageTintList = android.content.res.ColorStateList.valueOf(ui.muted)
             }, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(10) })
             addView(ui.label("›", 26f, ui.muted))
             setOnClickListener { startActivity(Intent(this@MainActivity, RemontyActivity::class.java)) }
-        })
+        }
+        val shown = appsWanted().also { appsShown = it }
+        shown.forEach { k -> rows[k]?.let { apps.addView(it) } }
+        if (shown.isEmpty()) apps.addView(ui.label("Усі вимкнено — увімкни потрібні в ⚙ Налаштування.", 13f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
         root.addView(apps)
 
         val up = ui.cardBox()
         val upRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        updateLine = ui.label("", 14f, ui.muted).apply {
-            var taps = 0; var last = 0L
-            setOnClickListener {
-                val t = System.currentTimeMillis(); taps = if (t - last < 1500) taps + 1 else 1; last = t
-                if (taps >= 7) {
-                    taps = 0; Lab.setUnlocked(this@MainActivity, !Lab.unlocked(this@MainActivity))
-                    android.widget.Toast.makeText(this@MainActivity, if (Lab.unlocked(this@MainActivity)) "Лабораторію відкрито" else "Лабораторію сховано", android.widget.Toast.LENGTH_SHORT).show()
-                    build()
-                }
-            }
-        }
+        updateLine = ui.label("", 14f, ui.muted)
         upRow.addView(updateLine, LinearLayout.LayoutParams(0, -2, 1f))
         updateButton = ui.pill("Перевірити", false, 14f) { onUpdateClick() }
         upRow.addView(updateButton)
@@ -165,32 +162,6 @@ class MainActivity : Activity() {
         up.addView(updateNotes)
         root.addView(up)
 
-        if (Lab.unlocked(this)) root.addView(ui.cardBox().apply {
-            addView(ui.label("Лабораторія", 17f, ui.accent, bold = true))
-            addView(ui.label("Особисте й експериментальне. Сховати — 7 тапів по версії.", 12f, ui.muted))
-            Lab.features.forEach { f ->
-                addView(LinearLayout(this@MainActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(10), 0, 0)
-                    addView(LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        addView(ui.label(f.title, 15f)); addView(ui.label(f.note, 12f, ui.muted))
-                    }, LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(ui.switch(Lab.raw(this@MainActivity, f.key)) { on ->
-                        Lab.set(this@MainActivity, f.key, on)
-                        // «Бокси» on the watch has its own process: follow the switch.
-                        if (f.key == "boxes") { if (Lab.on(this@MainActivity, "boxes")) BoxesLinkService.start(this@MainActivity) else stopService(Intent(this@MainActivity, BoxesLinkService::class.java)) }
-                        build()
-                    })
-                })
-            }
-        })
-        log = ui.label("", 11f, ui.muted).apply { setTextIsSelectable(true); setPadding(0, ui.dp(16), 0, 0); visibility = View.GONE }
-        if (Lab.on(this, "log")) {
-            root.addView(ui.label("Журнал ▾", 13f, ui.muted).apply {
-                setPadding(0, ui.dp(16), 0, 0); setOnClickListener { log.visibility = if (log.visibility == View.GONE) View.VISIBLE else View.GONE }
-            })
-            root.addView(log)
-        }
         setContentView(ui.page(root))
         refreshStatus()
     }
@@ -218,7 +189,6 @@ class MainActivity : Activity() {
             store.resolved != null -> "черга ${store.resolved}"
             else -> "активний"
         }
-        log.text = HubLog.text()
         val t = TarifyStore(this)
         tarifyLine.text = t.meters.firstOrNull()?.let { m ->
             val c = ua.wristhub.core.tarify.TariffModel.card(m, t.data, java.time.ZonedDateTime.now(ua.wristhub.core.svitlo.OutageCalendar.KYIV))
@@ -257,8 +227,12 @@ class MainActivity : Activity() {
         startForegroundService(Intent(this, HubService::class.java).setAction(HubService.ACTION_WAKE))
         if (Lab.on(this, "boxes")) BoxesLinkService.start(this)
         HubLog.listener = { runOnUiThread { refreshStatus() } }
-        refreshStatus()
+        // Back from «Налаштування»: the apps' order or set may have changed.
+        if (appsShown != appsWanted()) build() else refreshStatus()
     }
+
+    private var appsShown: List<String>? = null
+    private fun appsWanted() = Lab.order(this).filter { Lab.on(this, it) }
 
     override fun onPause() {
         HubLog.listener = null
