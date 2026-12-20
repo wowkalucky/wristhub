@@ -146,6 +146,10 @@ class RemontyActivity : Activity() {
                 row("Придбання", t.capitalKop, RFmt.usd(c.cents, c.approx))
                 if (t.capitalKop > t.capitalPaidKop) addView(ui.label("сплачено ${RFmt.uah(t.capitalPaidKop)}, решта — за домовленостями й планом", 12f, ui.muted))
             }
+            // Switched off, the purchase still shows — greyed, outside the totals — so it never looks lost.
+            if (!withCapital && hasCapital) Forecast.capitalKop(r, objId, today).takeIf { it > 0 }?.let { cap ->
+                Forecast.capitalUsd(r, objId, today).let { c -> row("Придбання · не в підсумку", cap, RFmt.usd(c.cents, c.approx), ui.muted) }
+            }
             row(if (withCapital && t.capitalKop > 0) "Сплачено за ремонт" else "Сплачено", t.paidKop, RFmt.usd(paidUsd.cents, paidUsd.approx), ui.ok)
             row("Зобов'язання", t.committedKop, RFmt.usdOf(t.committedKop, rate, approx), ui.warn)
             if (t.unknownRate) addView(ui.label("частина доларових домовленостей не врахована — курс невідомий", 12f, ui.warn))
@@ -243,6 +247,44 @@ class RemontyActivity : Activity() {
             if (!report) addView(ui.label("● — основний курс для доларів; тап по назві — зробити основним. Орієнтир локального — в ⚙ об'єкта.", 11.5f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
+        // Time: the renovation's span (fact, plan, deviation) and each stage's dates, duration and deviation.
+        objId?.let { id -> ua.wristhub.core.remonty.Timing.of(r, id, today) }?.takeIf { it.start != null }?.let { tm ->
+            fun d(x: String) = "${x.substring(8, 10)}.${x.substring(5, 7)}.${x.substring(2, 4)}"
+            fun days(n: Int) = "$n " + if (n % 10 == 1 && n % 100 != 11) "день" else if (n % 10 in 2..4 && n % 100 !in 12..14) "дні" else "днів"
+            into.addView(ui.cardBox().apply {
+                // Folded by default: the span in the header, the rest on tap.
+                addView(ui.label("Терміни " + (if (timingOpen) "▾" else "▸"), 15f, ui.muted))
+                addView(ui.label("${d(tm.start!!)} → ${d(tm.end!!)} · ${days(tm.days)}", 17f, bold = true).apply { setPadding(0, ui.dp(4), 0, 0) })
+                if (!report) setOnClickListener { timingOpen = !timingOpen; show() }
+                if (!timingOpen) return@apply
+                if (tm.elapsedDays in 1 until tm.days) addView(ui.label("іде ${days(tm.elapsedDays)} з ${tm.days}" +
+                    (tm.current?.let { " · зараз ${it.name}" } ?: "") + (tm.next?.let { " · далі ${it.name} з ${d(it.start)}" } ?: ""), 13f, ui.accent))
+                tm.planDays?.let { pd ->
+                    val late = tm.days - pd
+                    addView(ui.label("план ${d(tm.planStart!!)} → ${d(tm.planEnd!!)} · ${days(pd)}" + if (late != 0) " · ${if (late > 0) "+" else "−"}${days(Math.abs(late))}" else "",
+                        13f, if (late > 0) ui.warn else if (late < 0) ui.ok else ui.muted))
+                }
+                tm.stages.forEach { st ->
+                    addView(LinearLayout(this@RemontyActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(6), 0, 0)
+                        addView(android.view.View(this@RemontyActivity).apply { background = ui.round(when (st.state) { 2 -> ui.ok; 1 -> ui.accent; else -> Color.parseColor("#5C6670") }) },
+                            LinearLayout.LayoutParams(ui.dp(8), ui.dp(8)).apply { rightMargin = ui.dp(8) })
+                        addView(LinearLayout(this@RemontyActivity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            addView(ui.label(st.name, 14f))
+                            addView(ui.label("${d(st.start)} → ${d(st.end)}", 11.5f, ui.muted))
+                        }, LinearLayout.LayoutParams(0, -2, 1f))
+                        addView(LinearLayout(this@RemontyActivity).apply {
+                            orientation = LinearLayout.VERTICAL; gravity = Gravity.END
+                            addView(ui.label(days(st.days), 14f, bold = true).apply { gravity = Gravity.END })
+                            val plan = st.planDays?.let { "план $it" + (st.delta?.takeIf { x -> x != 0 }?.let { x -> " · ${if (x > 0) "+" else "−"}${Math.abs(x)}" } ?: "") }
+                            if (plan != null) addView(ui.label(plan, 11.5f, if ((st.delta ?: 0) > 0) ui.warn else if ((st.delta ?: 0) < 0) ui.ok else ui.muted).apply { gravity = Gravity.END })
+                        })
+                    })
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+        }
+
         // Next payments under deals.
         val next = r.deals.filter { d -> objId == null || d.objId == objId || r.stages.any { it.id == d.stageId && it.objId == objId } }
             .flatMap { d -> Money.openPlanned(d, r, today).filter { it.first.date != null }.map { d to it } }.sortedBy { it.second.first.date }.take(5)
@@ -269,6 +311,7 @@ class RemontyActivity : Activity() {
 
     private var cut = 0 // breakdown: 0 categories, 1 rooms, 2 work types
     private var chartUsd = false // the months chart and the category donut in $
+    private var timingOpen = false // «Терміни» folded until tapped
     private var todayApprox = false
 
     /** Where the money goes: by category, room or work type — paid, committed, expected. */

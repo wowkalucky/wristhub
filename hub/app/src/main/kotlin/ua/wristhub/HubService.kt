@@ -38,6 +38,7 @@ class HubService : Service() {
             worker.scheduleWithFixedDelay({ tick() }, 2, 2, TimeUnit.MINUTES)
             worker.execute { SvitloJob.run(this) }
             if (Lab.on(this, "boxes")) BoxesLinkService.start(this)
+            if (Lab.on(this, "remonty")) BuildLinkService.start(this)
             HubLog.add("hub service started")
         } else when (intent?.action) {
             ACTION_SYNC -> {

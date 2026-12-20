@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 
 class RemontyGuideTest {
     @Test fun sectionsInOrderAndFilled() {
-        assertEquals(listOf("about", "plan", "expenses", "deals", "rates", "forecast", "calendar", "backup"), RemontyGuide.help.map { it.id })
+        assertEquals(listOf("about", "plan", "expenses", "deals", "rates", "forecast", "calendar", "watch", "backup"), RemontyGuide.help.map { it.id })
         RemontyGuide.help.forEach { assertTrue(it.title.isNotBlank() && it.paragraphs.isNotEmpty() && it.paragraphs.all { p -> p.isNotBlank() }, it.id) }
     }
 

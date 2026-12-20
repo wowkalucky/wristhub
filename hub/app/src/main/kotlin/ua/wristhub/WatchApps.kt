@@ -16,5 +16,11 @@ object WatchApps {
             pkg = "ua.wristhub.boxes",
             fingerprint = "ua.wristhub.boxes_BK2enD4kqdDburQOEFvfqEUk1zM53BW8lA8NlziLOHPJZUXwL+Ap232YgR6rCFDlK06uy31tW3C5WbJDU490tbY=",
         ),
+        // «Ремонти» on the watch (bundle «build»), same certificate.
+        WatchApp(
+            app = "remonty",
+            pkg = "ua.wristhub.build",
+            fingerprint = "ua.wristhub.build_BK2enD4kqdDburQOEFvfqEUk1zM53BW8lA8NlziLOHPJZUXwL+Ap232YgR6rCFDlK06uy31tW3C5WbJDU490tbY=",
+        ),
     )
 }

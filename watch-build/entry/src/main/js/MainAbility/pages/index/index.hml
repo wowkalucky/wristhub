@@ -1,0 +1,18 @@
+<stack class="root" onswipe="onSwipe">
+    <canvas ref="pic" class="pic"></canvas>
+    <text class="a">{{a}}</text>
+    <text class="b b-text">{{bText}}</text>
+    <text class="b b-ok">{{bOk}}</text>
+    <text class="b b-over">{{bOver}}</text>
+    <text class="c">{{c}}</text>
+    <text class="d">{{d}}</text>
+    <text class="e">{{e}}</text>
+    <text class="rh r0h">{{r0h}}</text>
+    <text class="rs r0s">{{r0s}}</text>
+    <text class="rh r1h">{{r1h}}</text>
+    <text class="rs r1s">{{r1s}}</text>
+    <text class="rh r2h">{{r2h}}</text>
+    <text class="rs r2s">{{r2s}}</text>
+    <text class="updated updated-warn">{{updatedWarnText}}</text>
+    <text class="updated updated-muted">{{updatedText}}</text>
+</stack>

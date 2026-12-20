@@ -103,6 +103,11 @@
 
         <!-- «Бокси» on the watch: its own process, so its own Wear Engine P2P client (one per process). -->
         <service
+            android:name=".BuildLinkService"
+            android:process=":build"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <service
             android:name=".BoxesLinkService"
             android:process=":boxes"
             android:exported="false"

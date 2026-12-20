@@ -14,6 +14,7 @@ class MainActivity : Activity() {
     private lateinit var ui: Ui
     private var watchMark: android.widget.ImageView? = null
     private var boxesWatchMark: android.widget.ImageView? = null
+    private var remontyWatchMark: android.widget.ImageView? = null
     private var boxesLine: TextView? = null
     private var remontyLine: TextView? = null
     private lateinit var svitloLine: TextView
@@ -142,7 +143,9 @@ class MainActivity : Activity() {
             addView(android.widget.ImageView(this@MainActivity).apply {
                 setImageResource(R.drawable.ic_flask); contentDescription = "Експериментальний"
                 imageTintList = android.content.res.ColorStateList.valueOf(ui.muted)
-            }, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(10) })
+            }, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(8) })
+            remontyWatchMark = android.widget.ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_watch); contentDescription = "Годинник" }
+            addView(remontyWatchMark, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(10) })
             addView(ui.label("›", 26f, ui.muted))
             setOnClickListener { startActivity(Intent(this@MainActivity, RemontyActivity::class.java)) }
         }
@@ -170,6 +173,7 @@ class MainActivity : Activity() {
         val ws = WatchStatus.get(this)
         watchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (ws.problem) ui.accent else ui.muted)
         boxesWatchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (WatchStatus.boxes(this).problemFor("boxes")) ui.accent else ui.muted)
+        remontyWatchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (WatchStatus.build(this).problemFor("remonty")) ui.accent else ui.muted)
         remontyLine?.text = RemontyStore(this).let { st -> st.load().let { r -> st.objOf(r) to r } }.let { (id, r) ->
             val o = r.objects.firstOrNull { it.id == id } // the object chosen in «Ремонти»
             val t = ua.wristhub.core.remonty.Forecast.totals(r, o?.id, RemontyStore.today().toString())
@@ -226,6 +230,7 @@ class MainActivity : Activity() {
         // Start the hub, or relink it if an update left it without the watch (Health refuses a background start).
         startForegroundService(Intent(this, HubService::class.java).setAction(HubService.ACTION_WAKE))
         if (Lab.on(this, "boxes")) BoxesLinkService.start(this)
+        if (Lab.on(this, "remonty")) BuildLinkService.start(this)
         HubLog.listener = { runOnUiThread { refreshStatus() } }
         // Back from «Налаштування»: the apps' order or set may have changed.
         if (appsShown != appsWanted()) build() else refreshStatus()

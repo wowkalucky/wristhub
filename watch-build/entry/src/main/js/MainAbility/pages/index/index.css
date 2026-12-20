@@ -1,0 +1,18 @@
+.root { width: 408px; height: 480px; background-color: #000000; }
+.pic { left: 0px; top: 0px; width: 408px; height: 410px; }
+.a { left: 74px; top: 112px; width: 260px; height: 30px; font-size: 24px; color: #9AA4AF; text-align: center; }
+.b { left: 64px; top: 168px; width: 280px; height: 64px; font-size: 50px; text-align: center; }
+.c { left: 74px; top: 250px; width: 260px; height: 30px; font-size: 24px; color: #9AA4AF; text-align: center; }
+.d { left: 54px; top: 280px; width: 300px; height: 36px; font-size: 28px; color: #FF7A1A; text-align: center; }
+.e { left: 54px; top: 316px; width: 300px; height: 28px; font-size: 22px; color: #9AA4AF; text-align: center; }
+.rh { left: 40px; width: 328px; height: 26px; font-size: 20px; color: #9AA4AF; }
+.rs { left: 40px; width: 328px; height: 32px; font-size: 26px; color: #F2F4F7; }
+.r0h { top: 288px; } .r0s { top: 312px; }
+.r1h { top: 344px; } .r1s { top: 368px; }
+.r2h { top: 400px; } .r2s { top: 400px; }
+.updated { left: 16px; top: 428px; width: 376px; height: 28px; font-size: 18px; text-align: center; }
+.updated-muted { color: #9AA4AF; }
+.updated-warn { color: #FF9A52; }
+.b-text { color: #F2F4F7; }
+.b-ok { color: #4CC38A; }
+.b-over { color: #FF7A1A; }
