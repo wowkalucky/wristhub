@@ -48,6 +48,7 @@ class RemontyActivity : Activity() {
             addView(ui.label("←", 26f).apply { setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() } })
             addView(android.widget.ImageView(this@RemontyActivity).apply { setImageResource(R.mipmap.ic_remonty) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { rightMargin = ui.dp(10) })
             addView(ui.label("Ремонти", 26f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ui.label("⚙", 24f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4)); setOnClickListener { RemontySettingsActivity.open(this@RemontyActivity) } })
         })
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(body)
@@ -186,7 +187,10 @@ class RemontyActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
-        if (r.stages.isEmpty() && r.expenses.isEmpty()) body.addView(ui.label("Почни з плану: об'єкти, приміщення й етапи — або просто записуй витрати.", 14f, ui.muted).apply { setPadding(ui.dp(4), ui.dp(16), ui.dp(4), 0) })
+        if (r.stages.isEmpty() && r.expenses.isEmpty()) {
+            body.addView(ui.label("Почни з плану: об'єкти, приміщення й етапи — або просто записуй витрати.", 14f, ui.muted).apply { setPadding(ui.dp(4), ui.dp(16), ui.dp(4), ui.dp(6)) })
+            body.addView(ui.pill("Майстер плану", true, 15f) { RemontySettingsActivity.open(this@RemontyActivity, wizard = true) })
+        }
     }
 
     /** One big ₴ figure with its caption and dollars. */
