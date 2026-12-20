@@ -55,6 +55,16 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".RemontyExpensesActivity" android:label="Ремонти" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="ua.wristhub.REMONTY_ADD" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".RemontyStagesActivity" android:label="Ремонти" android:exported="false" />
+        <activity android:name=".RemontySettingsActivity" android:label="Ремонти" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".RemontyActivity" android:label="Ремонти" android:icon="@mipmap/ic_remonty" android:exported="false" android:windowSoftInputMode="adjustResize" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="ua.wristhub.files"
