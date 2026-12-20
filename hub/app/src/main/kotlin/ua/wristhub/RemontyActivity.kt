@@ -116,9 +116,9 @@ class RemontyActivity : Activity() {
             if (t.perM2NowKop == null) addView(ui.label("вкажи площу в налаштуваннях", 15f, ui.warn).apply { setPadding(0, ui.dp(6), 0, 0) })
             else addView(LinearLayout(this@RemontyActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
-                addView(figure("зараз", t.perM2NowKop!!, if (withCapital) RFmt.usdOf(t.perM2NowKop!!, rate, true) else RFmt.usd(Math.round(paidUsd.cents / t.areaM2!!), paidUsd.approx), ui.text), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(figure("зараз", t.perM2NowKop!!, Forecast.perM2NowUsd(r, objId, withCapital)?.let { RFmt.usd(it.cents, it.approx) } ?: "$ —", ui.text), LinearLayout.LayoutParams(0, -2, 1f))
                 addView(ui.label("→", 22f, ui.muted).apply { setPadding(ui.dp(6), 0, ui.dp(6), ui.dp(18)) })
-                addView(figure("прогноз", t.perM2ForecastKop!!, RFmt.usdOf(t.perM2ForecastKop!!, rate, approx), ui.accent), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(figure("прогноз", t.perM2ForecastKop!!, Forecast.perM2ForecastUsd(r, objId, today, withCapital)?.let { RFmt.usd(it.cents, it.approx) } ?: "$ —", ui.accent), LinearLayout.LayoutParams(0, -2, 1f))
             })
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
@@ -149,8 +149,7 @@ class RemontyActivity : Activity() {
             if (t.unknownRate) addView(ui.label("частина доларових домовленостей не врахована — курс невідомий", 12f, ui.warn))
             row("Очікувані", t.expectedKop, RFmt.usdOf(t.expectedKop, rate, approx))
             row(if (withCapital && t.capitalKop > 0) "Разом з придбанням, прогноз" else "Разом, прогноз", t.forecastKop,
-                if (withCapital && t.capitalKop > 0) Forecast.capitalUsd(r, objId, today).let { c -> RFmt.usd(paidUsd.cents + c.cents + (rate?.let { RateBook.cents(t.committedKop + t.expectedKop, it) } ?: 0L), paidUsd.approx || approx || c.approx) }
-                else RFmt.usdOf(t.forecastKop, rate, approx), ui.accent, bold = true)
+                Forecast.forecastUsd(r, objId, today, withCapital && t.capitalKop > 0)?.let { RFmt.usd(it.cents, it.approx) } ?: "$ —", ui.accent, bold = true)
             // «Приховати бюджет»: budget, reserve and the fixed plan stay counted, only not shown (screen and picture alike).
             if (!r.hideBudget) Forecast.baselineBudget(r, objId)?.let { b0 ->
                 val d = t.renovationForecastKop - b0
@@ -260,7 +259,10 @@ class RemontyActivity : Activity() {
                     addView(LinearLayout(this@RemontyActivity).apply {
                         orientation = LinearLayout.VERTICAL; gravity = Gravity.END
                         addView(ui.label(RFmt.uah(total), 14f, bold = true).apply { gravity = Gravity.END })
-                        addView(ui.label(RFmt.usdOf(total, rate, todayApprox), 11.5f, ui.muted).apply { gravity = Gravity.END })
+                        // Paid at each payment's own day rate, only the rest at today's.
+                        val rest = s.committedKop + s.expectedKop
+                        addView(ui.label(if (rest > 0 && rate == null) "$ —" else RFmt.usd(s.paidUsd.cents + (rate?.let { RateBook.cents(rest, it) } ?: 0L),
+                            s.paidUsd.approx || (rest > 0 && todayApprox)), 11.5f, ui.muted).apply { gravity = Gravity.END })
                     })
                 })
             }
