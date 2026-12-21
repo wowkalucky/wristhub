@@ -43,3 +43,32 @@ class TimingTest {
         assertEquals(listOf("Меблі й кухня", "Електрика"), t.longest(2).map { it.name })
     }
 }
+
+/** «Придбання» in time: from its first payment to its last one, paid or planned; in the span only with the purchase counted. */
+class TimingPurchaseTest {
+    private val today = "2026-12-20"
+    private val base = Acquisition.ensure(Remonty(objects = listOf(Obj("a", "Квартира")), categories = Defaults.categories(),
+        stages = listOf(Stage("s1", "a", "Демонтаж", planStart = "2026-12-01", planEnd = "2026-12-10"))))
+    private val buy = base.stages.first { it.capital }.id
+    private val r = base.copy(
+        expenses = listOf(Expense("e", "2026-10-05", 100_00, catId = "docs", objId = "a", stageId = buy, dealId = "d")),
+        deals = listOf(Deal("d", "Квартира", objId = "a", stageId = buy, catId = "docs", totalKop = 300_00,
+            planned = listOf(Planned("2027-02-15", kop = 200_00)))))
+
+    @Test fun purchaseRowFromPayments() {
+        val p = Timing.of(r, "a", today).stages.single { it.capital }
+        assertEquals("Придбання", p.name); assertEquals("2026-10-05" to "2027-02-15", p.start to p.end); assertEquals(1, p.state)
+    }
+    @Test fun spanWithoutPurchaseByDefault() {
+        val t = Timing.of(r, "a", today); assertEquals("2026-12-01" to today, t.start to t.end, "unfinished stage runs to today")
+    }
+    @Test fun spanWithPurchaseWhenCounted() {
+        val t = Timing.of(r, "a", today, withCapital = true); assertEquals("2026-10-05" to "2027-02-15", t.start to t.end)
+    }
+    @Test fun paidOffPurchaseIsDone() {
+        val paid = r.copy(expenses = r.expenses + Expense("e2", "2026-11-01", 200_00, catId = "docs", objId = "a", stageId = buy, dealId = "d"))
+        val p = Timing.of(paid, "a", today).stages.single { it.capital }
+        assertEquals("2026-10-05" to "2026-11-01", p.start to p.end); assertEquals(2, p.state)
+    }
+    @Test fun noMoneyNoRow() = assertEquals(emptyList(), Timing.of(base, "a", today).stages.filter { it.capital })
+}
