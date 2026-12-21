@@ -20,6 +20,15 @@ object Input {
         return Amounts(RateBook.kop(c, course), c)
     }
 
+    /** A sum in exactly one currency: [kop] or [usdCents]; both empty is allowed (nothing typed). */
+    data class OneSum(val kop: Long?, val usdCents: Long?)
+
+    /** ₴ and $ side by side — the filled one says the currency; null when both are filled. */
+    fun oneCurrency(uah: String, usd: String): OneSum? {
+        val k = money(uah); val c = money(usd)
+        return if (k != null && c != null) null else OneSum(k, c)
+    }
+
     fun plain(k: Long): String = if (k % 100 == 0L) "${k / 100}" else "%d,%02d".format(k / 100, k % 100)
 
     /** Rooms typed one per line, «назва площа»; ids kept by position, so a renamed room keeps every link. */

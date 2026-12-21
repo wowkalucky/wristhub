@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import java.time.LocalDate
 import java.util.UUID
+import ua.wristhub.core.remonty.CategoryPick
 import ua.wristhub.core.remonty.Deal
 import ua.wristhub.core.remonty.Expense
 import ua.wristhub.core.remonty.Input
@@ -164,10 +165,15 @@ class RemontyExpensesActivity : Activity() {
                         "сплачено ${RFmt.usd(paidUsd)} · залишок ${RFmt.usd((tot - paidUsd).coerceAtLeast(0))}" + (leftOrNull?.let { " ≈ ${RFmt.uah(it)}" } ?: "")
                     }
                     addView(ui.label(usdLine ?: ("сплачено ${RFmt.uah(paid)} · залишок " + (leftOrNull?.let { RFmt.uah(it) } ?: "невідомий (немає курсу $)")), 13f, if (leftOrNull == null || left > 0) ui.warn else ui.ok))
-                    d.planned.sortedBy { it.date ?: "9999" }.forEach { p ->
-                        addView(ui.label("  ${p.date?.let { "${it.substring(8, 10)}.${it.substring(5, 7)}.${it.substring(0, 4)}" } ?: "без дати"} — " +
-                            (p.usdCents?.let { RFmt.usd(it) } ?: RFmt.uah(p.kop ?: 0)), 13f, ui.muted))
+                    // Each planned payment opens on its own; one due and still unpaid is orange.
+                    val late = Money.overdue(d, r, today).map { it.first }
+                    d.planned.forEach { p ->
+                        addView(ui.label("  ${RemontyForms.dmy(p.date)} — " + (p.usdCents?.let { RFmt.usd(it) } ?: RFmt.uah(p.kop ?: 0)) +
+                            (if (p in late) " · прострочено" else ""), 14f, if (p in late) ui.warn else ui.muted).apply {
+                            setPadding(0, ui.dp(6), 0, ui.dp(6)); setOnClickListener { paymentForm(d, p) } })
                     }
+                    if (!Money.isClosed(d, r, today)) addView(ui.pill("+ платіж", false, 13f) { paymentForm(d, null) },
+                        LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) })
                     Money.dealWarning(d, r, today)?.let { addView(ui.label("⚠ $it", 12f, ui.warn)) }
                 })
             }
@@ -182,48 +188,78 @@ class RemontyExpensesActivity : Activity() {
         val r = RemontyScope.view(store.load(), fObj)
         val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }
         fun field(hint: String, text: String = "", type: Int = InputType.TYPE_CLASS_TEXT) = EditText(this).apply { this.hint = hint; setText(text); inputType = type }.also { v.addView(it) }
-        val money = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         val title = field("Що (напр. Двері)", d?.title ?: "")
         val party = field("З ким (необов'язково)", d?.party ?: "")
-        val total = field("Загальна сума", (d?.totalUsdCents ?: d?.totalKop)?.let { Input.plain(it) } ?: "", money)
-        var inUsd = d?.totalUsdCents != null
-        val cur = ui.pill(if (inUsd) "у доларах" else "у гривнях", false, 13f) {}.also { b -> b.setOnClickListener { inUsd = !inUsd; b.text = if (inUsd) "у доларах" else "у гривнях" } }
-        v.addView(cur)
-        var cat = d?.catId ?: r.categories.first().id
+        // The filled field says the currency: no switch to remember.
+        val (uah, usd) = RemontyForms.twin(this, ui, v, "Загальна сума — у гривнях або в доларах", d?.totalKop, d?.totalUsdCents)
+        var cat = d?.catId ?: r.categories.first { !it.hidden }.id
         var stage = d?.stageId; var obj = d?.objId ?: fObj
-        val catB = ui.pill("", false, 13f) {}; val stageB = ui.pill("", false, 13f) {}
+        var catPicked = d != null
+        val stageB = RemontyForms.wide(ui, v); val catB = RemontyForms.wide(ui, v)
         fun refresh() {
-            catB.text = "Категорія: " + (r.categories.firstOrNull { it.id == cat }?.name ?: "—")
             stageB.text = "Етап: " + (stage?.let { id -> r.stages.firstOrNull { it.id == id }?.let { RemontyForms.stageName(r, it) } } ?: "без етапу")
+            catB.text = "Категорія: " + (r.categories.firstOrNull { it.id == cat }?.name ?: "—")
         }
-        catB.setOnClickListener { pick("Категорія", r.categories.filter { !it.hidden }.map { it.id to it.name }) { cat = it!!; refresh() } }
-        stageB.setOnClickListener { pick("Етап", listOf(null to "без етапу") + r.stages.map { it.id to RemontyForms.stageName(r, it) }) { stage = it; obj = r.stages.firstOrNull { s -> s.id == it }?.objId ?: obj; refresh() } }
-        refresh(); v.addView(catB); v.addView(stageB)
-        v.addView(ui.label("Очікувані платежі: дата і сума, по рядку (напр. «01.03.2027 40000»)", 12f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
-        val plan = field("", d?.planned?.joinToString("\n") { p -> (p.date?.let { "${it.substring(8, 10)}.${it.substring(5, 7)}.${it.substring(0, 4)}" } ?: "-") + " " + Input.plain(p.usdCents ?: p.kop ?: 0) } ?: "",
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply { minLines = 2 }
+        stageB.setOnClickListener { pick("Етап", listOf(null to "без етапу") + r.stages.map { it.id to RemontyForms.stageName(r, it) }) {
+            stage = it; obj = r.stages.firstOrNull { s -> s.id == it }?.objId ?: obj
+            if (!catPicked) CategoryPick.suggest(r, it)?.let { c -> cat = c }
+            refresh() } }
+        catB.setOnClickListener { pick("Категорія", CategoryPick.order(r, stage).map { it.id to it.name }) { cat = it!!; catPicked = true; refresh() } }
+        refresh()
         val b = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(if (d == null) "Нова домовленість" else "Домовленість")
             .setView(android.widget.ScrollView(this).apply { addView(v) })
-            .setPositiveButton("Зберегти") { _, _ ->
-                val t = title.text.toString().trim().ifBlank { return@setPositiveButton }
-                val amount = Input.money(total.text.toString())
-                val planned = plan.text.toString().lines().mapNotNull { line ->
-                    val parts = line.trim().split(Regex("\\s+")).takeIf { it.size >= 2 } ?: return@mapNotNull null
-                    val date = Input.date(parts[0]); val sum = Input.money(parts.drop(1).joinToString("")) ?: return@mapNotNull null
-                    if (inUsd) Planned(date, usdCents = sum) else Planned(date, kop = sum)
-                }
-                val nd = Deal(d?.id ?: newId(), t, party.text.toString().trim(), obj, stage, cat,
-                    totalKop = if (inUsd) null else amount, totalUsdCents = if (inUsd) amount else null, planned = planned)
-                store.update { it.copy(deals = it.deals.filter { x -> x.id != nd.id } + nd) }
-                show()
-            }
+            .setPositiveButton("Зберегти", null)
             .setNegativeButton("Скасувати", null)
         if (d != null) b.setNeutralButton("Видалити") { _, _ ->
             store.update { it.copy(deals = it.deals.filter { x -> x.id != d.id }, expenses = it.expenses.map { e -> if (e.dealId == d.id) e.copy(dealId = null) else e }) }
             show()
         }
-        b.showStyled()
+        val dlg = b.showStyled()
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val t = title.text.toString().trim()
+            if (t.isBlank()) { title.error = "назви домовленість"; title.requestFocus(); return@setOnClickListener }
+            val sum = Input.oneCurrency(uah.text.toString(), usd.text.toString())
+                ?: run { usd.error = "сума в одній валюті — ₴ або $"; usd.requestFocus(); return@setOnClickListener }
+            val nd = Deal(d?.id ?: newId(), t, party.text.toString().trim(), obj, stage, cat,
+                totalKop = sum.kop, totalUsdCents = sum.usdCents, planned = d?.planned ?: emptyList())
+            store.update { it.copy(deals = it.deals.filter { x -> x.id != nd.id } + nd) }
+            dlg.dismiss(); show()
+        }
+    }
+
+    /** One planned payment of [d]: a date and a sum in ₴ or $; [p] null adds a new one. */
+    private fun paymentForm(d: Deal, p: Planned?) {
+        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }
+        var date = p?.date ?: today()
+        val dateB = RemontyForms.wide(ui, v)
+        fun refresh() { dateB.text = "Дата: " + RemontyForms.dmy(date) }
+        dateB.setOnClickListener {
+            val x = LocalDate.parse(date)
+            DatePickerDialog(this, { _, y, m, dd -> date = LocalDate.of(y, m + 1, dd).toString(); refresh() }, x.year, x.monthValue - 1, x.dayOfMonth).show()
+        }
+        refresh()
+        // A dollar deal suggests dollars: the hint says where the sum usually goes.
+        val (uah, usd) = RemontyForms.twin(this, ui, v, "Сума — у гривнях або в доларах", p?.kop, p?.usdCents, focusUsd = p == null && d.totalUsdCents != null)
+        val b = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle((if (p == null) "Новий платіж · " else "Платіж · ") + d.title)
+            .setView(v)
+            .setPositiveButton("Зберегти", null)
+            .setNegativeButton("Скасувати", null)
+        if (p != null) b.setNeutralButton("Видалити") { _, _ -> savePayment(d, p, null) }
+        val dlg = b.showStyled()
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val sum = Input.oneCurrency(uah.text.toString(), usd.text.toString())
+                ?: run { usd.error = "сума в одній валюті — ₴ або $"; usd.requestFocus(); return@setOnClickListener }
+            if (sum.kop == null && sum.usdCents == null) { uah.error = "впиши суму"; uah.requestFocus(); return@setOnClickListener }
+            savePayment(d, p, Planned(date, kop = sum.kop, usdCents = sum.usdCents))
+            dlg.dismiss()
+        }
+    }
+
+    private fun savePayment(d: Deal, old: Planned?, new: Planned?) {
+        store.update { it.copy(deals = it.deals.map { x -> if (x.id == d.id) Money.withPayment(x, old, new) else x }) }
+        show()
     }
 
     companion object {
@@ -244,6 +280,28 @@ class RemontyExpensesActivity : Activity() {
 
 /** The expense form and small parsing helpers, shared by the «Ремонти» screens. */
 object RemontyForms {
+    /** "2027-03-01" → «01.03.2027»; null → «без дати». */
+    fun dmy(d: String?): String = d?.let { "${it.substring(8, 10)}.${it.substring(5, 7)}.${it.substring(0, 4)}" } ?: "без дати"
+
+    /** A full-width picker button: every one in a form the same size. */
+    fun wide(ui: Ui, into: LinearLayout) = ui.pill("", false, 13f) {}.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
+        .also { into.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) }) }
+
+    /** ₴ and $ fields side by side, equal width, each with its sign always in sight; [caption] above. */
+    fun twin(a: Activity, ui: Ui, into: LinearLayout, caption: String, kop: Long?, usdCents: Long?, focusUsd: Boolean = false): Pair<EditText, EditText> {
+        val money = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        into.addView(ui.label(caption, 12f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) })
+        fun f(v: Long?) = EditText(a).apply { hint = "0"; inputType = money; textSize = 20f; v?.let { setText(Input.plain(it)) } }
+        val u = f(kop); val d = f(usdCents)
+        into.addView(LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(u, LinearLayout.LayoutParams(0, -2, 1f)); addView(ui.label("₴", 20f, ui.muted).apply { setPadding(ui.dp(6), 0, ui.dp(16), 0) })
+            addView(d, LinearLayout.LayoutParams(0, -2, 1f)); addView(ui.label("$", 20f, ui.muted).apply { setPadding(ui.dp(6), 0, 0, 0) })
+        })
+        (if (focusUsd) d else u).requestFocus()
+        return u to d
+    }
+
     fun stageName(r: Remonty, s: ua.wristhub.core.remonty.Stage): String {
         val o = r.objects.firstOrNull { it.id == s.objId }
         val rooms = o?.rooms?.filter { it.id in s.roomIds }?.joinToString(", ") { it.name }.orEmpty()
@@ -257,8 +315,8 @@ object RemontyForms {
         val r = RemontyScope.view(all, scope)
         val v = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }
         val money = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        val uah = EditText(a).apply { hint = "Сума, ₴ (або лише в доларах нижче)"; inputType = money; textSize = 22f; e?.let { setText(Input.plain(it.kop)) } }.also { v.addView(it) }
-        val usd = EditText(a).apply { hint = "Сума, $ — якщо платив чи міняв доларами"; inputType = money; e?.usdCents?.let { setText(Input.plain(it)) } }.also { v.addView(it) }
+        // ₴ and $ side by side: either one, or both when paid in dollars at a known course.
+        val (uah, usd) = twin(a, ui, v, "Сума — ₴ або $ (обидві, якщо платив доларами)", e?.kop, e?.usdCents)
         var date = e?.date ?: RemontyStore.today().toString()
         var cat = e?.catId ?: r.categories.firstOrNull { !it.hidden }?.id ?: "mat"
         var stage = e?.stageId; var obj = e?.objId ?: scope ?: r.objects.firstOrNull()?.id
@@ -283,12 +341,12 @@ object RemontyForms {
             DatePickerDialog(a, { _, y, m, dd -> date = LocalDate.of(y, m + 1, dd).toString(); refresh() }, d.year, d.monthValue - 1, d.dayOfMonth).show()
         }
         var catPicked = false
-        catB.setOnClickListener { pick("Категорія", r.categories.filter { !it.hidden }.map { it.id to it.name }) { cat = it!!; catPicked = true; refresh() } }
+        catB.setOnClickListener { pick("Категорія", CategoryPick.order(r, stage).map { it.id to it.name }) { cat = it!!; catPicked = true; refresh() } }
         objB.setOnClickListener { pick("Об'єкт", r.objects.map { it.id to it.name } + (null to "спільне (без об'єкта)")) { obj = it; if (r.stages.firstOrNull { s -> s.id == stage }?.objId != obj) stage = null; rooms = emptyList(); refresh() } }
         stageB.setOnClickListener { pick("Етап", listOf(null to "без етапу") + r.stages.filter { obj == null || it.objId == obj }.map { it.id to stageName(r, it) }) { stage = it
             r.stages.firstOrNull { s -> s.id == it }?.let { s -> obj = s.objId
-                // «Придбання»: a purchase is paperwork and payments, not «Освітлення» — unless a category was picked already.
-                if (s.capital && e == null && !catPicked && r.categories.any { c -> c.id == "docs" }) cat = "docs" }
+                // Stage first: its likeliest category («Придбання» → «Документи») — unless one was picked already.
+                if (e == null && !catPicked) CategoryPick.suggest(r, s.id)?.let { c -> cat = c } }
             rooms = emptyList(); refresh() } }
         roomsB.setOnClickListener {
             val pool = r.objects.firstOrNull { it.id == obj }?.rooms.orEmpty()
@@ -298,7 +356,7 @@ object RemontyForms {
                 .setPositiveButton("Готово") { _, _ -> rooms = pool.filterIndexed { i, _ -> checked[i] }.map { it.id }; refresh() }.showStyled()
         }
         dealB.setOnClickListener { pick("За домовленістю", listOf(null to "—") + r.deals.map { it.id to it.title }) { deal = it; r.deals.firstOrNull { d -> d.id == it }?.let { d -> cat = d.catId; d.stageId?.let { s -> stage = s } }; refresh() } }
-        listOfNotNull(dateB, catB, objB.takeIf { scope == null }, stageB, roomsB, dealB).forEach { v.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) }) }
+        listOfNotNull(dateB, objB.takeIf { scope == null }, stageB, catB, roomsB, dealB).forEach { it.gravity = Gravity.START or Gravity.CENTER_VERTICAL; v.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) }) }
         val note = EditText(a).apply { hint = "Примітка"; setText(e?.note ?: "") }.also { v.addView(it) }
         refresh()
         val b = AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -315,8 +373,8 @@ object RemontyForms {
             val course = book.on(date, main)?.first ?: book.on(date, ua.wristhub.core.remonty.RateSource.NBU)?.first
             val am = Input.amounts(uah.text.toString(), usd.text.toString(), course)
             if (am == null) {
-                if (Input.money(usd.text.toString()) != null) usd.error = "немає курсу на цю дату — впиши й суму в гривнях"
-                else uah.error = "впиши суму в гривнях або в доларах"
+                if (Input.money(usd.text.toString()) != null) usd.apply { error = "немає курсу на цю дату — впиши й суму в гривнях"; requestFocus() }
+                else uah.apply { error = "впиши суму в гривнях або в доларах"; requestFocus() }
                 return@setOnClickListener
             }
             val ne = Expense(e?.id ?: RemontyExpensesActivity.newId(), date, am.kop, am.usdCents, cat, obj, stage, rooms, note.text.toString().trim(), deal)
