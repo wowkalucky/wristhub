@@ -59,6 +59,8 @@ class RemontyExpensesActivity : Activity() {
         setContentView(ui.page(root))
         show()
         if (intent.getBooleanExtra(EXTRA_ADD, false)) RemontyForms.expense(this, ui, store, null, fObj) { show() }
+        // From the dashboard's «Найближчі платежі»: straight to that deal.
+        intent.getStringExtra(EXTRA_DEAL)?.let { id -> RemontyScope.view(store.load(), fObj).deals.firstOrNull { it.id == id }?.let { dealForm(it) } }
     }
 
     private fun today() = RemontyStore.today().toString()
@@ -263,7 +265,7 @@ class RemontyExpensesActivity : Activity() {
     }
 
     companion object {
-        const val EXTRA_DEALS = "deals"; const val EXTRA_ADD = "add"; const val EXTRA_OBJ = "obj"
+        const val EXTRA_DEALS = "deals"; const val EXTRA_ADD = "add"; const val EXTRA_OBJ = "obj"; const val EXTRA_DEAL = "deal"
         const val ACTION_ADD = "ua.wristhub.REMONTY_ADD"
 
         /** «+ витрата» in the launcher's long-press menu of WristHub (and pinnable from settings). */
@@ -273,8 +275,8 @@ class RemontyExpensesActivity : Activity() {
             .setIntent(Intent(ctx, RemontyExpensesActivity::class.java).setAction(ACTION_ADD).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
             .build()
         fun newId() = UUID.randomUUID().toString().substring(0, 8)
-        fun open(ctx: Context, deals: Boolean = false, obj: String? = null, add: Boolean = false) = ctx.startActivity(
-            Intent(ctx, RemontyExpensesActivity::class.java).putExtra(EXTRA_DEALS, deals).putExtra(EXTRA_OBJ, obj).putExtra(EXTRA_ADD, add))
+        fun open(ctx: Context, deals: Boolean = false, obj: String? = null, add: Boolean = false, deal: String? = null) = ctx.startActivity(
+            Intent(ctx, RemontyExpensesActivity::class.java).putExtra(EXTRA_DEALS, deals).putExtra(EXTRA_OBJ, obj).putExtra(EXTRA_ADD, add).putExtra(EXTRA_DEAL, deal))
     }
 }
 

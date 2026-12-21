@@ -248,7 +248,7 @@ class RemontyActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
         // Time: the renovation's span (fact, plan, deviation) and each stage's dates, duration and deviation.
-        objId?.let { id -> ua.wristhub.core.remonty.Timing.of(r, id, today) }?.takeIf { it.start != null }?.let { tm ->
+        objId?.let { id -> ua.wristhub.core.remonty.Timing.of(r, id, today, withCapital) }?.takeIf { it.start != null }?.let { tm ->
             fun d(x: String) = "${x.substring(8, 10)}.${x.substring(5, 7)}.${x.substring(2, 4)}"
             fun days(n: Int) = "$n " + if (n % 10 == 1 && n % 100 != 11) "день" else if (n % 10 in 2..4 && n % 100 !in 12..14) "дні" else "днів"
             into.addView(ui.cardBox().apply {
@@ -271,7 +271,8 @@ class RemontyActivity : Activity() {
                             LinearLayout.LayoutParams(ui.dp(8), ui.dp(8)).apply { rightMargin = ui.dp(8) })
                         addView(LinearLayout(this@RemontyActivity).apply {
                             orientation = LinearLayout.VERTICAL
-                            addView(ui.label(st.name, 14f))
+                            // «Придбання» is always listed; in the span above only with «Враховувати придбання».
+                            addView(ui.label(st.name + if (st.capital && !withCapital) " · не в підсумку" else "", 14f, if (st.capital && !withCapital) ui.muted else ui.text))
                             addView(ui.label("${d(st.start)} → ${d(st.end)}", 11.5f, ui.muted))
                         }, LinearLayout.LayoutParams(0, -2, 1f))
                         addView(LinearLayout(this@RemontyActivity).apply {
@@ -292,10 +293,17 @@ class RemontyActivity : Activity() {
             addView(ui.label("Найближчі платежі", 15f, ui.muted))
             next.forEach { (d, open) ->
                 val (p, kop) = open
+                // ₴ and $ alike (a dollar payment in its own dollars); a tap opens its deal.
                 addView(LinearLayout(this@RemontyActivity).apply {
-                    orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(4), 0, 0)
-                    addView(ui.label("${p.date!!.substring(8, 10)}.${p.date!!.substring(5, 7)}  ${d.title}", 15f, if (p.date!! < today) ui.warn else ui.text), LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(ui.label(RFmt.uah(kop), 15f, bold = true))
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(6), 0, ui.dp(2))
+                    if (!report) setOnClickListener { RemontyExpensesActivity.open(this@RemontyActivity, deals = true, obj = objId, deal = d.id) }
+                    addView(ui.label("${p.date!!.substring(8, 10)}.${p.date!!.substring(5, 7)}  ${d.title}" + (if (report) "" else "  ›"), 15f, if (p.date!! < today) ui.warn else ui.text), LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(LinearLayout(this@RemontyActivity).apply {
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.END
+                        addView(ui.label(RFmt.uah(kop), 15f, bold = true).apply { gravity = Gravity.END })
+                        val usd = if (p.usdCents != null && p.kop == null && rate != null) RFmt.usd(ua.wristhub.core.remonty.RateBook.cents(kop, rate)) else RFmt.usdOf(kop, rate, approx)
+                        addView(ui.label(usd, 12f, ui.muted).apply { gravity = Gravity.END })
+                    })
                 })
             }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
