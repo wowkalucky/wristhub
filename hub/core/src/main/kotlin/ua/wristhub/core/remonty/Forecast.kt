@@ -77,13 +77,48 @@ object Money {
     /** Paid in full: the deal is over — its payments are plain expenses, nothing is owed. */
     fun isClosed(d: Deal, r: Remonty, today: String): Boolean = dealRemaining(d, r, today) == 0L && paidOn(d, r).isNotEmpty()
 
-    fun openPlanned(d: Deal, r: Remonty, today: String): List<Pair<Planned, Long>> {
-        var paid = paidOn(d, r).sumOf { it.kop }
+    /**
+     * Counted in the deal's own currency (a dollar deal in cents, ₴ otherwise). Only the next payments need be planned:
+     * the unplanned head of the deal (total − planned) is paid off first, then the planned ones, earliest first.
+     */
+    private class Ledger(val inUsd: Boolean, val paid: Long, val left: Long?, val value: (Planned) -> Long, val toKop: (Long) -> Long)
+
+    private fun ledger(d: Deal, r: Remonty, today: String): Ledger {
+        val book = RateBook(r.rates); val rate = book.today(r.mainRate, today)
+        if (d.totalUsdCents != null && rate != null) {
+            val paid = paidOn(d, r).sumOf { e -> book.usd(e, r.mainRate)?.cents ?: RateBook.cents(e.kop, rate) }
+            return Ledger(true, paid, (d.totalUsdCents - paid).coerceAtLeast(0),
+                { p -> p.usdCents ?: RateBook.cents(p.kop ?: 0, rate) }, { RateBook.kop(it, rate) })
+        }
+        val total = d.totalKop ?: d.planned.sumOf { plannedKop(it, r, today) }
+        val paid = paidOn(d, r).sumOf { it.kop }
+        return Ledger(false, paid, if (d.totalUsdCents != null) null else (total - paid).coerceAtLeast(0), { plannedKop(it, r, today) }, { it })
+    }
+
+    /** Open part of each planned payment in the deal's own currency. */
+    private fun openNative(d: Deal, l: Ledger): List<Pair<Planned, Long>> {
+        val total = if (l.inUsd) d.totalUsdCents else d.totalKop
+        val head = total?.let { (it - d.planned.sumOf(l.value)).coerceAtLeast(0) } ?: 0L
+        var paid = (l.paid - head).coerceAtLeast(0)
         return d.planned.sortedBy { it.date ?: "9999" }.mapNotNull { p ->
-            val amount = plannedKop(p, r, today)
+            val amount = l.value(p)
             val covered = minOf(paid, amount); paid -= covered
             (amount - covered).takeIf { it > 0 }?.let { p to it }
         }
+    }
+
+    fun openPlanned(d: Deal, r: Remonty, today: String): List<Pair<Planned, Long>> =
+        ledger(d, r, today).let { l -> openNative(d, l).map { (p, v) -> p to l.toKop(v) } }
+
+    /** Open planned payments whose date has passed (today is still on time). */
+    fun overdue(d: Deal, r: Remonty, today: String): List<Pair<Planned, Long>> =
+        openPlanned(d, r, today).filter { (p, _) -> p.date != null && p.date < today }
+
+    /** [old] replaced by [new] (added when [old] is null, removed when [new] is null); kept in date order. */
+    fun withPayment(d: Deal, old: Planned?, new: Planned?): Deal {
+        val i = old?.let { d.planned.indexOf(it) } ?: -1
+        val rest = if (i >= 0) d.planned.filterIndexed { j, _ -> j != i } else d.planned
+        return d.copy(planned = (rest + listOfNotNull(new)).sortedBy { it.date ?: "9999" })
     }
 
     fun plannedKop(p: Planned, r: Remonty, today: String): Long =
@@ -92,10 +127,12 @@ object Money {
     /** When the dated payments do not add up to what is left (beyond 1 %). */
     fun dealWarning(d: Deal, r: Remonty, today: String): String? {
         if (d.planned.isEmpty()) return null
-        val left = dealRemaining(d, r, today) ?: return "курс долара невідомий — залишок не порахувати"
-        val planned = openPlanned(d, r, today).sumOf { it.second }
+        dealRemaining(d, r, today) ?: return "курс долара невідомий — залишок не порахувати"
+        val l = ledger(d, r, today); val left = l.left ?: return null
+        val planned = openNative(d, l).sumOf { it.second }
         if (kotlin.math.abs(planned - left) <= left / 100) return null
-        return "заплановані платежі ${uah(planned)} ₴, а залишок ${uah(left)} ₴"
+        fun f(v: Long) = if (l.inUsd) "$ ${uah(v)}" else "${uah(v)} ₴"
+        return "заплановані платежі ${f(planned)}, а залишок ${f(left)}"
     }
 
     fun uah(kop: Long): String = "%,d".format(kop / 100).replace(',', ' ')
