@@ -64,6 +64,9 @@
         </activity>
         <activity android:name=".RemontyStagesActivity" android:label="Будови" android:exported="false" />
         <activity android:name=".RemontySettingsActivity" android:label="Будови" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".KolesaActivity" android:label="Колеса" android:icon="@mipmap/ic_kolesa" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".KolesaListActivity" android:label="Колеса" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".KolesaSettingsActivity" android:label="Колеса" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".RemontyActivity" android:label="Будови" android:icon="@mipmap/ic_remonty" android:exported="false" android:windowSoftInputMode="adjustResize" />
 
         <provider

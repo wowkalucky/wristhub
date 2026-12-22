@@ -47,6 +47,8 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 
 **Будови** (formerly «Ремонти», experimental) — plan and track building and renovation spending across objects (flat, storage room, parking space): stages as work types over rooms with plan/fact dates and dependencies, budgets by category, deals with prepayments, a forecast of what is still to come, price per m² now and forecast. Hryvnia first, dollars always alongside — at the expense's own rate or the day's НБУ / the object's «local» city rate (Ivano-Frankivsk, Poltava automatic; Kolomyia manual). Time analysis per stage, charts in ₴ or $, export/import by object, a dashboard picture to share. A watch app (`ua.wristhub.build`): a stage ring (progress / paid), the expected total in $, price per m², the end month; swipe for money and time.
 
+**Колеса** (experimental) — money and maintenance of vehicles (car, van, motorcycle) from purchase to sale: records (fuel, charging, service, insurance, fines) in ₴ or $ at the day's rate, odometer readings, credit/leasing deals with planned payments; planned operations every N km and/or M months with the due date forecast from the owner's mileage, typical sets for ICE / EV / hybrid / motorcycle; a local calendar «Колеса» (09:00 on the due day, reminders days ahead — Huawei Health carries it to the watch); the next 30 days and year ahead, cost per km, consumption per 100 km, the cost of ownership after the sale; export/import by vehicle.
+
 **Бокси on the watch** — the widget's ring; swipe between open months; «оновлено HH:mm».
 
 ### How fresh the data is
@@ -60,6 +62,8 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 | Бокси: phone → widget | on leaving «Бокси», when cabinet kWh arrive, after reboot, every 30 min |
 | Бокси: phone → watch | every time the watch app is opened (answered from what the phone already knows — the watch never waits for the cabinet) |
 | Будови: rates → phone | daily in the background and on opening if today's is missing: НБУ (missed days backfilled), each object's automatic city (Minfin cash sell, else banks' average); Kolomyia typed in |
+| Колеса: rates → phone | daily in the background: НБУ (missed days and ₴-only record dates backfilled), the chosen city (Minfin) |
+| Колеса: phone → calendar | after every change and daily: the local calendar «Колеса»: an event moves with its forecast; one done ahead of time leaves the calendar |
 | Будови: phone → watch | every time the watch app is opened, from its own phone process (`:build`) while «Будови» is on |
 
 A watch app receives only while it is open (sends to a closed app return 206). The watch shows its last data with «немає зв'язку» when the phone does not answer.
@@ -75,6 +79,7 @@ A watch app receives only while it is open (sends to a closed app return 206). T
 | Watch ↔ phone link (Wear Engine) | ✅ working (Huawei approved the permission on 2026-12-16) |
 | Бокси: phone, widget, watch app | ✅ working (experimental) |
 | Будови: phone, watch app | ✅ working (experimental) |
+| Колеса: phone, calendar | ✅ working (experimental) |
 
 Huawei grants Wear Engine per app ID after a manual review (screenshots / UX diagram and a usage period are required for apps not on AppGallery). Until then the watch shows «немає зв’язку» and the calendar path is the way outages reach the wrist.
 

@@ -1,0 +1,117 @@
+package ua.wristhub.core.kolesa
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import ua.wristhub.core.money.DayRate
+import ua.wristhub.core.money.Planned
+import ua.wristhub.core.money.RateSource
+
+/*
+ * «Колеса»: what each vehicle costs and when it needs service. Money in kopecks / US cents (Long), rates ₴ per $,
+ * dates "YYYY-MM-DD", odometer in km. The ₴ amount of a record is the source of truth; $ comes from its day's rate.
+ */
+
+@Serializable enum class Kind { ICE, EV, HYBRID, MOTO }
+@Serializable enum class Fuel { PETROL, DIESEL, GAS }
+/** Category groups: using the vehicle, keeping it running, what the law asks, owning it. */
+@Serializable enum class Group { USE, SERVICE, MANDATORY, OWNERSHIP }
+
+/** A vehicle from purchase to sale. Purchase and sale are its own fields, not records. */
+@Serializable
+data class Vehicle(
+    val id: String, val name: String, val kind: Kind, val fuel: Fuel? = null, val hidden: Boolean = false,
+    val boughtOn: String? = null, val buyKop: Long? = null, val buyUsdCents: Long? = null, val buyKm: Long? = null,
+    val soldOn: String? = null, val soldKop: Long? = null, val soldUsdCents: Long? = null, val soldKm: Long? = null,
+) { val sold: Boolean get() = soldOn != null }
+
+/** [kinds]: the vehicle types that see it (null — all). */
+@Serializable
+data class KCategory(val id: String, val name: String, val group: Group, val kinds: Set<Kind>? = null, val hidden: Boolean = false)
+
+/**
+ * A spending record: a refuel, a service, a fine… [qty] — litres or kWh; [opId] — the planned operation it completed,
+ * [opPrevDate]/[opPrevKm] — that operation's reference before, so removing the record takes the operation back.
+ */
+@Serializable
+data class Rec(
+    val id: String, val vehicleId: String, val date: String, val kop: Long, val usdCents: Long? = null, val catId: String,
+    val km: Long? = null, val qty: Double? = null, val place: String = "", val note: String = "", val dealId: String? = null, val opId: String? = null,
+    val opPrevDate: String? = null, val opPrevKm: Long? = null,
+)
+
+/** An odometer reading with no money. */
+@Serializable
+data class Reading(val id: String, val vehicleId: String, val date: String, val km: Long)
+
+/**
+ * A planned operation: every [everyKm] km and/or every [everyMonths] months from the last time ([lastDate], [lastKm]);
+ * with neither it is a one-off due by [dueDate] and/or [dueKm]. [remindDays]: null — the app's setting.
+ */
+@Serializable
+data class Op(
+    val id: String, val vehicleId: String, val title: String, val catId: String,
+    val everyKm: Long? = null, val everyMonths: Int? = null, val lastDate: String? = null, val lastKm: Long? = null,
+    val dueDate: String? = null, val dueKm: Long? = null, val estimateKop: Long? = null, val remindDays: Int? = null, val on: Boolean = true,
+) { val repeats: Boolean get() = everyKm != null || everyMonths != null }
+
+/** A credit, leasing or instalment: total in ₴ or $, payments are records with [Rec.dealId]. */
+@Serializable
+data class KDeal(
+    val id: String, val vehicleId: String, val title: String, val party: String = "", val catId: String,
+    val totalKop: Long? = null, val totalUsdCents: Long? = null, val planned: List<Planned> = emptyList(),
+)
+
+@Serializable
+data class Kolesa(
+    val version: Int = KolesaCodec.VERSION,
+    val vehicles: List<Vehicle> = emptyList(),
+    val categories: List<KCategory> = KDefaults.categories(),
+    val records: List<Rec> = emptyList(),
+    val readings: List<Reading> = emptyList(),
+    val ops: List<Op> = emptyList(),
+    val deals: List<KDeal> = emptyList(),
+    val rates: List<DayRate> = emptyList(),
+    val mainRate: RateSource = RateSource.NBU,
+    /** The «Колеса» calendar is kept in sync. */
+    val calendar: Boolean = true,
+    /** Remind this many days before (an operation may say otherwise). */
+    val remindDays: Int = 7,
+)
+
+object KolesaCodec {
+    const val VERSION = 1
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    fun encode(k: Kolesa): String = json.encodeToString(Kolesa.serializer(), k)
+    fun decode(s: String?): Kolesa? = try { if (s == null) null else json.decodeFromString(Kolesa.serializer(), s) } catch (e: Exception) { null }
+}
+
+object KDefaults {
+    private val fuel = setOf(Kind.ICE, Kind.HYBRID, Kind.MOTO)
+    private val charge = setOf(Kind.EV, Kind.HYBRID)
+
+    fun categories(): List<KCategory> = listOf(
+        KCategory("fuel", "Пальне", Group.USE, fuel), KCategory("charge", "Зарядка", Group.USE, charge),
+        KCategory("park", "Паркування", Group.USE), KCategory("wash", "Мийка", Group.USE), KCategory("toll", "Платні дороги", Group.USE),
+        KCategory("service", "ТО", Group.SERVICE), KCategory("repair", "Ремонт", Group.SERVICE), KCategory("tires", "Шини", Group.SERVICE),
+        KCategory("parts", "Запчастини й розхідники", Group.SERVICE),
+        KCategory("insurance", "Страхування", Group.MANDATORY), KCategory("tax", "Податки й збори", Group.MANDATORY),
+        KCategory("inspect", "Техогляд", Group.MANDATORY), KCategory("fines", "Штрафи", Group.MANDATORY),
+        KCategory("buy", "Купівля", Group.OWNERSHIP), KCategory("sell", "Продаж", Group.OWNERSHIP), KCategory("credit", "Кредит/лізинг", Group.OWNERSHIP),
+    )
+
+    /** What a vehicle's forms offer: not hidden, meant for its type. */
+    fun visible(k: Kolesa, v: Vehicle): List<KCategory> = k.categories.filter { !it.hidden && (it.kinds == null || v.kind in it.kinds) }
+
+    /** Group names as the screens show them. */
+    val groupName = mapOf(Group.USE to "Користування", Group.SERVICE to "Обслуговування", Group.MANDATORY to "Обов'язкові", Group.OWNERSHIP to "Володіння")
+}
+
+object KRatesNeeded {
+    /** Dates of ₴-only records and purchases/sales with no НБУ rate of their own — to fetch back. */
+    fun nbuDates(k: Kolesa): List<String> {
+        val have = k.rates.filter { it.source == RateSource.NBU }.map { it.date }.toSet()
+        val dates = k.records.filter { it.usdCents == null }.map { it.date } +
+            k.vehicles.flatMap { listOfNotNull(it.boughtOn, it.soldOn) }
+        return dates.filter { it !in have }.distinct().sorted()
+    }
+}

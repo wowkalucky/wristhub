@@ -99,11 +99,13 @@ class HubSettingsActivity : Activity() {
         when (key) {
             "boxes" -> if (Lab.on(this, "boxes")) BoxesLinkService.start(this) else stopService(Intent(this, BoxesLinkService::class.java))
             "remonty" -> BuildLinkService.follow(this)
+            // Off: no daily rates or calendar sync (the calendar keeps what it has); on: scheduled again.
+            "kolesa" -> if (Lab.on(this, "kolesa")) KolesaJob.schedule(this) else KolesaJob.cancel(this)
             "svitlo" -> startService(Intent(this, HubService::class.java).setAction(HubService.ACTION_WAKE))
         }
     }
 
     private fun icon(key: String) = when (key) {
-        "svitlo" -> R.mipmap.ic_svitlo; "tarify" -> R.mipmap.ic_tarify; "boxes" -> R.mipmap.ic_boxes; else -> R.mipmap.ic_remonty
+        "svitlo" -> R.mipmap.ic_svitlo; "tarify" -> R.mipmap.ic_tarify; "boxes" -> R.mipmap.ic_boxes; "kolesa" -> R.mipmap.ic_kolesa; else -> R.mipmap.ic_remonty
     }
 }

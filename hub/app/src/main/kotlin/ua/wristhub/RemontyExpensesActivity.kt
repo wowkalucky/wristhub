@@ -1,5 +1,6 @@
 package ua.wristhub
 
+import ua.wristhub.core.remonty.usd
 import ua.wristhub.core.remonty.RemontyScope
 import android.app.Activity
 import android.app.AlertDialog
