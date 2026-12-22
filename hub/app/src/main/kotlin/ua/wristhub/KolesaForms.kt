@@ -90,7 +90,7 @@ object KForms {
         caption(ui, box, caption)
         val est = Mileage.at(k, vehicleId, today, today)
         val (view, value) = ui.odometerWheels(a, base, last?.second, "км від ${KFmt.dm(last?.first)}") { v ->
-            if (start == null && v == base) "покрути до показу одометра" + (est?.takeIf { it != base }?.let { " · зараз ≈ ${KFmt.km(it)}" } ?: "") else null }
+            if (start == null && v == base) "Одометр" + (est?.takeIf { it != base }?.let { " ≈ ${KFmt.km(it)}" } ?: "") else null }
         box.addView(view)
         return base to value
     }
@@ -124,9 +124,9 @@ object KForms {
 
         // Price per unit and quantity (fuel, charging): any two of sum / price / quantity give the third.
         val fuelRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isBaselineAligned = false }
-        val price = EditText(a).apply { hint = "Ціна"; inputType = money }
+        val price = EditText(a).apply { hint = "ціна"; inputType = money }
         val priceUnit = ui.label("", 14f, ui.muted).apply { setPadding(ui.dp(4), 0, ui.dp(12), 0) }
-        val qty = EditText(a).apply { hint = "Кількість"; inputType = money }
+        val qty = EditText(a).apply { hint = "0"; inputType = money }
         val qtyUnit = ui.label("", 14f, ui.muted).apply { setPadding(ui.dp(4), 0, 0, 0) }
         fuelRow.addView(price, LinearLayout.LayoutParams(0, -2, 1f)); fuelRow.addView(priceUnit)
         fuelRow.addView(qty, LinearLayout.LayoutParams(0, -2, 1f)); fuelRow.addView(qtyUnit)
@@ -183,6 +183,17 @@ object KForms {
         }
         // (before, after) texts of sum and price at the last switch: switching straight back restores what was typed, not a rounded round trip.
         var undo: Pair<List<String>, List<String>>? = null
+        // Charging is mostly at home: «Вдома» and the household (day) price from «Тарифи», both editable.
+        val homeKop = TarifyStore(a).data?.household?.kopVat?.toLong()
+        fun homeDefaults() {
+            if (rec != null || opId != null || cat != "charge") return
+            if (place.text.isBlank()) place.setText("Вдома")
+            if (price.text.isBlank() && homeKop != null) {
+                val c = course(k, date)
+                val p = if (usdMode) c?.let { RateBook.cents(homeKop, it) } else homeKop
+                p?.let { setText(price, MoneyInput.plain(it)); order = FuelMath.touch(order, FuelMath.Field.PRICE) }
+            }
+        }
         fun switchTo(usd: Boolean) {
             if (usd == usdMode) return
             val now = listOf(sum.text.toString(), price.text.toString())
@@ -197,9 +208,9 @@ object KForms {
             refresh()
         }
         curUah.setOnClickListener { switchTo(false) }; curUsd.setOnClickListener { switchTo(true) }
-        catB.setOnClickListener { pick(a, "Категорія", KDefaults.visible(k, v).filter { it.id != "sell" }.map { it.id to it.name }) { cat = it!!; refresh() } }
+        catB.setOnClickListener { pick(a, "Категорія", KDefaults.visible(k, v).filter { it.id != "sell" }.map { it.id to it.name }) { cat = it!!; refresh(); homeDefaults() } }
         dealB.setOnClickListener { pick(a, "За домовленістю", listOf(null to "—") + deals.map { it.id to it.title }) { deal = it; deals.firstOrNull { d -> d.id == it }?.let { d -> cat = d.catId }; refresh() } }
-        fillMoney(); refresh()
+        fillMoney(); refresh(); homeDefaults()
 
         // Title on the left, the date on the right — tap to change it.
         val title = when { opId != null -> "Виконано: " + k.ops.first { it.id == opId }.title; rec == null -> "Новий запис"; else -> "Запис" }
@@ -219,7 +230,9 @@ object KForms {
             .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
         if (rec != null) b.setNeutralButton("Видалити") { _, _ -> store.update { KOps.removeRecord(it, rec.id) }; done() }
         val d = b.showStyled()
-        sum.requestFocus()
+        // Fuel and charging start at the quantity (the price is usually known), with the keyboard open.
+        (if (fuelRow.visibility == View.VISIBLE && rec == null) qty else sum).requestFocus()
+        d.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
         var warned = false
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val typed = MoneyInput.money(sum.text.toString())
