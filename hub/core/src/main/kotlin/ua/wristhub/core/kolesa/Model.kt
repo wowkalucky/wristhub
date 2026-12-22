@@ -82,7 +82,7 @@ object KolesaCodec {
     const val VERSION = 1
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     fun encode(k: Kolesa): String = json.encodeToString(Kolesa.serializer(), k)
-    fun decode(s: String?): Kolesa? = try { if (s == null) null else json.decodeFromString(Kolesa.serializer(), s) } catch (e: Exception) { null }
+    fun decode(s: String?): Kolesa? = try { if (s == null) null else KDefaults.upgrade(json.decodeFromString(Kolesa.serializer(), s)) } catch (e: Exception) { null }
 }
 
 object KDefaults {
@@ -92,12 +92,17 @@ object KDefaults {
     fun categories(): List<KCategory> = listOf(
         KCategory("fuel", "Пальне", Group.USE, fuel), KCategory("charge", "Зарядка", Group.USE, charge),
         KCategory("park", "Паркування", Group.USE), KCategory("wash", "Мийка", Group.USE), KCategory("toll", "Платні дороги", Group.USE),
-        KCategory("service", "ТО", Group.SERVICE), KCategory("repair", "Ремонт", Group.SERVICE), KCategory("tires", "Шини", Group.SERVICE),
+        KCategory("service", "ТО", Group.SERVICE), KCategory("repair", "Ремонт", Group.SERVICE), KCategory("tires", "Колеса", Group.SERVICE),
         KCategory("parts", "Запчастини й розхідники", Group.SERVICE),
         KCategory("insurance", "Страхування", Group.MANDATORY), KCategory("tax", "Податки й збори", Group.MANDATORY),
         KCategory("inspect", "Техогляд", Group.MANDATORY), KCategory("fines", "Штрафи", Group.MANDATORY),
         KCategory("buy", "Купівля", Group.OWNERSHIP), KCategory("sell", "Продаж", Group.OWNERSHIP), KCategory("credit", "Кредит/лізинг", Group.OWNERSHIP),
     )
+
+    /** Default names renamed since: a category still named the old way gets the new name; one the owner renamed stays. */
+    private val renamed = mapOf("tires" to ("Шини" to "Колеса"))
+    fun upgrade(k: Kolesa): Kolesa = k.copy(categories = k.categories.map { c ->
+        renamed[c.id]?.takeIf { it.first == c.name }?.let { c.copy(name = it.second) } ?: c })
 
     /** What a vehicle's forms offer: not hidden, meant for its type. */
     fun visible(k: Kolesa, v: Vehicle): List<KCategory> = k.categories.filter { !it.hidden && (it.kinds == null || v.kind in it.kinds) }
@@ -113,5 +118,15 @@ object KRatesNeeded {
         val dates = k.records.filter { it.usdCents == null }.map { it.date } +
             k.vehicles.flatMap { listOfNotNull(it.boughtOn, it.soldOn) }
         return dates.filter { it !in have }.distinct().sorted()
+    }
+}
+
+/** Places typed before («Де»), offered back: this category's first, then the most used; the latest spelling of each. */
+object KPlaces {
+    fun suggest(k: Kolesa, catId: String?): List<String> {
+        val recs = k.records.filter { it.place.isNotBlank() }.sortedByDescending { it.date }
+        return recs.groupBy { it.place.trim().lowercase() }.values
+            .sortedWith(compareBy({ g -> if (catId != null && g.any { it.catId == catId }) 0 else 1 }, { g -> -g.size }, { g -> -(g.first().date.replace("-", "").toLongOrNull() ?: 0) }))
+            .map { it.first().place.trim() }
     }
 }

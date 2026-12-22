@@ -47,6 +47,13 @@ object KOps {
         })
     }
 
+    /** An owner's own category in [group], for every vehicle type; a name already there (any case) adds nothing. */
+    fun addCategory(k: Kolesa, name: String, group: Group, newId: () -> String): Kolesa {
+        val n = name.trim()
+        if (n.isEmpty() || k.categories.any { it.name.equals(n, ignoreCase = true) }) return k
+        return k.copy(categories = k.categories + KCategory("c-${newId()}", n, group))
+    }
+
     fun sell(k: Kolesa, vehicleId: String, date: String, kop: Long?, usdCents: Long?, km: Long?): Kolesa =
         k.copy(vehicles = k.vehicles.map { if (it.id == vehicleId) it.copy(soldOn = date, soldKop = kop, soldUsdCents = usdCents, soldKm = km) else it })
 

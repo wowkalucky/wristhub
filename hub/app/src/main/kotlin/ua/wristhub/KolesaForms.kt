@@ -133,7 +133,14 @@ object KForms {
         box.addView(fuelRow)
 
         val (kmBase, kmValue) = kmWheels(a, ui, box, k, vehicleId, start?.km, "Пробіг, км — необов'язково")
-        val place = field(a, box, "Де (АЗС, СТО…)", start?.place)
+        // «Де» offers the places typed before: this category's first, then the most used.
+        val place = android.widget.AutoCompleteTextView(a).apply {
+            hint = "Де (АЗС, СТО…)"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES; threshold = 1
+            setText(start?.place ?: ""); setTextColor(ui.text)
+            setOnFocusChangeListener { v, has -> if (has && text.isEmpty() && adapter?.count ?: 0 > 0) (v as android.widget.AutoCompleteTextView).showDropDown() }
+            setOnClickListener { if (text.isEmpty() && adapter?.count ?: 0 > 0) showDropDown() }
+        }.also { box.addView(it) }
+        fun places() = place.setAdapter(android.widget.ArrayAdapter(a, android.R.layout.simple_dropdown_item_1line, ua.wristhub.core.kolesa.KPlaces.suggest(k, cat)))
         val note = field(a, box, "Примітка", start?.note)
         // The category is set by the button that opened the form: last, to change only when needed.
         val catB = RemontyForms.wide(ui, box)
@@ -171,6 +178,7 @@ object KForms {
             catB.text = "Категорія: " + (k.categories.firstOrNull { it.id == cat }?.name ?: "—")
             dealB.text = "Домовленість: " + (deal?.let { id -> deals.firstOrNull { it.id == id }?.title } ?: "—")
             dealB.visibility = if (deals.isEmpty()) View.GONE else View.VISIBLE
+            places()
         }
         fun fillMoney() {
             val q = start?.qty?.takeIf { it > 0 }
