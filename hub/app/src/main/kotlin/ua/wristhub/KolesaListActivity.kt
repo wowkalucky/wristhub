@@ -63,7 +63,7 @@ class KolesaListActivity : Activity() {
     private fun records(k: Kolesa) {
         val v = k.vehicles.first { it.id == vid }
         body.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(12), 0, 0)
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(12), 0, 0); isBaselineAligned = false
             addView(ui.pill("+ запис", true, 14f) { KForms.record(this@KolesaListActivity, ui, store, null, vid, null) { show() } }.fit(14f), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) })
             addView(ui.pill("+ пробіг", false, 14f) { KForms.reading(this@KolesaListActivity, ui, store, null, vid) { show() } }.fit(14f), LinearLayout.LayoutParams(0, -2, 1f))
         })
@@ -96,7 +96,7 @@ class KolesaListActivity : Activity() {
         val v = k.vehicles.first { it.id == vid }
         val t = today()
         body.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(12), 0, 0)
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(12), 0, 0); isBaselineAligned = false
             addView(ui.pill("+ операція", true, 14f) { KForms.op(this@KolesaListActivity, ui, store, null, vid) { show() } }.fit(14f), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) })
             addView(ui.pill("Типові…", false, 14f) { KForms.templates(this@KolesaListActivity, store, vid) { show() } }.fit(14f), LinearLayout.LayoutParams(0, -2, 1f))
         })

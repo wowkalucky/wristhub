@@ -186,7 +186,7 @@ object KForms {
         catB.setOnClickListener { pick(a, "Категорія", KDefaults.visible(k, v).map { it.id to it.name }) { cat = it!!; catB.text = "Категорія: " + k.categories.first { c -> c.id == cat }.name } }
         catB.text = "Категорія: " + (k.categories.firstOrNull { it.id == cat }?.name ?: "—")
         caption(ui, box, "Повторювати: кожні … км та/або … місяців (порожньо — разова)")
-        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }.also { box.addView(it) }
+        val row = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }.also { box.addView(it) }
         val everyKm = EditText(a).apply { hint = "км"; inputType = InputType.TYPE_CLASS_NUMBER; op?.everyKm?.let { setText("$it") } }
         val everyM = EditText(a).apply { hint = "міс."; inputType = InputType.TYPE_CLASS_NUMBER; op?.everyMonths?.let { setText("$it") } }
         row.addView(everyKm, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(everyM, LinearLayout.LayoutParams(0, -2, 1f))
@@ -292,8 +292,8 @@ object KForms {
         val box = box(a, ui)
         val name = field(a, box, "Назва (авто, бус, мото…)", veh?.name)
         var kind = veh?.kind ?: Kind.ICE; var fuel = veh?.fuel ?: Fuel.PETROL
-        val kinds = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }.also { box.addView(it) }
-        val fuels = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }.also { box.addView(it) }
+        val kinds = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }.also { box.addView(it) }
+        val fuels = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }.also { box.addView(it) }
         fun paint() {
             kinds.removeAllViews(); fuels.removeAllViews()
             Kind.values().forEach { x -> kinds.addView(ui.pill(KFmt.kindName.getValue(x), x == kind, 13f) { kind = x; paint() }.fit(13f), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4); topMargin = ui.dp(6) }) }
