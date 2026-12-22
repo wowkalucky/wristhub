@@ -56,8 +56,11 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = Ui(this); window.statusBarColor = ui.bg
-        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR), 1)
         build()
+        // After build(): a request still pending (e.g. the activity re-created by a font change) answers at once, into refreshStatus().
+        arrayOf(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+            .filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+            .takeIf { it.isNotEmpty() }?.let { requestPermissions(it.toTypedArray(), 1) }
         Updater.schedule(this)
         TarifyJob.schedule(this)
     }

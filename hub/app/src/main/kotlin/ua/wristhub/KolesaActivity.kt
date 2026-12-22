@@ -118,9 +118,9 @@ class KolesaActivity : Activity() {
         body.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(12), 0, 0)
             val quick = when (v.kind) { Kind.EV -> listOf("charge" to "+ зарядка"); Kind.HYBRID -> listOf("fuel" to "+ пальне", "charge" to "+ зарядка"); else -> listOf("fuel" to "+ заправка") }
-            quick.forEach { (c, n) -> addView(ui.pill(n, true, 14f) { KForms.record(this@KolesaActivity, ui, store, null, v.id, c) { show() } }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) }) }
-            addView(ui.pill("+ витрата", false, 14f) { KForms.record(this@KolesaActivity, ui, store, null, v.id, "service") { show() } }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) })
-            addView(ui.pill("+ пробіг", false, 14f) { KForms.reading(this@KolesaActivity, ui, store, null, v.id) { show() } }, LinearLayout.LayoutParams(0, -2, 1f))
+            quick.forEach { (c, n) -> addView(ui.pill(n, true, 14f) { KForms.record(this@KolesaActivity, ui, store, null, v.id, c) { show() } }.fit(14f), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) }) }
+            addView(ui.pill("+ витрата", false, 14f) { KForms.record(this@KolesaActivity, ui, store, null, v.id, "service") { show() } }.fit(14f), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) })
+            addView(ui.pill("+ пробіг", false, 14f) { KForms.reading(this@KolesaActivity, ui, store, null, v.id) { show() } }.fit(14f), LinearLayout.LayoutParams(0, -2, 1f))
         })
         soon(k, v.id)
         months(k, v.id)
@@ -212,7 +212,7 @@ class KolesaActivity : Activity() {
         body.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(12), 0, 0)
             listOf(KolesaListActivity.RECORDS to "Записи", KolesaListActivity.PLAN to "План", KolesaListActivity.DEALS to "Домовленості").forEach { (m, n) ->
-                addView(ui.pill(n, false, 13f) { KolesaListActivity.open(this@KolesaActivity, m, id) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) })
+                addView(ui.pill(n, false, 13f) { KolesaListActivity.open(this@KolesaActivity, m, id) }.fit(13f), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) })
             }
         })
     }

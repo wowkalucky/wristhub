@@ -73,6 +73,27 @@ object KForms {
         return { d }
     }
 
+    private fun toast(a: Activity, t: String) = android.widget.Toast.makeText(a, t, android.widget.Toast.LENGTH_LONG).show()
+
+    /** The last odometer point on or before [date]: (date, km). */
+    private fun lastPoint(k: Kolesa, vehicleId: String, date: String) = Mileage.points(k, vehicleId).lastOrNull { it.first <= date }
+
+    /**
+     * Odometer wheels for a record: start at its km, else the last known reading. Left as they are, no km is saved
+     * (the same reading on a later day would only slow the speed down); the estimate for today is shown as a hint.
+     */
+    private fun kmWheels(a: Activity, ui: Ui, box: LinearLayout, k: Kolesa, vehicleId: String, start: Long?, caption: String): Pair<Long, () -> Long> {
+        val today = KolesaStore.today().toString()
+        val last = lastPoint(k, vehicleId, today)
+        val base = start ?: last?.second ?: k.vehicles.firstOrNull { it.id == vehicleId }?.buyKm ?: 0L
+        caption(ui, box, caption)
+        val est = Mileage.at(k, vehicleId, today, today)
+        val (view, value) = ui.odometerWheels(a, base, last?.second, "км від ${KFmt.dm(last?.first)}") { v ->
+            if (start == null && v == base) "покрути до показу одометра" + (est?.takeIf { it != base }?.let { " · зараз ≈ ${KFmt.km(it)}" } ?: "") else null }
+        box.addView(view)
+        return base to value
+    }
+
     private fun course(k: Kolesa, date: String) = RateBook(k.rates).let { it.on(date, k.mainRate)?.first ?: it.on(date, RateSource.NBU)?.first }
 
     /**
@@ -92,10 +113,9 @@ object KForms {
         dateButton(a, ui, box, "Дата", date, false) { date = it!! }
         val catB = RemontyForms.wide(ui, box)
         val dealB = RemontyForms.wide(ui, box)
-        caption(ui, box, "Пробіг, км" + (Mileage.at(k, vehicleId, today, today)?.let { " (зараз ≈ ${KFmt.km(it)})" } ?: ""))
-        val km = field(a, box, if (opId != null) "з одометра, необов'язково" else "необов'язково", start?.km?.toString(), InputType.TYPE_CLASS_NUMBER)
+        val (kmBase, kmValue) = kmWheels(a, ui, box, k, vehicleId, start?.km, "Пробіг, км — необов'язково")
         val qtyCap = ui.label("", 12f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) }.also { box.addView(it) }
-        val qty = field(a, box, "необов'язково — для витрати на 100 км", start?.qty?.let { MoneyInput.plain(Math.round(it * 100)) }, money)
+        val qty = field(a, box, "необов'язково", start?.qty?.let { MoneyInput.plain(Math.round(it * 100)) }, money)
         val place = field(a, box, "Де (АЗС, СТО…)", start?.place)
         val note = field(a, box, "Примітка", start?.note)
         val deals = k.deals.filter { it.vehicleId == vehicleId }
@@ -123,10 +143,10 @@ object KForms {
                 else uah.apply { error = "впиши суму в гривнях або в доларах"; requestFocus() }
                 return@setOnClickListener
             }
-            val kmV = km.text.toString().replace(" ", "").toLongOrNull()
+            val kmV = kmValue().takeIf { start?.km != null || it != kmBase }
             val others = k.copy(records = k.records.filter { it.id != rec?.id })
             val w = kmV?.let { KOps.warnKm(others, vehicleId, date, it) }
-            if (w != null && !warned) { warned = true; km.apply { error = "$w — збережи ще раз, якщо так і є"; requestFocus() }; return@setOnClickListener }
+            if (w != null && !warned) { warned = true; toast(a, "Пробіг $w — збережи ще раз, якщо так і є"); return@setOnClickListener }
             val q = num(qty.text.toString())?.takeIf { qty.visibility == View.VISIBLE && it > 0 }
             val nr = Rec(rec?.id ?: newId(), vehicleId, date, am.kop, am.usdCents, cat, kmV, q, place.text.toString().trim(), note.text.toString().trim(), deal, rec?.opId)
             store.update { cur -> if (opId != null) KOps.done(cur, opId, nr) else KOps.saveRecord(cur, nr.copy(opPrevDate = rec?.opPrevDate, opPrevKm = rec?.opPrevKm)) }
@@ -140,22 +160,20 @@ object KForms {
         val box = box(a, ui)
         var date = r?.date ?: today
         dateButton(a, ui, box, "Дата", date, false) { date = it!! }
-        caption(ui, box, "Пробіг, км" + (Mileage.at(k, vehicleId, today, today)?.let { " (зараз ≈ ${KFmt.km(it)})" } ?: ""))
-        val km = field(a, box, "км", r?.km?.toString(), InputType.TYPE_CLASS_NUMBER)
+        val (kmBase, kmValue) = kmWheels(a, ui, box, k, vehicleId, r?.km, "Показ одометра, км")
         val b = dlg(a).setTitle("Пробіг").setView(box).setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
         if (r != null) b.setNeutralButton("Видалити") { _, _ -> store.update { it.copy(readings = it.readings.filter { x -> x.id != r.id }) }; done() }
         val d = b.showStyled()
         var warned = false
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val v = km.text.toString().replace(" ", "").toLongOrNull()
-            if (v == null) { km.apply { error = "впиши пробіг"; requestFocus() }; return@setOnClickListener }
+            val v = kmValue()
+            if (r == null && v == kmBase) { toast(a, "Покрути барабани до показу одометра"); return@setOnClickListener }
             val w = KOps.warnKm(k.copy(readings = k.readings.filter { it.id != r?.id }), vehicleId, date, v)
-            if (w != null && !warned) { warned = true; km.apply { error = "$w — збережи ще раз, якщо так і є"; requestFocus() }; return@setOnClickListener }
+            if (w != null && !warned) { warned = true; toast(a, "Пробіг $w — збережи ще раз, якщо так і є"); return@setOnClickListener }
             val nr = Reading(r?.id ?: newId(), vehicleId, date, v)
             store.update { it.copy(readings = it.readings.filter { x -> x.id != nr.id } + nr) }
             d.dismiss(); done()
         }
-        km.requestFocus()
     }
 
     /** A planned operation: every N km and/or M months from the last time — or a one-off by a date and/or km. */
@@ -278,15 +296,17 @@ object KForms {
         val fuels = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }.also { box.addView(it) }
         fun paint() {
             kinds.removeAllViews(); fuels.removeAllViews()
-            Kind.values().forEach { x -> kinds.addView(ui.pill(KFmt.kindName.getValue(x), x == kind, 13f) { kind = x; paint() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4); topMargin = ui.dp(6) }) }
-            if (kind == Kind.ICE || kind == Kind.HYBRID) Fuel.values().forEach { x -> fuels.addView(ui.pill(KFmt.fuelName.getValue(x), x == fuel, 13f) { fuel = x; paint() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4); topMargin = ui.dp(6) }) }
+            Kind.values().forEach { x -> kinds.addView(ui.pill(KFmt.kindName.getValue(x), x == kind, 13f) { kind = x; paint() }.fit(13f), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4); topMargin = ui.dp(6) }) }
+            if (kind == Kind.ICE || kind == Kind.HYBRID) Fuel.values().forEach { x -> fuels.addView(ui.pill(KFmt.fuelName.getValue(x), x == fuel, 13f) { fuel = x; paint() }.fit(13f), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4); topMargin = ui.dp(6) }) }
         }
         paint()
         caption(ui, box, "Купівля")
         var bought = veh?.boughtOn
         dateButton(a, ui, box, "Дата купівлі", bought, true) { bought = it }
         val (uah, usd) = RemontyForms.twin(a, ui, box, "Ціна — ₴ або $", veh?.buyKop, veh?.buyUsdCents)
-        val km = field(a, box, "Пробіг при купівлі, км", veh?.buyKm?.toString(), InputType.TYPE_CLASS_NUMBER)
+        caption(ui, box, "Пробіг при купівлі, км")
+        val (kmView, kmValue) = ui.odometerWheels(a, veh?.buyKm ?: 0L, null, "км") { v -> if (v == 0L) "не вказано" else KFmt.km(v) }
+        box.addView(kmView)
         var hidden = veh?.hidden ?: false
         if (veh != null) box.addView(LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0)
@@ -307,7 +327,7 @@ object KForms {
             if (price == null) { usd.apply { error = "або гривні, або долари"; requestFocus() }; return@setOnClickListener }
             val f = fuel.takeIf { kind == Kind.ICE || kind == Kind.HYBRID }
             val nv = (veh ?: Vehicle(newId(), n, kind)).copy(name = n, kind = kind, fuel = f, hidden = hidden, boughtOn = bought,
-                buyKop = price.kop, buyUsdCents = price.usdCents, buyKm = km.text.toString().replace(" ", "").toLongOrNull())
+                buyKop = price.kop, buyUsdCents = price.usdCents, buyKm = kmValue().takeIf { it > 0 })
             store.update { it.copy(vehicles = if (veh == null) it.vehicles + nv else it.vehicles.map { x -> if (x.id == nv.id) nv else x }) }
             d.dismiss(); done()
             if (veh == null) onNew(nv.id)
@@ -320,14 +340,17 @@ object KForms {
         var date: String? = veh.soldOn ?: KolesaStore.today().toString()
         dateButton(a, ui, box, "Дата продажу", date, false) { date = it }
         val (uah, usd) = RemontyForms.twin(a, ui, box, "Ціна — ₴ або $", veh.soldKop, veh.soldUsdCents)
-        val km = field(a, box, "Пробіг, км", veh.soldKm?.toString(), InputType.TYPE_CLASS_NUMBER)
+        caption(ui, box, "Пробіг, км")
+        val start = veh.soldKm ?: Mileage.at(store.load(), veh.id, KolesaStore.today().toString(), KolesaStore.today().toString()) ?: 0L
+        val (kmView, kmValue) = ui.odometerWheels(a, start, null, "км") { v -> if (v == 0L) "не вказано" else KFmt.km(v) }
+        box.addView(kmView)
         val b = dlg(a).setTitle("Продаж · ${veh.name}").setView(box).setPositiveButton("Продано", null).setNegativeButton("Скасувати", null)
         if (veh.sold) b.setNeutralButton("Не продано") { _, _ -> store.update { it.copy(vehicles = it.vehicles.map { x -> if (x.id == veh.id) x.copy(soldOn = null, soldKop = null, soldUsdCents = null, soldKm = null) else x }) }; done() }
         val d = b.showStyled()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val p = MoneyInput.oneCurrency(uah.text.toString(), usd.text.toString())
             if (p == null) { usd.apply { error = "або гривні, або долари"; requestFocus() }; return@setOnClickListener }
-            store.update { KOps.sell(it, veh.id, date!!, p.kop, p.usdCents, km.text.toString().replace(" ", "").toLongOrNull()) }
+            store.update { KOps.sell(it, veh.id, date!!, p.kop, p.usdCents, kmValue().takeIf { it > 0 }) }
             d.dismiss(); done()
         }
     }
