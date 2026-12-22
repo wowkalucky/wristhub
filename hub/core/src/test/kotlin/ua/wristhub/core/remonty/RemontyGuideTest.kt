@@ -21,4 +21,9 @@ class RemontyGuideTest {
         val texts = (RemontyGuide.help + BoxesGuide.help).flatMap { listOf(it.title) + it.paragraphs }
         assertFalse(texts.any { it.contains("Viber", ignoreCase = true) }, texts.filter { it.contains("Viber") }.toString())
     }
+
+    @Test fun guideCallsItBudovy() {
+        val text = RemontyGuide.help.flatMap { listOf(it.title) + it.paragraphs }.joinToString(" ")
+        assertTrue("Будови" in text, text); assertFalse("Ремонти" in text || "Ремонтів" in text || "Ремонтах" in text, text)
+    }
 }

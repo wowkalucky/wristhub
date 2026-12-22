@@ -28,7 +28,7 @@ object RFmt {
 }
 
 /**
- * «Ремонти» dashboard: price per m² now → forecast, paid / committed / expected against the budget, the reserve,
+ * «Будови» dashboard: price per m² now → forecast, paid / committed / expected against the budget, the reserve,
  * months, today's rates and the next deal payments. Every ₴ figure has its dollars under it.
  */
 class RemontyActivity : Activity() {
@@ -48,7 +48,7 @@ class RemontyActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(ui.label("←", 26f).apply { setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() } })
             addView(android.widget.ImageView(this@RemontyActivity).apply { setImageResource(R.mipmap.ic_remonty) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { rightMargin = ui.dp(10) })
-            addView(ui.label("Ремонти", 26f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ui.label("Будови", 26f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
             addView(android.widget.ImageView(this@RemontyActivity).apply {
                 setImageResource(R.drawable.ic_share); contentDescription = "Поділитися"
                 setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10)); setOnClickListener { share() }
@@ -310,7 +310,7 @@ class RemontyActivity : Activity() {
 
         todayApprox = approx
         breakdown(into, r, today, rate)
-        if (report) into.addView(ui.label("WristHub · «Ремонти» · станом на ${today.substring(8, 10)}.${today.substring(5, 7)}.${today.substring(0, 4)}", 11.5f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) })
+        if (report) into.addView(ui.label("WristHub · «Будови» · станом на ${today.substring(8, 10)}.${today.substring(5, 7)}.${today.substring(0, 4)}", 11.5f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) })
         if (!report && r.stages.isEmpty() && r.expenses.isEmpty()) {
             into.addView(ui.label("Почни з плану: об'єкти, приміщення й етапи — або просто записуй витрати.", 14f, ui.muted).apply { setPadding(ui.dp(4), ui.dp(16), ui.dp(4), ui.dp(6)) })
             into.addView(ui.pill("Майстер плану", true, 15f) { RemontySettingsActivity.open(this@RemontyActivity, wizard = true) })
@@ -365,7 +365,7 @@ class RemontyActivity : Activity() {
         sheet.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(android.widget.ImageView(this@RemontyActivity).apply { setImageResource(R.mipmap.ic_remonty) }, LinearLayout.LayoutParams(ui.dp(32), ui.dp(32)).apply { rightMargin = ui.dp(8) })
-            addView(ui.label("Ремонти" + (objId?.let { id -> store.load().objects.firstOrNull { it.id == id }?.let { " · ${it.name}" } } ?: ""), 22f, bold = true))
+            addView(ui.label("Будови" + (objId?.let { id -> store.load().objects.firstOrNull { it.id == id }?.let { " · ${it.name}" } } ?: ""), 22f, bold = true))
         })
         val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         build(inner, report = true); sheet.addView(inner)

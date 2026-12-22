@@ -22,7 +22,7 @@ object WatchStatus {
     fun boxes(ctx: Context): WatchState =
         WatchState.decode(ctx.applicationContext.getSharedPreferences(BOXES_FILE, Context.MODE_MULTI_PROCESS).getString("state", null))
 
-    /** «Ремонти»'s link state as its own process (`:build`) last wrote it. */
+    /** «Будови»'s link state as its own process (`:build`) last wrote it. */
     @Suppress("DEPRECATION")
     fun build(ctx: Context): WatchState =
         WatchState.decode(ctx.applicationContext.getSharedPreferences(BUILD_FILE, Context.MODE_MULTI_PROCESS).getString("state", null))
