@@ -60,6 +60,8 @@ object SvitloJob {
             .build()
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("svitlo-calendar", ExistingPeriodicWorkPolicy.KEEP, req)
     }
+
+    fun cancel(ctx: Context) { WorkManager.getInstance(ctx).cancelUniqueWork("svitlo-calendar") }
 }
 
 class SyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {

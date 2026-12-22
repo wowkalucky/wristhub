@@ -27,7 +27,6 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- Phone screen of the Svitlo micro-app; home-screen shortcuts open it directly. -->
@@ -43,9 +42,13 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".SvitloSettingsActivity" android:label="@string/svitlo_label" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".TarifySettingsActivity" android:label="Тарифи" android:exported="false" />
         <activity android:name=".HubSettingsActivity" android:label="Налаштування" android:exported="false" />
         <activity android:name=".SvitloHelpActivity" android:label="Як користуватися" android:exported="false" />
-        <activity android:name=".TarifyActivity" android:label="Тарифи" android:exported="false" />
+        <activity android:name=".TarifyActivity" android:label="Тарифи" android:icon="@mipmap/ic_tarify" android:exported="true">
+            <intent-filter><action android:name="ua.wristhub.TARIFY" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
         <activity android:name=".TarifyHistoryActivity" android:label="Історія цін" android:exported="false" />
         <activity android:name=".BoxActivity" android:label="Бокс" android:exported="false" />
         <!-- «Бокси»: exported only for the pinned home-screen shortcut (opens the hub when the Lab feature is off). -->
@@ -64,10 +67,14 @@
         </activity>
         <activity android:name=".RemontyStagesActivity" android:label="Будови" android:exported="false" />
         <activity android:name=".RemontySettingsActivity" android:label="Будови" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".KolesaActivity" android:label="Колеса" android:icon="@mipmap/ic_kolesa" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".KolesaActivity" android:label="Колеса" android:icon="@mipmap/ic_kolesa" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter><action android:name="ua.wristhub.KOLESA" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
         <activity android:name=".KolesaListActivity" android:label="Колеса" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".KolesaSettingsActivity" android:label="Колеса" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".RemontyActivity" android:label="Будови" android:icon="@mipmap/ic_remonty" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".RemontyActivity" android:label="Будови" android:icon="@mipmap/ic_remonty" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter><action android:name="ua.wristhub.REMONTY" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
 
         <provider
             android:name="androidx.core.content.FileProvider"

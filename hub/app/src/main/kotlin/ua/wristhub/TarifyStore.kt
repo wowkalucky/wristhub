@@ -69,6 +69,8 @@ object TarifyJob {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("tarify-daily", ExistingPeriodicWorkPolicy.KEEP, req)
     }
+
+    fun cancel(ctx: Context) { WorkManager.getInstance(ctx).cancelUniqueWork("tarify-daily") }
 }
 
 class TarifyWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {

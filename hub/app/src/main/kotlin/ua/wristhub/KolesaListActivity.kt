@@ -23,6 +23,7 @@ class KolesaListActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!Lab.guard(this, "kolesa")) return
         ui = Ui(this); window.statusBarColor = ui.bg
         store = KolesaStore(this)
         mode = intent.getStringExtra(EXTRA_MODE) ?: RECORDS

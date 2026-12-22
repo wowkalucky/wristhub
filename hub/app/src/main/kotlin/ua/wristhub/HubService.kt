@@ -33,7 +33,7 @@ class HubService : Service() {
             relay = r
             router = Router(listOf(SvitloModule(PrefsSettingsStore(this)), BoxesModule(PrefsBoxesSource(this))), HubContext(r))
             relink()
-            SvitloJob.schedule(this)
+            if (Lab.on(this, "svitlo")) SvitloJob.schedule(this)
             // The watch comes and goes (Bluetooth, distance): look every 2 minutes, relink when it is back.
             worker.scheduleWithFixedDelay({ tick() }, 2, 2, TimeUnit.MINUTES)
             worker.execute { SvitloJob.run(this) }

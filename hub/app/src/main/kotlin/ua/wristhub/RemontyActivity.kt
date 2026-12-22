@@ -22,8 +22,8 @@ import ua.wristhub.core.remonty.upsert
 
 /** Money as the dashboard says it: «12 345 ₴» big, «$ 274» small under it. */
 object RFmt {
-    fun uah(kop: Long) = Money.uah(kop) + " ₴"
-    fun usd(cents: Long, approx: Boolean = false) = (if (approx) "≈ " else "") + "$ " + Money.uah(cents)
+    fun uah(kop: Long) = Fmt.uah(kop)
+    fun usd(cents: Long, approx: Boolean = false) = (if (approx) "≈ " else "") + Fmt.usd(cents)
     fun usdOf(kop: Long, rate: Double?, approx: Boolean = false) = rate?.let { usd(RateBook.cents(kop, it), approx) } ?: "$ —"
     val sourceName = mapOf(RateSource.NBU to "НБУ", RateSource.IF to "Франківськ", RateSource.KOLOMYIA to "Коломия", RateSource.POLTAVA to "Полтава")
 }
@@ -45,23 +45,17 @@ class RemontyActivity : Activity() {
         store = RemontyStore(this)
         objId = store.objOf(store.load())
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
-        root.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(ui.label("←", 26f).apply { setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() } })
-            addView(android.widget.ImageView(this@RemontyActivity).apply { setImageResource(R.mipmap.ic_remonty) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { rightMargin = ui.dp(10) })
-            addView(ui.label("Будови", 26f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-            addView(android.widget.ImageView(this@RemontyActivity).apply {
-                setImageResource(R.drawable.ic_share); contentDescription = "Поділитися"
-                setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10)); setOnClickListener { share() }
-            }, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
-            addView(ui.label("?", 22f, ui.muted).apply { setPadding(ui.dp(10), ui.dp(4), ui.dp(4), ui.dp(4)); contentDescription = "Інструкція"; setOnClickListener { SvitloHelpActivity.open(this@RemontyActivity, null, SvitloHelpActivity.TOPIC_REMONTY) } })
-            addView(ui.label("⚙", 24f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4)); setOnClickListener { RemontySettingsActivity.open(this@RemontyActivity) } })
-        })
+        val shareIcon = android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_share); contentDescription = "Поділитися"
+            setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10)); setOnClickListener { share() }
+            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card, 22))
+        }
+        root.addView(ui.header(this, R.mipmap.ic_remonty, "Будови", extras = listOf(shareIcon),
+            help = { SvitloHelpActivity.open(this, null, SvitloHelpActivity.TOPIC_REMONTY) }, settings = { RemontySettingsActivity.open(this) }))
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(body)
         setContentView(ui.page(root))
         RatesJob.schedule(this)
-        try { getSystemService(android.content.pm.ShortcutManager::class.java)?.pushDynamicShortcut(RemontyExpensesActivity.addShortcut(this)) } catch (e: Exception) {}
     }
 
     override fun onResume() {

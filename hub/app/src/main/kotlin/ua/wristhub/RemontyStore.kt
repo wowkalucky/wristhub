@@ -96,6 +96,8 @@ object RatesJob {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("remonty-rates", ExistingPeriodicWorkPolicy.KEEP, req)
     }
+
+    fun cancel(ctx: Context) { WorkManager.getInstance(ctx).cancelUniqueWork("remonty-rates") }
 }
 
 class RatesWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {

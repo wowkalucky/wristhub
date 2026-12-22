@@ -35,6 +35,12 @@ class BoxesActivity : Activity() {
     private lateinit var body: LinearLayout
     private var month: YearMonth = YearMonth.now(OutageCalendar.KYIV).minusMonths(1) // the bill usually settled is last month's
     private var busy = false
+    private lateinit var mainPage: android.view.View
+    /** Non-null while the settings page is shown in place of the month (back closes it). */
+    private var closeSettings: (() -> Unit)? = null
+
+    @Deprecated("Back closes the settings page first")
+    override fun onBackPressed() { closeSettings?.invoke() ?: @Suppress("DEPRECATION") super.onBackPressed() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,22 +50,17 @@ class BoxesActivity : Activity() {
         ui = Ui(this); window.statusBarColor = ui.bg
         store = BoxesStore(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
-        root.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(ui.label("←", 26f).apply { setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() } })
-            addView(android.widget.ImageView(this@BoxesActivity).apply { setImageResource(R.mipmap.ic_boxes) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { rightMargin = ui.dp(10) })
-            addView(ui.label("Бокси", 26f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-            // One tap to the garage tab on the month shown here.
-            addView(ui.pill("Гараж", false, 12f) { commitFields(); BoxActivity.openGarage(this@BoxesActivity, key) }.apply {
-                setCompoundDrawablesRelative(getDrawable(R.mipmap.ic_boxes)!!.apply { setBounds(0, 0, ui.dp(20), ui.dp(20)) }, null, null, null)
-                compoundDrawablePadding = ui.dp(2)
-            })
-            addView(ui.label("?", 22f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4)); contentDescription = "Інструкція"; setOnClickListener { SvitloHelpActivity.open(this@BoxesActivity, null, SvitloHelpActivity.TOPIC_BOXES) } })
-            addView(ui.label("⚙", 24f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4)); setOnClickListener { settings() } })
-        })
+        // One tap to the garage tab on the month shown here.
+        val garage = ui.pill("Гараж", false, 12f) { commitFields(); BoxActivity.openGarage(this@BoxesActivity, key) }.apply {
+            setCompoundDrawablesRelative(getDrawable(R.mipmap.ic_boxes)!!.apply { setBounds(0, 0, ui.dp(20), ui.dp(20)) }, null, null, null)
+            compoundDrawablePadding = ui.dp(2); layoutParams = LinearLayout.LayoutParams(-2, -2)
+        }
+        root.addView(ui.header(this, R.mipmap.ic_boxes, "Бокси", extras = listOf(garage),
+            help = { SvitloHelpActivity.open(this, null, SvitloHelpActivity.TOPIC_BOXES) }, settings = { settings() }))
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(body)
-        setContentView(ui.page(root))
+        mainPage = ui.page(root)
+        setContentView(mainPage)
         val l = store.ledger
         // Open the oldest month still waiting to be closed, if any.
         l.months.filter { !it.closed }.minByOrNull { YearMonth.parse(it.month) }?.let { month = YearMonth.parse(it.month) }
@@ -584,7 +585,7 @@ class BoxesActivity : Activity() {
         val sec = BoxesSecrets.open(this)
         if (sec == null) { android.widget.Toast.makeText(this, "Захищене сховище недоступне — кабінет не налаштувати", android.widget.Toast.LENGTH_LONG).show() }
         val l = store.ledger
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(4)); setBackgroundColor(ui.card) }
+        val box = ui.settingsCard("Кабінет і бокси")
         fun field(v: String, hint: String, type: Int) = EditText(this).apply {
             setText(v); this.hint = hint; inputType = type
             setTextColor(ui.text); setHintTextColor(ui.muted); background = ui.round(ui.field, 10); setPadding(ui.dp(12), ui.dp(8), ui.dp(12), ui.dp(8))
@@ -657,14 +658,6 @@ class BoxesActivity : Activity() {
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(14) })
 
         box.addView(ui.label("Відновлена історія: файл JSON з розрахунку минулих місяців. Повторний імпорт замінює лише відновлені місяці.", 13f, ui.muted).apply { setPadding(0, ui.dp(16), 0, ui.dp(4)) })
-        getSystemService(android.content.pm.ShortcutManager::class.java)?.takeIf { it.isRequestPinShortcutSupported }?.let { sm ->
-            box.addView(ui.pill("Ярлик на робочий стіл", false, 13f) {
-                sm.requestPinShortcut(android.content.pm.ShortcutInfo.Builder(this, "boxes-pin")
-                    .setShortLabel("Бокси").setIcon(android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_boxes))
-                    .setIntent(Intent(this, BoxesActivity::class.java).setAction(ACTION).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
-                    .build(), null)
-            }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) } })
-        }
         backup.keptOn()?.let { d -> box.addView(ui.pill("Повернути дані до імпорту ($d)", false, 13f) { backup.undo() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) }) }
         box.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -675,10 +668,17 @@ class BoxesActivity : Activity() {
         box.addView(ui.pill("Імпорт відновленої історії…", false, 13f) {
             startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }, IMPORT)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Налаштування «Боксів»")
-            .setView(android.widget.ScrollView(this).apply { addView(box) })
-            .setPositiveButton("Зберегти") { _, _ ->
+        // A page of its own (like every app's ⚙), not a dialog: header, the settings, Save / Cancel.
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
+        val close = { closeSettings = null; currentFocus?.clearFocus(); setContentView(mainPage) }
+        closeSettings = close
+        page.addView(ui.settingsHeader(this, "Бокси") { close() })
+        page.addView(box)
+        Shortcuts.card(this, ui, page, "boxes")
+        page.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; setPadding(0, ui.dp(14), 0, 0)
+            addView(ui.pill("Скасувати", false, 15f) { close() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(8) })
+            addView(ui.pill("Зберегти", true, 15f) {
                 sec?.let { it.email = email.text.toString().trim(); it.password = pass.text.toString(); it.consumer = consumer.text.toString().trim() }
                 // Saving the login is the user's go-ahead for one new attempt (a lock still waits out its 3 hours).
                 if (store.cabinetFailure == "login") store.cabinetFailure = null
@@ -692,9 +692,10 @@ class BoxesActivity : Activity() {
                 }
                 val rate = loss.text.toString().trim().replace(',', '.').toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
                 store.ledger = store.ledger.copy(boxes = boxes + store.ledger.boxes.filter { it.technical }, mode = mode, lossKwhPerDay = rate)
-                show(); if (store.mayTryCabinet()) fetchCabinet(silent = true)
-            }
-            .setNegativeButton("Скасувати", null).showStyled()
+                close(); show(); if (store.mayTryCabinet()) fetchCabinet(silent = true)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        })
+        setContentView(ui.page(page))
     }
 
     @Deprecated("platform Activity API")
