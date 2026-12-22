@@ -93,7 +93,7 @@ object KForms {
         val catB = RemontyForms.wide(ui, box)
         val dealB = RemontyForms.wide(ui, box)
         caption(ui, box, "Пробіг, км" + (Mileage.at(k, vehicleId, today, today)?.let { " (зараз ≈ ${KFmt.km(it)})" } ?: ""))
-        val km = field(a, box, "необов'язково", start?.km?.toString(), InputType.TYPE_CLASS_NUMBER)
+        val km = field(a, box, if (opId != null) "з одометра, необов'язково" else "необов'язково", start?.km?.toString(), InputType.TYPE_CLASS_NUMBER)
         val qtyCap = ui.label("", 12f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) }.also { box.addView(it) }
         val qty = field(a, box, "необов'язково — для витрати на 100 км", start?.qty?.let { MoneyInput.plain(Math.round(it * 100)) }, money)
         val place = field(a, box, "Де (АЗС, СТО…)", start?.place)
@@ -113,7 +113,7 @@ object KForms {
         val b = dlg(a).setTitle(when { opId != null -> "Виконано: " + k.ops.first { it.id == opId }.title; rec == null -> "Новий запис"; else -> "Запис" })
             .setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
-        if (rec != null) b.setNeutralButton("Видалити") { _, _ -> store.update { it.copy(records = it.records.filter { x -> x.id != rec.id }) }; done() }
+        if (rec != null) b.setNeutralButton("Видалити") { _, _ -> store.update { KOps.removeRecord(it, rec.id) }; done() }
         val d = b.showStyled()
         var warned = false
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -129,7 +129,7 @@ object KForms {
             if (w != null && !warned) { warned = true; km.apply { error = "$w — збережи ще раз, якщо так і є"; requestFocus() }; return@setOnClickListener }
             val q = num(qty.text.toString())?.takeIf { qty.visibility == View.VISIBLE && it > 0 }
             val nr = Rec(rec?.id ?: newId(), vehicleId, date, am.kop, am.usdCents, cat, kmV, q, place.text.toString().trim(), note.text.toString().trim(), deal, rec?.opId)
-            store.update { cur -> if (opId != null) KOps.done(cur, opId, nr) else cur.copy(records = cur.records.filter { it.id != nr.id } + nr) }
+            store.update { cur -> if (opId != null) KOps.done(cur, opId, nr) else KOps.saveRecord(cur, nr.copy(opPrevDate = rec?.opPrevDate, opPrevKm = rec?.opPrevKm)) }
             d.dismiss(); done()
         }
     }

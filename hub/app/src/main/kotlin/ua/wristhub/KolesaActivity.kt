@@ -97,7 +97,8 @@ class KolesaActivity : Activity() {
         val month = Metrics.spent(k, id, t.substring(0, 8) + "01", t)
         body.addView(ui.cardBox().apply {
             val n30 = KForecast.window(k, id, t, 30); val y = KForecast.window(k, id, t, 365)
-            addView(row({ tile(it, "Наступні 30 днів", "≈ " + KFmt.uah(n30), KFmt.usdOf(k, n30, t), ui.accent) }, { tile(it, "Рік уперед", "≈ " + KFmt.uah(y), KFmt.usdOf(k, y, t)) }))
+            fun more(days: Int) = KForecast.unknownIn(k, id, t, days).takeIf { it > 0 }?.let { " · ще $it без суми" } ?: ""
+            addView(row({ tile(it, "Наступні 30 днів", "≈ " + KFmt.uah(n30), KFmt.usdOf(k, n30, t) + more(30), ui.accent) }, { tile(it, "Рік уперед", "≈ " + KFmt.uah(y), KFmt.usdOf(k, y, t) + more(365)) }))
             addView(row({ tile(it, "Цей місяць витрачено", KFmt.uah(month.kop), if (month.noRate > 0) "$ —" else KFmt.usd(month.usdCents)) }))
         })
     }

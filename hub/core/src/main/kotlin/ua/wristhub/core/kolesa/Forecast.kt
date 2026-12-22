@@ -85,6 +85,13 @@ object KForecast {
         return ops + use + pay
     }
 
+    /** Due operations within [days] whose sum is unknown — said next to [window], never counted as 0 silently. */
+    fun unknownIn(k: Kolesa, vehicleId: String?, today: String, days: Int): Int {
+        val end = LocalDate.parse(today).plusDays(days.toLong()).toString()
+        val ids = owned(k, vehicleId).map { it.id }.toSet()
+        return k.ops.filter { it.on && it.vehicleId in ids && opKop(k, it) == null }.sumOf { Dues.next(k, it, today, end).size }
+    }
+
     /** Operations and payments ahead: overdue first, then by date, undated last. */
     fun soon(k: Kolesa, vehicleId: String?, today: String): List<Soon> {
         val ops = Dues.upcoming(k, vehicleId, today).map { Soon.OpDue(it, it.date, it.op.vehicleId, opKop(k, it.op)) }

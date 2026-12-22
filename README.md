@@ -63,7 +63,7 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 | Бокси: phone → watch | every time the watch app is opened (answered from what the phone already knows — the watch never waits for the cabinet) |
 | Будови: rates → phone | daily in the background and on opening if today's is missing: НБУ (missed days backfilled), each object's automatic city (Minfin cash sell, else banks' average); Kolomyia typed in |
 | Колеса: rates → phone | daily in the background: НБУ (missed days and ₴-only record dates backfilled), the chosen city (Minfin) |
-| Колеса: phone → calendar | after every change and daily: the local calendar «Колеса», events moved in place, past ones kept |
+| Колеса: phone → calendar | after every change and daily: the local calendar «Колеса»: an event moves with its forecast; one done ahead of time leaves the calendar |
 | Будови: phone → watch | every time the watch app is opened, from its own phone process (`:build`) while «Будови» is on |
 
 A watch app receives only while it is open (sends to a closed app return 206). The watch shows its last data with «немає зв'язку» when the phone does not answer.

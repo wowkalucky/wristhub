@@ -24,7 +24,7 @@ class OpsTest {
     @Test fun prefillUsesLastAmount() {
         val kk = k.copy(records = listOf(Rec("r", "v", "2026-01-01", 2_500_00, catId = "service", opId = "o")))
         val p = KOps.prefill(kk, "o", "2027-03-10")
-        assertEquals(2_500_00L, p.kop); assertEquals("service", p.catId); assertEquals(14_080L, p.km); assertEquals("o", p.opId)
+        assertEquals(2_500_00L, p.kop); assertEquals("service", p.catId); assertEquals("o", p.opId)
     }
     @Test fun prefillUsesEstimateFirst() =
         assertEquals(3_100_00L, KOps.prefill(k.copy(ops = listOf(oil.copy(estimateKop = 3_100_00))), "o", "2027-03-10").kop)

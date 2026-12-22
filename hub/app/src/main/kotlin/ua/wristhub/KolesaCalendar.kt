@@ -59,7 +59,9 @@ class KolesaCalendar(private val ctx: Context) {
                 if (key.startsWith(KCalendar.PREFIX)) out += KExisting(it.getLong(0), key, it.getLong(2), it.getString(3) ?: "")
             }
         }
-        return out
+        // The earliest reminder of each: a changed «нагадувати за» must reach events already there.
+        return out.map { e -> e.copy(remindMin = cr.query(Reminders.CONTENT_URI, arrayOf(Reminders.MINUTES), "${Reminders.EVENT_ID}=?", arrayOf(e.id.toString()), null)
+            ?.use { c -> var m = -1; while (c.moveToNext()) m = maxOf(m, c.getInt(0)); m.takeIf { it >= 0 } }) }
     }
 
     private fun values(cal: Long, e: KEvent) = ContentValues().apply {

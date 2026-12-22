@@ -28,11 +28,15 @@ data class Vehicle(
 @Serializable
 data class KCategory(val id: String, val name: String, val group: Group, val kinds: Set<Kind>? = null, val hidden: Boolean = false)
 
-/** A spending record: a refuel, a service, a fine… [qty] — litres or kWh; [opId] — the planned operation it completed. */
+/**
+ * A spending record: a refuel, a service, a fine… [qty] — litres or kWh; [opId] — the planned operation it completed,
+ * [opPrevDate]/[opPrevKm] — that operation's reference before, so removing the record takes the operation back.
+ */
 @Serializable
 data class Rec(
     val id: String, val vehicleId: String, val date: String, val kop: Long, val usdCents: Long? = null, val catId: String,
     val km: Long? = null, val qty: Double? = null, val place: String = "", val note: String = "", val dealId: String? = null, val opId: String? = null,
+    val opPrevDate: String? = null, val opPrevKm: Long? = null,
 )
 
 /** An odometer reading with no money. */

@@ -38,10 +38,10 @@ object Templates {
         )
     }
 
-    /** The template as the vehicle's operation, counted from the purchase; a seasonal one from a year before its next 1st of the month. */
+    /** The template as the vehicle's operation, counted from the purchase (or today, with no purchase date); a seasonal one from a year before its next 1st of the month. */
     fun apply(t: Template, v: Vehicle, today: String, newId: () -> String): Op {
         val base = Op(newId(), v.id, t.title, t.catId, t.everyKm, t.everyMonths)
-        val m = t.seasonMonth ?: return base.copy(lastDate = v.boughtOn, lastKm = v.buyKm)
+        val m = t.seasonMonth ?: return base.copy(lastDate = v.boughtOn ?: today, lastKm = v.buyKm)
         val d = LocalDate.parse(today)
         var next = LocalDate.of(d.year, m, 1)
         if (!next.isAfter(d)) next = next.plusYears(1)

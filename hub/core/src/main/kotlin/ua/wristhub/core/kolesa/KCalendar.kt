@@ -7,7 +7,8 @@ import ua.wristhub.core.money.MoneyInput
 import ua.wristhub.core.svitlo.OutageCalendar
 
 data class KEvent(val key: String, val title: String, val startMs: Long, val endMs: Long, val remindMin: Int)
-data class KExisting(val id: Long, val key: String, val startMs: Long, val title: String)
+/** An event already in the calendar; [remindMin] — its earliest reminder, when read. */
+data class KExisting(val id: Long, val key: String, val startMs: Long, val title: String, val remindMin: Int? = null)
 data class KCalOps(val insert: List<KEvent>, val update: List<Pair<Long, KEvent>>, val delete: List<Long>)
 
 /**
@@ -36,11 +37,13 @@ object KCalendar {
             ev("${PREFIX}op:${d.op.id}:$cycle", (if (late) "прострочено · " else "") + "${d.op.title} · ${name[d.op.vehicleId]}$km",
                 date, d.op.remindDays ?: k.remindDays, zone)
         }
+        val seen = HashMap<String, Int>()
         val pays = KForecast.payments(k, null, today).mapNotNull { (deal, p, kop) ->
             val due = p.date ?: return@mapNotNull null
+            val n = seen.merge("${deal.id}:$due", 1, Int::plus)!! // two payments on one day keep two events
             val late = due < today
             val date = (if (late) today else due).takeIf { it <= end } ?: return@mapNotNull null
-            ev("${PREFIX}pay:${deal.id}:$due", (if (late) "прострочено · " else "") + "Платіж: ${deal.title} · ${name[deal.vehicleId]} — ${MoneyInput.uah(kop)} ₴",
+            ev("${PREFIX}pay:${deal.id}:$due" + (if (n > 1) "#$n" else ""), (if (late) "прострочено · " else "") + "Платіж: ${deal.title} · ${name[deal.vehicleId]} — ${MoneyInput.uah(kop)} ₴",
                 date, k.remindDays, zone)
         }
         return ops + pays
@@ -55,7 +58,7 @@ object KCalendar {
             if (have.isNullOrEmpty()) insert += e
             else {
                 val first = have.first()
-                if (first.startMs != e.startMs || first.title != e.title) update += first.id to e
+                if (first.startMs != e.startMs || first.title != e.title || (first.remindMin != null && first.remindMin != e.remindMin)) update += first.id to e
                 have.drop(1).forEach { delete += it.id }
             }
         }
