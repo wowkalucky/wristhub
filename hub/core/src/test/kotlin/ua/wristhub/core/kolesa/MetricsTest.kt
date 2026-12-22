@@ -1,0 +1,60 @@
+package ua.wristhub.core.kolesa
+
+import ua.wristhub.core.money.DayRate
+import ua.wristhub.core.money.RateSource
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class MetricsTest {
+    private val car = Vehicle("v", "Тест-авто", Kind.ICE, Fuel.PETROL, boughtOn = "2025-01-01", buyUsdCents = 10_000_00, buyKm = 10_000)
+    private val rates = listOf(DayRate("2025-01-01", RateSource.NBU, 40.0))
+    private fun fill(i: Int, date: String, km: Long) = Rec("f$i", "v", date, 2_000_00, catId = "fuel", km = km, qty = 40.0)
+
+    @Test fun spentExcludesPurchase() {
+        val k = Kolesa(vehicles = listOf(car), rates = rates, records = listOf(fill(1, "2025-02-01", 10_400),
+            Rec("b", "v", "2025-02-02", 100_000_00, catId = "buy")))
+        assertEquals(SumUsd(2_000_00, 50_00, 0), Metrics.spent(k, "v", null, null))
+    }
+    @Test fun usdOnlyWithoutRateCountsUnknown() {
+        val k = Kolesa(vehicles = listOf(car), records = listOf(Rec("r", "v", "2025-02-01", 1_000_00, catId = "wash")))
+        assertEquals(SumUsd(1_000_00, 0, 1), Metrics.spent(k, "v", null, null))
+    }
+    @Test fun spentInPeriod() {
+        val k = Kolesa(vehicles = listOf(car), rates = rates, records = listOf(fill(1, "2025-02-01", 10_400), fill(2, "2025-03-01", 10_800)))
+        assertEquals(2_000_00L, Metrics.spent(k, "v", "2025-03-01", "2025-03-31").kop)
+    }
+    @Test fun byGroupSplits() {
+        val k = Kolesa(vehicles = listOf(car), rates = rates, records = listOf(fill(1, "2025-02-01", 10_400), Rec("i", "v", "2025-02-01", 4_000_00, catId = "insurance")))
+        val g = Metrics.byGroup(k, "v", null, null)
+        assertEquals(2_000_00L, g[Group.USE]?.kop); assertEquals(4_000_00L, g[Group.MANDATORY]?.kop); assertNull(g[Group.SERVICE])
+    }
+    @Test fun costPerKmNeeds500() {
+        val k = Kolesa(vehicles = listOf(car), rates = rates, records = listOf(fill(1, "2025-02-01", 10_400)))
+        assertNull(Metrics.costPerKmKop(k, "v", "2025-03-01"))
+        val k2 = k.copy(records = k.records + fill(2, "2025-03-01", 11_000))
+        assertEquals(400L, Metrics.costPerKmKop(k2, "v", "2025-03-05")) // 4 000 ₴ / 1 000 km = 4 ₴
+    }
+    @Test fun per100FromQtyOver90Days() {
+        val k = Kolesa(vehicles = listOf(car), rates = rates, records = listOf(fill(1, "2025-02-01", 10_000), fill(2, "2025-02-15", 10_400), fill(3, "2025-03-01", 10_800)))
+        val p = Metrics.per100(k, "v", "2025-03-05")
+        assertEquals(10.0, p.liters); assertNull(p.kwh); assertEquals(500_00L, p.moneyKop)
+    }
+    @Test fun per100HybridSplitsUnits() {
+        val h = car.copy(kind = Kind.HYBRID)
+        val k = Kolesa(vehicles = listOf(h), records = listOf(fill(1, "2025-02-01", 10_000), fill(2, "2025-03-01", 10_800),
+            Rec("c1", "v", "2025-02-02", 300_00, catId = "charge", km = 10_100, qty = 10.0), Rec("c2", "v", "2025-02-20", 300_00, catId = "charge", km = 10_600, qty = 15.0)))
+        val p = Metrics.per100(k, "v", "2025-03-05")
+        assertEquals(5.0, p.liters); assertEquals(3.0, p.kwh) // 40 l / 800 km; 15 kWh / 500 km
+    }
+    @Test fun per100NeedsTwoRecords() = assertNull(Metrics.per100(Kolesa(vehicles = listOf(car), records = listOf(fill(1, "2025-02-01", 10_000))), "v", "2025-03-05").liters)
+    @Test fun ownershipBuyPlusSpentMinusSale() {
+        val sold = car.copy(soldOn = "2027-01-01", soldUsdCents = 7_000_00, soldKm = 50_000)
+        val k = Kolesa(vehicles = listOf(sold), rates = rates + DayRate("2027-01-01", RateSource.NBU, 40.0),
+            records = listOf(Rec("r", "v", "2026-01-01", 40_000_00, 1_000_00, catId = "repair")))
+        val o = Metrics.ownership(k, "v")!!
+        assertEquals(4_000_00L, o.total.usdCents); assertEquals(160_000_00L, o.total.kop); assertEquals(24, o.months)
+        assertEquals(166_67L, o.perMonth.usdCents); assertEquals(40_000L, o.km); assertEquals(400L, o.perKmKop)
+    }
+    @Test fun noOwnershipWhileOwned() = assertNull(Metrics.ownership(Kolesa(vehicles = listOf(car)), "v"))
+}
