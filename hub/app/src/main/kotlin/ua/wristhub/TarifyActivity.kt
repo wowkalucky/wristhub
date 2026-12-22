@@ -178,7 +178,7 @@ class TarifyActivity : Activity() {
         if (m != null) dlg.setNeutralButton("Видалити") { _, _ ->
             val before = store.meters
             store.meters = before.filter { it.id != m.id }; show()
-            Undo.offer(this, ui, "Точку «${m.name}» видалено") { store.meters = before; show() }
+            Undo.offerSnapshot(this, ui, "Точку «${m.name}» видалено", before, { store.meters }, { store.meters = it }) { show() }
         }
         dlg.showStyled()
     }

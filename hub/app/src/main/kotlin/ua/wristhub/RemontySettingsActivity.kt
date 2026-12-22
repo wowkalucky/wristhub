@@ -264,7 +264,7 @@ class RemontySettingsActivity : Activity() {
                 android.widget.Toast.makeText(this, "Спершу перенеси чи видали етапи й витрати цього об'єкта", android.widget.Toast.LENGTH_LONG).show()
             } else {
                 store.update { it.copy(objects = it.objects.filter { x -> x.id != o.id }) }; show()
-                Undo.offer(this, ui, "Об'єкт видалено") { store.save(r); show() }
+                Undo.offerSnapshot(this, ui, "Об'єкт видалено", r, { store.load() }, { store.save(it) }) { show() }
             }
         }
         b.showStyled()

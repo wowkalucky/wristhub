@@ -722,9 +722,9 @@ class BoxesActivity : Activity() {
             describe = { r -> ua.wristhub.core.Backup.boxesFrom(r.body)?.let { (l, _) ->
                 "${l.boxes.count { !it.technical }} боксів, ${l.months.size} місяців, ${l.payments.size} оплат" +
                     (l.months.maxOfOrNull { it.month }?.let { " · останній ${name(it)}" } ?: "") } },
-            replace = { r -> ua.wristhub.core.Backup.boxesFrom(r.body)?.let { (l, cab) -> store.ledger = l; store.cabinet = cab }; show(); BoxesWidget.updateAll(this) },
+            replace = { r -> ua.wristhub.core.Backup.boxesFrom(r.body)?.let { (l, cab) -> store.ledger = l; store.cabinet = cab }; closeSettings?.invoke(); show(); BoxesWidget.updateAll(this) },
             restore = { text -> (ua.wristhub.core.Backup.unwrap(text, "boxes", 1) as? ua.wristhub.core.Backup.Result.Ok)?.let { ok ->
-                ua.wristhub.core.Backup.boxesFrom(ok.body)?.let { (l, cab) -> store.ledger = l; store.cabinet = cab } }; show(); BoxesWidget.updateAll(this) },
+                ua.wristhub.core.Backup.boxesFrom(ok.body)?.let { (l, cab) -> store.ledger = l; store.cabinet = cab } }; closeSettings?.invoke(); show(); BoxesWidget.updateAll(this) },
         )
     }
 

@@ -226,7 +226,7 @@ class RemontyStagesActivity : Activity() {
                         expenses = it.expenses.map { e -> if (e.stageId == s.id) e.copy(stageId = null) else e },
                         deals = it.deals.map { d -> if (d.stageId == s.id) d.copy(stageId = null) else d }) }
                     show()
-                    Undo.offer(this, ui, "Етап видалено — витрати лишились без етапу") { store.save(before); show() }
+                    Undo.offerSnapshot(this, ui, "Етап видалено — витрати лишились без етапу", before, { store.load() }, { store.save(it) }) { show() }
                 }
             }
         }

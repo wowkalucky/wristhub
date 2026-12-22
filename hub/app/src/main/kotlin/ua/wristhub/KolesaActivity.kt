@@ -53,6 +53,7 @@ class KolesaActivity : Activity() {
     private fun quickAdd() {
         val id = intent?.getStringExtra(EXTRA_ADD) ?: return
         intent.removeExtra(EXTRA_ADD)
+        if (store.broken) return
         val v = store.load().vehicles.firstOrNull { it.id == id && !it.sold } ?: return
         store.setVehicle(v.id); show()
         KForms.record(this, ui, store, null, v.id, if (v.kind == Kind.EV) "charge" else "fuel") { show() }

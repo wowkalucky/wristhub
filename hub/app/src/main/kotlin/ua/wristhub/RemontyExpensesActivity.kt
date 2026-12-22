@@ -218,7 +218,7 @@ class RemontyExpensesActivity : Activity() {
             val before = store.load()
             store.update { it.copy(deals = it.deals.filter { x -> x.id != d.id }, expenses = it.expenses.map { e -> if (e.dealId == d.id) e.copy(dealId = null) else e }) }
             show()
-            Undo.offer(this, ui, "Домовленість видалено") { store.save(before); show() }
+            Undo.offerSnapshot(this, ui, "Домовленість видалено", before, { store.load() }, { store.save(it) }) { show() }
         }
         val dlg = b.showStyled()
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -253,7 +253,7 @@ class RemontyExpensesActivity : Activity() {
             .setNegativeButton("Скасувати", null)
         if (p != null) b.setNeutralButton("Видалити") { _, _ ->
             val before = store.load(); savePayment(d, p, null)
-            Undo.offer(this, ui, "Платіж видалено") { store.save(before); show() }
+            Undo.offerSnapshot(this, ui, "Платіж видалено", before, { store.load() }, { store.save(it) }) { show() }
         }
         val dlg = b.showStyled().let { if (p == null) it.keyboard(if (d.totalUsdCents != null) usd else uah) else it }
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -375,7 +375,7 @@ object RemontyForms {
         if (e != null) b.setNeutralButton("Видалити") { _, _ ->
             val before = store.load()
             store.update { it.copy(expenses = it.expenses.filter { x -> x.id != e.id }) }; done()
-            Undo.offer(a, ui, "Витрату видалено") { store.save(before); done() }
+            Undo.offerSnapshot(a, ui, "Витрату видалено", before, { store.load() }, { store.save(it) }) { done() }
         }
         val dlg = b.showStyled().let { if (e == null) it.keyboard(uah) else it }
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {

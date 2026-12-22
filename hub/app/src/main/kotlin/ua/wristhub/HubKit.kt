@@ -51,12 +51,16 @@ fun Ui.settingsCard(title: String): LinearLayout = cardBox().apply { addView(lab
 /** A switched-off app opens from nowhere — shortcut, widget or a screen left on the back stack. */
 fun Lab.guard(a: Activity, key: String): Boolean {
     if (on(a, key)) return true
-    a.startActivity(Intent(a, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    a.startActivity(Intent(a, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) // brings the hub forward, keeps its screens
     a.finish()
     return false
 }
 
-/** Desktop shortcuts: one per app («<app>-pin»), plus quick actions; the WristHub icon's long-press lists the apps that are on. */
+/**
+ * Desktop shortcuts: one per app («<app>-pin»), plus quick actions; the WristHub icon's long-press lists the apps that are on
+ * («launch-<app>»: the old static «svitlo» id may live on as a pinned, immutable shortcut). Each app's screen has its own task
+ * (manifest taskAffinity), so CLEAR_TASK starts that app afresh without touching the hub's open screens.
+ */
 object Shortcuts {
     private data class App(val label: String, val icon: Int, val cls: Class<out Activity>, val action: String)
 
@@ -88,13 +92,17 @@ object Shortcuts {
         return ShortcutInfo.Builder(ctx, id).setShortLabel(short).setLongLabel(long).setIcon(Icon.createWithResource(ctx, a.icon)).setIntent(i).build()
     }
 
+    /** Pinned shortcuts that open nothing any more (a vehicle deleted or sold) — greyed out with a word why; [enable] undoes. */
+    fun disable(ctx: Context, ids: List<String>, why: String) = try { manager(ctx)?.disableShortcuts(ids, why) } catch (e: Exception) {}
+    fun enable(ctx: Context, ids: List<String>) = try { manager(ctx)?.enableShortcuts(ids) } catch (e: Exception) {}
+
     fun pin(ctx: Context, info: ShortcutInfo) { manager(ctx)?.takeIf { it.isRequestPinShortcutSupported }?.requestPinShortcut(info, null) }
 
     /** The long-press list of the WristHub icon: the apps that are on, in the main screen's order. */
     fun refreshLauncher(ctx: Context) {
         val sm = manager(ctx) ?: return
         val keys = HubApps.launcher(Lab.order(ctx), { Lab.on(ctx, it) }, sm.maxShortcutCountPerActivity.coerceIn(1, 4))
-        try { sm.setDynamicShortcuts(keys.map { app(ctx, it, it) }) } catch (e: Exception) { HubLog.add("ярлики: ${e.message}") }
+        try { sm.setDynamicShortcuts(keys.map { app(ctx, it, "launch-$it") }) } catch (e: Exception) { HubLog.add("ярлики: ${e.message}") }
         // Pinned shortcuts of a switched-off app stay on the desktop but open nothing (the app's screen sends back to WristHub).
     }
 
@@ -114,6 +122,18 @@ object Shortcuts {
 object Undo {
     private const val TAG = "undo-bar"
     private const val SHOW_MS = 6_000L
+
+    /**
+     * The usual undo: [before] is the data from just before the delete; it comes back only if nothing changed since
+     * (a record added meanwhile is never lost — the bar then says it cannot go back).
+     */
+    fun <T> offerSnapshot(a: Activity, ui: Ui, text: String, before: T, load: () -> T, save: (T) -> Unit, refresh: () -> Unit) {
+        val after = load()
+        offer(a, ui, text) {
+            if (load() == after) { save(before); refresh() }
+            else android.widget.Toast.makeText(a, "Не повернуто: дані вже змінились після видалення", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
 
     fun offer(a: Activity, ui: Ui, text: String, restore: () -> Unit) {
         val content = a.findViewById<FrameLayout>(android.R.id.content) ?: return

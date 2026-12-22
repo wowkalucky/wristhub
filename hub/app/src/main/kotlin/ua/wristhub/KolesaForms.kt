@@ -239,7 +239,7 @@ object KForms {
             .setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
         if (rec != null) b.setNeutralButton("Видалити") { _, _ -> val before = store.load(); store.update { KOps.removeRecord(it, rec.id) }; done()
-            Undo.offer(a, ui, "Запис видалено") { store.save(before); done() } }
+            Undo.offerSnapshot(a, ui, "Запис видалено", before, { store.load() }, { store.save(it) }) { done() } }
         // A new one starts with the keyboard: fuel and charging at the quantity (the price is usually known), others at the sum.
         // An existing one opens to be read — the keyboard would hide «Видалити».
         val d = b.showStyled().let { if (rec == null) it.keyboard(if (fuelRow.visibility == View.VISIBLE) qty else sum) else it }
@@ -274,7 +274,7 @@ object KForms {
         val (kmBase, kmValue) = kmWheels(a, ui, box, k, vehicleId, r?.km, "Показ одометра, км", date, r?.id)
         val b = dlg(a).setTitle("Пробіг").setView(box).setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
         if (r != null) b.setNeutralButton("Видалити") { _, _ -> val before = store.load(); store.update { it.copy(readings = it.readings.filter { x -> x.id != r.id }) }; done()
-            Undo.offer(a, ui, "Пробіг видалено") { store.save(before); done() } }
+            Undo.offerSnapshot(a, ui, "Пробіг видалено", before, { store.load() }, { store.save(it) }) { done() } }
         val d = b.showStyled()
         var warned = false
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -319,7 +319,7 @@ object KForms {
         val b = dlg(a).setTitle(if (op == null) "Нова операція" else "Операція").setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
         if (op != null) b.setNeutralButton("Видалити") { _, _ -> val before = store.load(); store.update { it.copy(ops = it.ops.filter { x -> x.id != op.id }) }; done()
-            Undo.offer(a, ui, "Операцію видалено") { store.save(before); done() } }
+            Undo.offerSnapshot(a, ui, "Операцію видалено", before, { store.load() }, { store.save(it) }) { done() } }
         val d = b.showStyled()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val t = title.text.toString().trim()
@@ -370,7 +370,7 @@ object KForms {
             .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
         if (deal != null) b.setNeutralButton("Видалити") { _, _ -> val before = store.load()
             store.update { it.copy(deals = it.deals.filter { x -> x.id != deal.id }, records = it.records.map { r -> if (r.dealId == deal.id) r.copy(dealId = null) else r }) }; done()
-            Undo.offer(a, ui, "Домовленість видалено") { store.save(before); done() } }
+            Undo.offerSnapshot(a, ui, "Домовленість видалено", before, { store.load() }, { store.save(it) }) { done() } }
         val d = b.showStyled()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val t = title.text.toString().trim()
@@ -391,7 +391,7 @@ object KForms {
         val (uah, usd) = RemontyForms.twin(a, ui, box, "Сума — ₴ або $", p?.kop, p?.usdCents, focusUsd = deal.totalUsdCents != null)
         val b = dlg(a).setTitle("Платіж · ${deal.title}").setView(box).setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
         if (p != null) b.setNeutralButton("Видалити") { _, _ -> val before = store.load(); save(store, deal, p, null); done()
-            Undo.offer(a, ui, "Платіж видалено") { store.save(before); done() } }
+            Undo.offerSnapshot(a, ui, "Платіж видалено", before, { store.load() }, { store.save(it) }) { done() } }
         val d = b.showStyled().let { if (p == null) it.keyboard(if (deal.totalUsdCents != null) usd else uah) else it }
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val s = MoneyInput.oneCurrency(uah.text.toString(), usd.text.toString())
@@ -433,7 +433,8 @@ object KForms {
         if (veh != null) b.setNeutralButton("Видалити") { _, _ ->
             // At once, with everything of its own — and «Повернути» for a few seconds.
             val before = store.load(); store.update { KOps.removeVehicle(it, veh.id) }; done()
-            Undo.offer(a, ui, "«${veh.name}» видалено") { store.save(before); done() }
+            Shortcuts.disable(a, listOf("kolesa-add-${veh.id}"), "Транспорт видалено")
+            Undo.offerSnapshot(a, ui, "«${veh.name}» видалено", before, { store.load() }, { store.save(it) }) { Shortcuts.enable(a, listOf("kolesa-add-${veh.id}")); done() }
         }
         val d = b.showStyled()
         name.requestFocus()
@@ -462,12 +463,13 @@ object KForms {
         val (kmView, kmValue) = ui.odometerWheels(a, start, null, "км") { v -> if (v == 0L) "не вказано" else KFmt.km(v) }
         box.addView(kmView)
         val b = dlg(a).setTitle("Продаж · ${veh.name}").setView(box).setPositiveButton("Продано", null).setNegativeButton("Скасувати", null)
-        if (veh.sold) b.setNeutralButton("Не продано") { _, _ -> store.update { it.copy(vehicles = it.vehicles.map { x -> if (x.id == veh.id) x.copy(soldOn = null, soldKop = null, soldUsdCents = null, soldKm = null) else x }) }; done() }
+        if (veh.sold) b.setNeutralButton("Не продано") { _, _ -> Shortcuts.enable(a, listOf("kolesa-add-${veh.id}")); store.update { it.copy(vehicles = it.vehicles.map { x -> if (x.id == veh.id) x.copy(soldOn = null, soldKop = null, soldUsdCents = null, soldKm = null) else x }) }; done() }
         val d = b.showStyled().keyboard(uah)
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val p = MoneyInput.oneCurrency(uah.text.toString(), usd.text.toString())
             if (p == null) { usd.apply { error = "або гривні, або долари"; requestFocus() }; return@setOnClickListener }
             store.update { KOps.sell(it, veh.id, date!!, p.kop, p.usdCents, kmValue().takeIf { it > 0 }) }
+            Shortcuts.disable(a, listOf("kolesa-add-${veh.id}"), "Транспорт продано")
             d.dismiss(); done()
         }
     }
