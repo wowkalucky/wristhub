@@ -35,6 +35,14 @@ class KolesaStore(ctx: Context) {
 
     fun load(): Kolesa = KolesaCodec.decode(file.read()) ?: Kolesa()
 
+    /** Replaces everything (import, undo); a broken file is set aside for good. */
+    fun save(k: Kolesa): Boolean {
+        if (broken) File(app.filesDir, "kolesa.json").delete()
+        val ok = file.write(KolesaCodec.encode(k))
+        if (ok) Thread { KolesaCalendar(app).sync() }.start()
+        return ok
+    }
+
     fun update(change: (Kolesa) -> Kolesa): Boolean {
         val ok = file.update { text -> KolesaCodec.encode(change(KolesaCodec.decode(text) ?: Kolesa())) }
         if (ok) Thread { KolesaCalendar(app).sync() }.start()

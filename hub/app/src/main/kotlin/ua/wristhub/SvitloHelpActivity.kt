@@ -31,6 +31,7 @@ class SvitloHelpActivity : Activity() {
         val sections = when (intent.getStringExtra(EXTRA_TOPIC)) {
             TOPIC_BOXES -> ua.wristhub.core.boxes.BoxesGuide.help
             TOPIC_REMONTY -> ua.wristhub.core.remonty.RemontyGuide.help
+            TOPIC_KOLESA -> ua.wristhub.core.kolesa.KolesaGuide.help
             else -> Guide.help
         }
         sections.forEach { sec ->
@@ -68,6 +69,7 @@ class SvitloHelpActivity : Activity() {
         private const val EXTRA_TOPIC = "topic"
         const val TOPIC_BOXES = "boxes"
         const val TOPIC_REMONTY = "remonty"
+        const val TOPIC_KOLESA = "kolesa"
         /** The instruction screen; [topic] = null for Svitlo, [TOPIC_BOXES] for «Бокси». */
         fun open(ctx: Context, sectionId: String?, topic: String? = null) =
             ctx.startActivity(Intent(ctx, SvitloHelpActivity::class.java).apply {

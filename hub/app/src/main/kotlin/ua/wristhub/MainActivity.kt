@@ -17,6 +17,7 @@ class MainActivity : Activity() {
     private var remontyWatchMark: android.widget.ImageView? = null
     private var boxesLine: TextView? = null
     private var remontyLine: TextView? = null
+    private var kolesaLine: TextView? = null
     private lateinit var svitloLine: TextView
     private lateinit var tarifyLine: TextView
     private lateinit var updateLine: TextView
@@ -149,6 +150,22 @@ class MainActivity : Activity() {
             addView(ui.label("›", 26f, ui.muted))
             setOnClickListener { startActivity(Intent(this@MainActivity, RemontyActivity::class.java)) }
         }
+        rows["kolesa"] = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
+            isClickable = true; isFocusable = true
+            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
+            addView(android.widget.ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_kolesa) }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { rightMargin = ui.dp(12) })
+            val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(ui.label("Колеса", 16f, bold = true))
+            kolesaLine = ui.label("", 13f, ui.muted); col.addView(kolesaLine)
+            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(android.widget.ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_flask); contentDescription = "Експериментальний"
+                imageTintList = android.content.res.ColorStateList.valueOf(ui.muted)
+            }, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(10) })
+            addView(ui.label("›", 26f, ui.muted))
+            setOnClickListener { startActivity(Intent(this@MainActivity, KolesaActivity::class.java)) }
+        }
         val shown = appsWanted().also { appsShown = it }
         shown.forEach { k -> rows[k]?.let { apps.addView(it) } }
         if (shown.isEmpty()) apps.addView(ui.label("Усі вимкнено — увімкни потрібні в ⚙ Налаштування.", 13f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
@@ -183,6 +200,15 @@ class MainActivity : Activity() {
                 else -> "${o?.name}: сплачено ${RFmt.uah(t.paidKop)} з ${RFmt.uah(t.forecastKop)}"
             }
         }
+        kolesaLine?.text = KolesaStore(this).let { st -> st.load().let { k ->
+            val id = st.vehicleOf(k); val t = KolesaStore.today().toString()
+            val name = if (id == KolesaStore.ALL) "Усі" else k.vehicles.firstOrNull { it.id == id }?.name
+            when {
+                k.vehicles.isEmpty() -> "додай транспорт"
+                k.vehicles.firstOrNull { it.id == id }?.sold == true -> "$name: продано"
+                else -> "$name · 30 днів ≈ " + KFmt.uah(ua.wristhub.core.kolesa.KForecast.window(k, id.takeIf { it != KolesaStore.ALL }, t, 30))
+            }
+        } }
         boxesLine?.text = BoxesStore(this).let { st ->
             ua.wristhub.core.boxes.OpenMonths.list(st.ledger, st.cabinet, java.time.YearMonth.now(ua.wristhub.core.svitlo.OutageCalendar.KYIV))
                 .firstOrNull()?.let { "${ua.wristhub.core.boxes.Boxes.monthName(it.month)}: ${it.status}" } ?: "усе закрито"
@@ -231,6 +257,7 @@ class MainActivity : Activity() {
         startForegroundService(Intent(this, HubService::class.java).setAction(HubService.ACTION_WAKE))
         if (Lab.on(this, "boxes")) BoxesLinkService.start(this)
         if (Lab.on(this, "remonty")) BuildLinkService.start(this)
+        if (Lab.on(this, "kolesa")) KolesaJob.schedule(this)
         HubLog.listener = { runOnUiThread { refreshStatus() } }
         // Back from «Налаштування»: the apps' order or set may have changed.
         if (appsShown != appsWanted()) build() else refreshStatus()
