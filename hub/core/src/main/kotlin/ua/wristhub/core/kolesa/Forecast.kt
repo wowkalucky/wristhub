@@ -33,7 +33,7 @@ object KForecast {
     private fun paid(k: Kolesa, d: KDeal) = k.records.filter { it.dealId == d.id }.map { Paid(it.date, it.kop, it.usdCents) }
 
     /** Open deal payments of vehicles still owned: (deal, payment, ₴ open); an overdue one counts as today. */
-    private fun payments(k: Kolesa, vehicleId: String?, today: String): List<Triple<KDeal, Planned, Long>> {
+    internal fun payments(k: Kolesa, vehicleId: String?, today: String): List<Triple<KDeal, Planned, Long>> {
         val ids = owned(k, vehicleId).map { it.id }.toSet()
         return k.deals.filter { it.vehicleId in ids }.flatMap { d -> book(k, today).openPlanned(terms(d), paid(k, d)).map { (p, v) -> Triple(d, p, v) } }
     }
