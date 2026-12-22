@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import java.time.LocalDate
 import java.util.UUID
 import ua.wristhub.core.kolesa.Fuel
+import ua.wristhub.core.kolesa.FuelMath
 import ua.wristhub.core.kolesa.KDeal
 import ua.wristhub.core.kolesa.KDefaults
 import ua.wristhub.core.kolesa.KOps
@@ -105,49 +106,136 @@ object KForms {
         val v = k.vehicles.first { it.id == vehicleId }
         val today = KolesaStore.today().toString()
         val start = rec ?: opId?.let { KOps.prefill(k, it, today) }
-        val box = box(a, ui)
-        val (uah, usd) = RemontyForms.twin(a, ui, box, "Сума — ₴ або $ (обидві, якщо платив доларами)", start?.kop?.takeIf { it > 0 }, start?.usdCents)
         var date = start?.date ?: today
         var cat = start?.catId ?: catHint ?: KDefaults.visible(k, v).first().id
         var deal = start?.dealId
-        dateButton(a, ui, box, "Дата", date, false) { date = it!! }
-        val catB = RemontyForms.wide(ui, box)
-        val dealB = RemontyForms.wide(ui, box)
+        // One currency at a time — dollars are rare; a record typed in $ opens in $.
+        var usdMode = rec?.usdCents != null
+        val box = box(a, ui)
+
+        // Sum with the ₴ / $ switch beside it.
+        val sumRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isBaselineAligned = false; setPadding(0, ui.dp(6), 0, 0) }
+        val sum = EditText(a).apply { hint = "Сума"; inputType = money; textSize = 22f }
+        val sign = ui.label("", 20f, ui.muted).apply { setPadding(ui.dp(6), 0, ui.dp(10), 0) }
+        val curUah = ui.pill("₴", !usdMode, 14f) {}; val curUsd = ui.pill("$", usdMode, 14f) {}
+        sumRow.addView(sum, LinearLayout.LayoutParams(0, -2, 1f)); sumRow.addView(sign.apply { text = ""; setPadding(0, 0, ui.dp(8), 0) })
+        sumRow.addView(curUah, LinearLayout.LayoutParams(ui.dp(48), -2).apply { rightMargin = ui.dp(4) }); sumRow.addView(curUsd, LinearLayout.LayoutParams(ui.dp(48), -2))
+        box.addView(sumRow)
+
+        // Price per unit and quantity (fuel, charging): any two of sum / price / quantity give the third.
+        val fuelRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isBaselineAligned = false }
+        val price = EditText(a).apply { hint = "Ціна"; inputType = money }
+        val priceUnit = ui.label("", 14f, ui.muted).apply { setPadding(ui.dp(4), 0, ui.dp(12), 0) }
+        val qty = EditText(a).apply { hint = "Кількість"; inputType = money }
+        val qtyUnit = ui.label("", 14f, ui.muted).apply { setPadding(ui.dp(4), 0, 0, 0) }
+        fuelRow.addView(price, LinearLayout.LayoutParams(0, -2, 1f)); fuelRow.addView(priceUnit)
+        fuelRow.addView(qty, LinearLayout.LayoutParams(0, -2, 1f)); fuelRow.addView(qtyUnit)
+        box.addView(fuelRow)
+
         val (kmBase, kmValue) = kmWheels(a, ui, box, k, vehicleId, start?.km, "Пробіг, км — необов'язково")
-        val qtyCap = ui.label("", 12f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) }.also { box.addView(it) }
-        val qty = field(a, box, "необов'язково", start?.qty?.let { MoneyInput.plain(Math.round(it * 100)) }, money)
         val place = field(a, box, "Де (АЗС, СТО…)", start?.place)
         val note = field(a, box, "Примітка", start?.note)
+        // The category is set by the button that opened the form: last, to change only when needed.
+        val catB = RemontyForms.wide(ui, box)
+        val dealB = RemontyForms.wide(ui, box)
         val deals = k.deals.filter { it.vehicleId == vehicleId }
+
+        var filling = false
+        var order = listOf<FuelMath.Field>()
+        fun setText(e: EditText, t: String) { filling = true; e.setText(t); filling = false }
+        fun shown(kop: Long?, usd: Long?) = (if (usdMode) usd else kop)?.takeIf { it > 0 }?.let { MoneyInput.plain(it) } ?: ""
+        fun recompute() {
+            if (fuelRow.visibility != View.VISIBLE) return
+            val sv = MoneyInput.money(sum.text.toString()); val pv = MoneyInput.money(price.text.toString()); val qv = num(qty.text.toString())?.takeIf { it > 0 }
+            when (FuelMath.toCompute(order)) {
+                FuelMath.Field.SUM -> if (pv != null && qv != null) setText(sum, MoneyInput.plain(FuelMath.sum(pv, qv)))
+                FuelMath.Field.PRICE -> if (sv != null && qv != null) FuelMath.price(sv, qv)?.let { setText(price, MoneyInput.plain(it)) }
+                FuelMath.Field.QTY -> if (sv != null && pv != null) FuelMath.qty(sv, pv)?.let { setText(qty, MoneyInput.plain(Math.round(it * 100))) }
+                null -> {}
+            }
+        }
+        fun watch(e: EditText, f: FuelMath.Field) = e.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(x: CharSequence?, s: Int, c: Int, n: Int) {}
+            override fun onTextChanged(x: CharSequence?, s: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(x: android.text.Editable?) { if (!filling) { order = FuelMath.touch(order, f); recompute() } }
+        })
+        watch(sum, FuelMath.Field.SUM); watch(price, FuelMath.Field.PRICE); watch(qty, FuelMath.Field.QTY)
+
         fun refresh() {
+            val unit = when (cat) { "fuel" -> "л"; "charge" -> "кВт·год"; else -> null }
+            fuelRow.visibility = if (unit == null) View.GONE else View.VISIBLE
+            val cur = if (usdMode) "$" else "₴"
+            priceUnit.text = "$cur/${unit ?: ""}"; qtyUnit.text = unit ?: ""
+            listOf(curUah to !usdMode, curUsd to usdMode).forEach { (p, on) ->
+                p.background = ui.round(if (on) ui.accent else ui.field, 22); p.setTextColor(if (on) android.graphics.Color.BLACK else ui.text) }
             catB.text = "Категорія: " + (k.categories.firstOrNull { it.id == cat }?.name ?: "—")
             dealB.text = "Домовленість: " + (deal?.let { id -> deals.firstOrNull { it.id == id }?.title } ?: "—")
             dealB.visibility = if (deals.isEmpty()) View.GONE else View.VISIBLE
-            val unit = when (cat) { "fuel" -> "л"; "charge" -> "кВт·год"; else -> null }
-            qtyCap.text = "Кількість, ${unit ?: ""}"
-            listOf(qtyCap, qty).forEach { it.visibility = if (unit == null) View.GONE else View.VISIBLE }
         }
+        fun fillMoney() {
+            val q = start?.qty?.takeIf { it > 0 }
+            val sKop = start?.kop?.takeIf { it > 0 }; val sUsd = start?.usdCents
+            setText(sum, shown(sKop, sUsd))
+            setText(qty, q?.let { MoneyInput.plain(Math.round(it * 100)) } ?: "")
+            val base = if (usdMode) sUsd else sKop
+            setText(price, if (base != null && q != null) FuelMath.price(base, q)?.let { MoneyInput.plain(it) } ?: "" else "")
+            order = listOfNotNull(FuelMath.Field.QTY.takeIf { q != null }, FuelMath.Field.SUM.takeIf { base != null })
+        }
+        // (before, after) texts of sum and price at the last switch: switching straight back restores what was typed, not a rounded round trip.
+        var undo: Pair<List<String>, List<String>>? = null
+        fun switchTo(usd: Boolean) {
+            if (usd == usdMode) return
+            val now = listOf(sum.text.toString(), price.text.toString())
+            val back = undo?.takeIf { it.second == now }?.first
+            // Typed sum and price convert at the day's course, so switching keeps what was entered.
+            val c = course(k, date)
+            fun conv(t: String) = MoneyInput.money(t)?.let { x -> c?.let { if (usd) RateBook.cents(x, it) else RateBook.kop(x, it) } }?.let { MoneyInput.plain(it) } ?: ""
+            val next = back ?: now.map(::conv)
+            usdMode = usd
+            setText(sum, next[0]); setText(price, next[1])
+            undo = if (back == null) now to next else null
+            refresh()
+        }
+        curUah.setOnClickListener { switchTo(false) }; curUsd.setOnClickListener { switchTo(true) }
         catB.setOnClickListener { pick(a, "Категорія", KDefaults.visible(k, v).filter { it.id != "sell" }.map { it.id to it.name }) { cat = it!!; refresh() } }
         dealB.setOnClickListener { pick(a, "За домовленістю", listOf(null to "—") + deals.map { it.id to it.title }) { deal = it; deals.firstOrNull { d -> d.id == it }?.let { d -> cat = d.catId }; refresh() } }
-        refresh()
-        val b = dlg(a).setTitle(when { opId != null -> "Виконано: " + k.ops.first { it.id == opId }.title; rec == null -> "Новий запис"; else -> "Запис" })
+        fillMoney(); refresh()
+
+        // Title on the left, the date on the right — tap to change it.
+        val title = when { opId != null -> "Виконано: " + k.ops.first { it.id == opId }.title; rec == null -> "Новий запис"; else -> "Запис" }
+        val dateB = ui.pill(KFmt.dmy(date), false, 14f) {}
+        dateB.setOnClickListener {
+            val x = LocalDate.parse(date)
+            DatePickerDialog(a, { _, y, m, dd -> date = LocalDate.of(y, m + 1, dd).toString(); dateB.text = KFmt.dmy(date) }, x.year, x.monthValue - 1, x.dayOfMonth).show()
+        }
+        val head = LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isBaselineAligned = false
+            setPadding(ui.dp(20), ui.dp(18), ui.dp(16), ui.dp(4))
+            addView(ui.label(title, 20f, ui.text).apply { maxLines = 2 }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(dateB)
+        }
+        val b = dlg(a).setCustomTitle(head)
             .setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
         if (rec != null) b.setNeutralButton("Видалити") { _, _ -> store.update { KOps.removeRecord(it, rec.id) }; done() }
         val d = b.showStyled()
+        sum.requestFocus()
         var warned = false
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val am = MoneyInput.amounts(uah.text.toString(), usd.text.toString(), course(k, date))
-            if (am == null) {
-                if (MoneyInput.money(usd.text.toString()) != null) usd.apply { error = "немає курсу на цю дату — впиши й суму в гривнях"; requestFocus() }
-                else uah.apply { error = "впиши суму в гривнях або в доларах"; requestFocus() }
-                return@setOnClickListener
+            val typed = MoneyInput.money(sum.text.toString())
+            if (typed == null) { sum.apply { error = "впиши суму" + if (fuelRow.visibility == View.VISIBLE) " — або ціну й кількість" else ""; requestFocus() }; return@setOnClickListener }
+            val am = when {
+                !usdMode -> MoneyInput.Amounts(typed, null)
+                // Unchanged dollars of a record keep its own ₴ (typed both, or at that day's course).
+                rec?.usdCents == typed -> MoneyInput.Amounts(rec.kop, typed)
+                else -> MoneyInput.amounts("", sum.text.toString(), course(k, date))
             }
+            if (am == null) { sum.apply { error = "немає курсу на цю дату — перемкни на ₴"; requestFocus() }; return@setOnClickListener }
             val kmV = kmValue().takeIf { start?.km != null || it != kmBase }
             val others = k.copy(records = k.records.filter { it.id != rec?.id })
             val w = kmV?.let { KOps.warnKm(others, vehicleId, date, it) }
             if (w != null && !warned) { warned = true; toast(a, "Пробіг $w — збережи ще раз, якщо так і є"); return@setOnClickListener }
-            val q = num(qty.text.toString())?.takeIf { qty.visibility == View.VISIBLE && it > 0 }
+            val q = num(qty.text.toString())?.takeIf { fuelRow.visibility == View.VISIBLE && it > 0 }
             val nr = Rec(rec?.id ?: newId(), vehicleId, date, am.kop, am.usdCents, cat, kmV, q, place.text.toString().trim(), note.text.toString().trim(), deal, rec?.opId)
             store.update { cur -> if (opId != null) KOps.done(cur, opId, nr) else KOps.saveRecord(cur, nr.copy(opPrevDate = rec?.opPrevDate, opPrevKm = rec?.opPrevKm)) }
             d.dismiss(); done()
