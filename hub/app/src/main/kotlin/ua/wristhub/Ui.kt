@@ -65,6 +65,12 @@ class Ui(private val a: Activity) {
  */
 fun android.app.AlertDialog.Builder.showStyled(): android.app.AlertDialog = show().also { it.paintButtons() }
 
+/** A form that starts with a number: [field] focused and the keyboard open at once. */
+fun android.app.AlertDialog.keyboard(field: View): android.app.AlertDialog = apply {
+    field.requestFocus()
+    window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+}
+
 fun android.app.AlertDialog.paintButtons() {
     val accent = Color.parseColor("#FF7A1A"); val danger = Color.parseColor("#E5484D"); val plain = Color.parseColor("#C9D1DA")
     listOf(android.app.AlertDialog.BUTTON_POSITIVE, android.app.AlertDialog.BUTTON_NEGATIVE, android.app.AlertDialog.BUTTON_NEUTRAL).forEach { id ->

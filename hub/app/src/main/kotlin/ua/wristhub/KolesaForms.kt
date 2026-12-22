@@ -237,10 +237,8 @@ object KForms {
             .setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
         if (rec != null) b.setNeutralButton("Видалити") { _, _ -> store.update { KOps.removeRecord(it, rec.id) }; done() }
-        val d = b.showStyled()
         // Fuel and charging start at the quantity (the price is usually known), with the keyboard open.
-        (if (fuelRow.visibility == View.VISIBLE && rec == null) qty else sum).requestFocus()
-        d.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        val d = b.showStyled().keyboard(if (fuelRow.visibility == View.VISIBLE && rec == null) qty else sum)
         var warned = false
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val typed = MoneyInput.money(sum.text.toString())
@@ -385,7 +383,7 @@ object KForms {
         val (uah, usd) = RemontyForms.twin(a, ui, box, "Сума — ₴ або $", p?.kop, p?.usdCents, focusUsd = deal.totalUsdCents != null)
         val b = dlg(a).setTitle("Платіж · ${deal.title}").setView(box).setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
         if (p != null) b.setNeutralButton("Видалити") { _, _ -> save(store, deal, p, null); done() }
-        val d = b.showStyled()
+        val d = b.showStyled().keyboard(if (deal.totalUsdCents != null) usd else uah)
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val s = MoneyInput.oneCurrency(uah.text.toString(), usd.text.toString())
             if (s == null || (s.kop == null && s.usdCents == null)) { uah.apply { error = "сума в гривнях або в доларах"; requestFocus() }; return@setOnClickListener }
@@ -455,7 +453,7 @@ object KForms {
         box.addView(kmView)
         val b = dlg(a).setTitle("Продаж · ${veh.name}").setView(box).setPositiveButton("Продано", null).setNegativeButton("Скасувати", null)
         if (veh.sold) b.setNeutralButton("Не продано") { _, _ -> store.update { it.copy(vehicles = it.vehicles.map { x -> if (x.id == veh.id) x.copy(soldOn = null, soldKop = null, soldUsdCents = null, soldKm = null) else x }) }; done() }
-        val d = b.showStyled()
+        val d = b.showStyled().keyboard(uah)
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val p = MoneyInput.oneCurrency(uah.text.toString(), usd.text.toString())
             if (p == null) { usd.apply { error = "або гривні, або долари"; requestFocus() }; return@setOnClickListener }
