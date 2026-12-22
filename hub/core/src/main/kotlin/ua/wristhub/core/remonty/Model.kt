@@ -71,15 +71,6 @@ data class Deal(
     val catId: String, val totalKop: Long? = null, val totalUsdCents: Long? = null, val planned: List<Planned> = emptyList(),
 )
 
-@Serializable
-data class Planned(val date: String? = null, val kop: Long? = null, val usdCents: Long? = null)
-
-@Serializable
-enum class RateSource { NBU, IF, KOLOMYIA, POLTAVA }
-
-@Serializable
-data class DayRate(val date: String, val source: RateSource, val rate: Double, val manual: Boolean = false)
-
 /** The plan as fixed by the owner: compared against later. */
 @Serializable
 data class Baseline(val date: String, val objects: List<Obj>, val stages: List<Stage>)

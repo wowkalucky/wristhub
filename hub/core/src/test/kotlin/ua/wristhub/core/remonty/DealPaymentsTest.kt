@@ -1,13 +1,14 @@
 package ua.wristhub.core.remonty
 
+import ua.wristhub.core.money.MoneyInput
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** A deal's sum and its payments are typed in ₴ or in $ — whichever field is filled says which. */
 class OneCurrencyTest {
-    @Test fun hryvnias() = assertEquals(Input.OneSum(1_500_00, null), Input.oneCurrency("1500", ""))
-    @Test fun dollars() = assertEquals(Input.OneSum(null, 2_000_00), Input.oneCurrency(" ", "2000"))
-    @Test fun noneIsEmpty() = assertEquals(Input.OneSum(null, null), Input.oneCurrency("", ""))
+    @Test fun hryvnias() = assertEquals(MoneyInput.OneSum(1_500_00, null), Input.oneCurrency("1500", ""))
+    @Test fun dollars() = assertEquals(MoneyInput.OneSum(null, 2_000_00), Input.oneCurrency(" ", "2000"))
+    @Test fun noneIsEmpty() = assertEquals(MoneyInput.OneSum(null, null), Input.oneCurrency("", ""))
     @Test fun bothIsAmbiguous() = assertEquals(null, Input.oneCurrency("80000", "2000"))
 }
 

@@ -1,5 +1,6 @@
 package ua.wristhub.core.remonty
 
+import ua.wristhub.core.money.MoneyInput
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -19,9 +20,9 @@ class InputTest {
 
 /** An expense typed in ₴, in $, or both: dollars alone are priced at the day's course. */
 class AmountsTest {
-    @Test fun hryvniasOnly() = assertEquals(Input.Amounts(1_500_00, null), Input.amounts("1500", "", 40.0))
-    @Test fun bothAsTyped() = assertEquals(Input.Amounts(80_000_00, 2_000_00), Input.amounts("80000", "2000", 40.0))
-    @Test fun dollarsOnlyAtTheDaysCourse() = assertEquals(Input.Amounts(90_449_40, 2_000_00), Input.amounts("", "2000", 45.2247))
+    @Test fun hryvniasOnly() = assertEquals(MoneyInput.Amounts(1_500_00, null), Input.amounts("1500", "", 40.0))
+    @Test fun bothAsTyped() = assertEquals(MoneyInput.Amounts(80_000_00, 2_000_00), Input.amounts("80000", "2000", 40.0))
+    @Test fun dollarsOnlyAtTheDaysCourse() = assertEquals(MoneyInput.Amounts(90_449_40, 2_000_00), Input.amounts("", "2000", 45.2247))
     @Test fun dollarsWithoutACourse() = assertEquals(null, Input.amounts("", "2000", null))
     @Test fun nothing() = assertEquals(null, Input.amounts("", "", 40.0))
 }

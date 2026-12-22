@@ -62,7 +62,7 @@ object RatesJob {
     fun run(ctx: Context): Boolean = synchronized(lock) {
         val store = RemontyStore(ctx)
         val today = RemontyStore.today()
-        val fetch = RatesFetch(HttpRelay(UrlConnectionTransport(), InMemoryResponseCache()) { System.currentTimeMillis() })
+        val fetch = RatesFetch(HttpRelay(UrlConnectionTransport(), InMemoryResponseCache()) { System.currentTimeMillis() }, "remonty")
         var r = store.load()
         val lastNbu = r.rates.filter { it.source == RateSource.NBU }.maxOfOrNull { it.date }?.let(LocalDate::parse)
         val from = listOfNotNull(lastNbu?.plusDays(1), today.minusDays(31)).maxOrNull() ?: today
