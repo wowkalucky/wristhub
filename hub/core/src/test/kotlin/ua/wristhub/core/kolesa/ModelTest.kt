@@ -69,3 +69,13 @@ class TemplatesTest {
         assertNull(Templates.apply(summer, car, "2027-02-10", ::id).lastKm)
     }
 }
+
+class KRatesNeededTest {
+    @Test fun nbuDatesForUahRecordsWithoutRate() {
+        val k = Kolesa(vehicles = listOf(Vehicle("v", "Т", Kind.EV, boughtOn = "2026-01-05", buyKop = 1_000_000_00)),
+            records = listOf(Rec("a", "v", "2026-02-01", 100_00, catId = "charge"), Rec("b", "v", "2026-02-02", 100_00, 3_00, catId = "charge"),
+                Rec("c", "v", "2026-02-03", 100_00, catId = "charge")),
+            rates = listOf(ua.wristhub.core.money.DayRate("2026-02-03", ua.wristhub.core.money.RateSource.NBU, 40.0)))
+        assertEquals(listOf("2026-01-05", "2026-02-01"), KRatesNeeded.nbuDates(k))
+    }
+}

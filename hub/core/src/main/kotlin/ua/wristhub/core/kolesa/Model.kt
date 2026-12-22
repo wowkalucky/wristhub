@@ -101,3 +101,13 @@ object KDefaults {
     /** Group names as the screens show them. */
     val groupName = mapOf(Group.USE to "Користування", Group.SERVICE to "Обслуговування", Group.MANDATORY to "Обов'язкові", Group.OWNERSHIP to "Володіння")
 }
+
+object KRatesNeeded {
+    /** Dates of ₴-only records and purchases/sales with no НБУ rate of their own — to fetch back. */
+    fun nbuDates(k: Kolesa): List<String> {
+        val have = k.rates.filter { it.source == RateSource.NBU }.map { it.date }.toSet()
+        val dates = k.records.filter { it.usdCents == null }.map { it.date } +
+            k.vehicles.flatMap { listOfNotNull(it.boughtOn, it.soldOn) }
+        return dates.filter { it !in have }.distinct().sorted()
+    }
+}

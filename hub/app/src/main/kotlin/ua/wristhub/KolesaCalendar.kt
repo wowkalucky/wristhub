@@ -1,0 +1,97 @@
+package ua.wristhub
+
+import android.Manifest
+import android.content.ContentValues
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.CalendarContract
+import android.provider.CalendarContract.Calendars
+import android.provider.CalendarContract.Events
+import android.provider.CalendarContract.Reminders
+import java.time.LocalDate
+import ua.wristhub.core.kolesa.KCalendar
+import ua.wristhub.core.kolesa.KEvent
+import ua.wristhub.core.kolesa.KExisting
+import ua.wristhub.core.svitlo.OutageCalendar
+
+/**
+ * The local calendar «Колеса» (its own account, so «Світло»'s lookup never meets it); Huawei Health carries it to the
+ * watch. Mirrors [KCalendar.events]: events move in place, past ones stay. Without the permission it touches nothing.
+ */
+class KolesaCalendar(private val ctx: Context) {
+    private val cr = ctx.contentResolver
+
+    fun hasPermission() = listOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
+        .all { ctx.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    private fun asSync(uri: Uri): Uri = uri.buildUpon()
+        .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
+        .appendQueryParameter(Calendars.ACCOUNT_NAME, ACCOUNT)
+        .appendQueryParameter(Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
+        .build()
+
+    private fun calendarId(create: Boolean): Long? {
+        cr.query(Calendars.CONTENT_URI, arrayOf(Calendars._ID), "${Calendars.ACCOUNT_NAME}=? AND ${Calendars.ACCOUNT_TYPE}=?",
+            arrayOf(ACCOUNT, CalendarContract.ACCOUNT_TYPE_LOCAL), null)?.use { if (it.moveToFirst()) return it.getLong(0) }
+        if (!create) return null
+        val v = ContentValues().apply {
+            put(Calendars.ACCOUNT_NAME, ACCOUNT)
+            put(Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
+            put(Calendars.NAME, "kolesa")
+            put(Calendars.CALENDAR_DISPLAY_NAME, "Колеса")
+            put(Calendars.CALENDAR_COLOR, 0xFF2E9BD6.toInt())
+            put(Calendars.CALENDAR_ACCESS_LEVEL, Calendars.CAL_ACCESS_OWNER)
+            put(Calendars.OWNER_ACCOUNT, ACCOUNT)
+            put(Calendars.VISIBLE, 1)
+            put(Calendars.SYNC_EVENTS, 1)
+            put(Calendars.CALENDAR_TIME_ZONE, OutageCalendar.KYIV.id)
+        }
+        return cr.insert(asSync(Calendars.CONTENT_URI), v)?.lastPathSegment?.toLongOrNull()
+    }
+
+    private fun existing(cal: Long): List<KExisting> {
+        val out = mutableListOf<KExisting>()
+        cr.query(Events.CONTENT_URI, arrayOf(Events._ID, Events.SYNC_DATA1, Events.DTSTART, Events.TITLE),
+            "${Events.CALENDAR_ID}=? AND ${Events.DELETED}=0", arrayOf(cal.toString()), null)?.use {
+            while (it.moveToNext()) {
+                val key = it.getString(1) ?: continue
+                if (key.startsWith(KCalendar.PREFIX)) out += KExisting(it.getLong(0), key, it.getLong(2), it.getString(3) ?: "")
+            }
+        }
+        return out
+    }
+
+    private fun values(cal: Long, e: KEvent) = ContentValues().apply {
+        put(Events.CALENDAR_ID, cal); put(Events.TITLE, e.title); put(Events.DTSTART, e.startMs); put(Events.DTEND, e.endMs)
+        put(Events.EVENT_TIMEZONE, OutageCalendar.KYIV.id); put(Events.SYNC_DATA1, e.key); put(Events.HAS_ALARM, 1)
+    }
+
+    private fun remind(id: Long, e: KEvent) {
+        cr.delete(Reminders.CONTENT_URI, "${Reminders.EVENT_ID}=?", arrayOf(id.toString()))
+        listOf(e.remindMin, 0).distinct().forEach { m ->
+            cr.insert(Reminders.CONTENT_URI, ContentValues().apply { put(Reminders.EVENT_ID, id); put(Reminders.MINUTES, m); put(Reminders.METHOD, Reminders.METHOD_ALERT) })
+        }
+    }
+
+    /** Applies the data to the calendar; returns a status line. */
+    fun sync(): String = synchronized(lock) {
+        if (!hasPermission()) return "немає дозволу на календар"
+        val k = KolesaStore(ctx).load()
+        val desired = KCalendar.events(k, KolesaStore.today().toString())
+        val cal = calendarId(create = desired.isNotEmpty()) ?: return "календар порожній"
+        val todayStart = LocalDate.now(OutageCalendar.KYIV).atStartOfDay(OutageCalendar.KYIV).toInstant().toEpochMilli()
+        val ops = KCalendar.diff(desired, existing(cal), todayStart)
+        ops.delete.forEach { cr.delete(asSync(Uri.withAppendedPath(Events.CONTENT_URI, it.toString())), null, null) }
+        ops.update.forEach { (id, e) -> cr.update(asSync(Uri.withAppendedPath(Events.CONTENT_URI, id.toString())), values(cal, e), null, null); remind(id, e) }
+        ops.insert.forEach { e -> cr.insert(asSync(Events.CONTENT_URI), values(cal, e))?.lastPathSegment?.toLongOrNull()?.let { remind(it, e) } }
+        val s = "календар: +${ops.insert.size}, змінено ${ops.update.size}, прибрано ${ops.delete.size}"
+        if (ops.insert.size + ops.update.size + ops.delete.size > 0) HubLog.add("Колеса: $s")
+        s
+    }
+
+    companion object {
+        const val ACCOUNT = "WristHub Колеса"
+        private val lock = Any()
+    }
+}
