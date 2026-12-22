@@ -734,48 +734,9 @@ class BoxesActivity : Activity() {
         BoxesWidget.updateAll(this) // the month may have been filled in or closed here
     }
 
-    /** Odometer-style wheels, one per digit (sub-meters show up to 6 digits). */
-    /** Odometer wheels at [initial]: rolling a wheel past 9 carries into the next; the difference from [previous] shows live. */
-    private fun readingWheels(initial: Int, previous: Int?): Pair<View, () -> Int> {
-        val digits = 6
-        val diff = ui.label("", 16f, ui.text, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, ui.dp(6), 0, 0) }
-        lateinit var wheels: List<android.widget.NumberPicker>
-        fun value() = wheels.fold(0) { acc, w -> acc * 10 + w.value }
-        fun showDiff() {
-            if (previous == null) { diff.text = ""; return }
-            val d = value() - previous
-            diff.text = "${value()} · " + (if (d >= 0) "+$d" else "$d") + " кВт·год"
-            diff.setTextColor(if (d < 0) ui.warn else ui.text)
-        }
-        fun carry(i: Int, step: Int) {
-            if (i < 0) return
-            val w = wheels[i]
-            val nv = w.value + step
-            w.value = (nv + 10) % 10
-            if (nv > 9) carry(i - 1, 1) else if (nv < 0) carry(i - 1, -1)
-        }
-        wheels = (0 until digits).map { i ->
-            android.widget.NumberPicker(this).apply {
-                minValue = 0; maxValue = 9; wrapSelectorWheel = true
-                value = (initial / Math.pow(10.0, (digits - 1 - i).toDouble()).toInt()) % 10
-                descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                setOnValueChangedListener { _, old, new ->
-                    if (old == 9 && new == 0) carry(i - 1, 1) else if (old == 0 && new == 9) carry(i - 1, -1)
-                    showDiff()
-                }
-            }
-        }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(diff)
-            addView(LinearLayout(this@BoxesActivity).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, ui.dp(4), 0, 0)
-                wheels.forEach { addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
-            })
-        }
-        showDiff()
-        return box to { value() }
-    }
+    /** Odometer-style wheels, one per digit (sub-meters show up to 6 digits); the difference from [previous] shows live. */
+    private fun readingWheels(initial: Int, previous: Int?): Pair<View, () -> Int> =
+        ui.odometerWheels(this, initial.toLong(), previous?.toLong(), "кВт·год").let { (v, f) -> v to { f().toInt() } }
 
     /** A reading on its own (settings: a box's start reading). */
     private fun pickReading(initial: Int, allowNone: Boolean, previous: Int? = null, onPick: (Int?) -> Unit) {

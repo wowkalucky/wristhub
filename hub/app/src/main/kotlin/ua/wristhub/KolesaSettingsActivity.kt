@@ -77,10 +77,10 @@ class KolesaSettingsActivity : Activity() {
         section("Курс долара").apply {
             addView(ui.label("Яким курсом рахувати долари: записи — за курсом свого дня, прогноз — за сьогоднішнім.", 12.5f, ui.muted))
             addView(LinearLayout(this@KolesaSettingsActivity).apply {
-                orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(8), 0, 0)
+                orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(8), 0, 0); isBaselineAligned = false
                 listOf(RateSource.NBU, RateSource.IF, RateSource.POLTAVA).forEach { s ->
                     addView(ui.pill(RFmt.sourceName.getValue(s), k.mainRate == s, 13f) { store.update { it.copy(mainRate = s) }; show()
-                        Thread { KolesaJob.run(this@KolesaSettingsActivity); runOnUiThread { if (!isDestroyed) show() } }.start() },
+                        Thread { KolesaJob.run(this@KolesaSettingsActivity); runOnUiThread { if (!isDestroyed) show() } }.start() }.fit(13f),
                         LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) })
                 }
             })
@@ -98,10 +98,10 @@ class KolesaSettingsActivity : Activity() {
                     if (on && !cal.hasPermission()) requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR), REQ_CAL)
                 })
             })
+            addView(ui.label("Нагадувати за", 15f).apply { setPadding(0, ui.dp(10), 0, 0) })
             addView(LinearLayout(this@KolesaSettingsActivity).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0)
-                addView(ui.label("Нагадувати за", 15f), LinearLayout.LayoutParams(0, -2, 1f))
-                listOf(1, 3, 7, 14).forEach { d -> addView(ui.pill("$d дн.", k.remindDays == d, 13f) { store.update { it.copy(remindDays = d) }; show() }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ui.dp(4) }) }
+                orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(6), 0, 0); isBaselineAligned = false
+                listOf(1, 3, 7, 14).forEach { d -> addView(ui.pill("$d дн.", k.remindDays == d, 13f) { store.update { it.copy(remindDays = d) }; show() }.fit(13f), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) }) }
             })
             if (k.calendar && !cal.hasPermission()) addView(ui.label("немає дозволу на календар — увімкни ще раз", 12.5f, ui.warn))
         }
