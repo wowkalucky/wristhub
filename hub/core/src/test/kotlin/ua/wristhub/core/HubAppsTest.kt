@@ -30,3 +30,9 @@ class HubAppsTest {
         assertEquals("kolesa", HubApps.ordered(listOf("svitlo")).last())
     }
 }
+
+class LauncherShortcutsTest {
+    @Test fun onAppsInOrderUpToMax() =
+        assertEquals(listOf("kolesa", "svitlo", "remonty"), HubApps.launcher(listOf("kolesa", "svitlo", "tarify", "remonty", "boxes"), { it != "tarify" }, 3))
+    @Test fun noneWhenAllOff() = assertEquals(emptyList(), HubApps.launcher(HubApps.ALL, { false }, 4))
+}
