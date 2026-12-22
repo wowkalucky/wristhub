@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * Serves «Ремонти» on the watch (bundle `ua.wristhub.build`) from its own process (`:build`) — one HiWear P2P client per
+ * Serves «Будови» on the watch (bundle `ua.wristhub.build`) from its own process (`:build`) — one HiWear P2P client per
  * process, see [BoxesLinkService]. Reads the data fresh on every request: the UI process writes it.
  */
 class BuildLinkService : Service() {
@@ -22,7 +22,7 @@ class BuildLinkService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(3, Notification.Builder(this, "hub")
-            .setContentTitle("WristHub · Ремонти").setContentText("Зв'язок «Ремонтів» з годинником")
+            .setContentTitle("WristHub · Будови").setContentText("Зв'язок «Будов» з годинником")
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth).setOngoing(true).build(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         if (link == null) {

@@ -11,7 +11,7 @@ import ua.wristhub.core.HubModule
 import ua.wristhub.core.errorPayload
 
 /**
- * «Ремонти» on the watch: one object's summary in about a kilobyte —
+ * «Будови» on the watch: one object's summary in about a kilobyte —
  * {o (name), st ([2 done | 1 under way | 0 ahead] per stage, in schedule order, no «Придбання»),
  *  paid, com, exp, fc (whole ₴), usd (paid, whole $), m2 ([now, forecast] ₴/m², absent without an area),
  *  next ([{d «15.01» or «бер», t, k ₴, a (≈ — stage money, not a fixed payment)}] up to 3)}.
@@ -79,7 +79,7 @@ object RemontyWatch {
     }
 }
 
-/** What the watch's «Ремонти» needs from the phone. */
+/** What the watch's «Будови» needs from the phone. */
 interface RemontySource {
     fun enabled(): Boolean
     fun data(): Remonty

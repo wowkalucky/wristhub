@@ -45,7 +45,7 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 - The same ring with the current state; swipe for tomorrow; cached data with a staleness marker when the phone is unreachable.
 - Gets data from WristHub over Wear Engine P2P messaging (see *Status*).
 
-**Ремонти** (experimental) — plan and track renovation spending across objects (flat, storage room, parking space): stages as work types over rooms with plan/fact dates and dependencies, budgets by category, deals with prepayments, a forecast of what is still to come, price per m² now and forecast. Hryvnia first, dollars always alongside — at the expense's own rate or the day's НБУ / the object's «local» city rate (Ivano-Frankivsk, Poltava automatic; Kolomyia manual). Time analysis per stage, charts in ₴ or $, export/import by object, a dashboard picture to share. A watch app (`ua.wristhub.build`): a stage ring (progress / paid), the expected total in $, price per m², the end month; swipe for money and time.
+**Будови** (formerly «Ремонти», experimental) — plan and track building and renovation spending across objects (flat, storage room, parking space): stages as work types over rooms with plan/fact dates and dependencies, budgets by category, deals with prepayments, a forecast of what is still to come, price per m² now and forecast. Hryvnia first, dollars always alongside — at the expense's own rate or the day's НБУ / the object's «local» city rate (Ivano-Frankivsk, Poltava automatic; Kolomyia manual). Time analysis per stage, charts in ₴ or $, export/import by object, a dashboard picture to share. A watch app (`ua.wristhub.build`): a stage ring (progress / paid), the expected total in $, price per m², the end month; swipe for money and time.
 
 **Бокси on the watch** — the widget's ring; swipe between open months; «оновлено HH:mm».
 
@@ -59,8 +59,8 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 | Бокси: utility cabinet → phone | on opening «Бокси»; in the background only while an open month still has no kWh (from the 1st of the next month), at most every 6 h; none after a wrong password, a 3 h pause after a lock or an error |
 | Бокси: phone → widget | on leaving «Бокси», when cabinet kWh arrive, after reboot, every 30 min |
 | Бокси: phone → watch | every time the watch app is opened (answered from what the phone already knows — the watch never waits for the cabinet) |
-| Ремонти: rates → phone | daily in the background and on opening if today's is missing: НБУ (missed days backfilled), each object's automatic city (Minfin cash sell, else banks' average); Kolomyia typed in |
-| Ремонти: phone → watch | every time the watch app is opened, from its own phone process (`:build`) while «Ремонти» is on |
+| Будови: rates → phone | daily in the background and on opening if today's is missing: НБУ (missed days backfilled), each object's automatic city (Minfin cash sell, else banks' average); Kolomyia typed in |
+| Будови: phone → watch | every time the watch app is opened, from its own phone process (`:build`) while «Будови» is on |
 
 A watch app receives only while it is open (sends to a closed app return 206). The watch shows its last data with «немає зв'язку» when the phone does not answer.
 
@@ -74,7 +74,7 @@ A watch app receives only while it is open (sends to a closed app return 206). T
 | Watch app UI, cache, protocol | ✅ installed and running on a WATCH FIT 4 Pro |
 | Watch ↔ phone link (Wear Engine) | ✅ working (Huawei approved the permission on 2026-12-16) |
 | Бокси: phone, widget, watch app | ✅ working (experimental) |
-| Ремонти: phone, watch app | ✅ working (experimental) |
+| Будови: phone, watch app | ✅ working (experimental) |
 
 Huawei grants Wear Engine per app ID after a manual review (screenshots / UX diagram and a usage period are required for apps not on AppGallery). Until then the watch shows «немає зв’язку» and the calendar path is the way outages reach the wrist.
 

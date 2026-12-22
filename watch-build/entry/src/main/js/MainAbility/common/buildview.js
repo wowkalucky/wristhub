@@ -1,4 +1,4 @@
-// «Ремонти» on the watch, from the hub's remonty.state reply. ES2015 subset only.
+// «Будови» on the watch, from the hub's remonty.state reply. ES2015 subset only.
 //   reply = {off: true} | {o, st: [2|1|0], paid, com, exp, fc, usd, fcu?, m2?: [now, fc], tm?: {f, t, n, e, cur?, nx?, lg?}, next: [{d, t, k, a}]}
 // Every page fills the same fixed text slots a…e and three rows (the lite engine does not refresh hidden or
 // re-created texts reliably); the ring, bars and icons are drawn on the canvas.

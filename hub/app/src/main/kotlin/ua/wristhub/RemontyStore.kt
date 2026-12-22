@@ -23,7 +23,7 @@ import ua.wristhub.core.remonty.upsert
 import ua.wristhub.core.svitlo.OutageCalendar
 
 /**
- * «Ремонти» data: one JSON file, written atomically under a process-wide lock. A file that no longer decodes is kept
+ * «Будови» data: one JSON file, written atomically under a process-wide lock. A file that no longer decodes is kept
  * aside and never overwritten ([broken]) — the screens say so instead of starting from empty.
  */
 class RemontyStore(ctx: Context) {
@@ -33,7 +33,7 @@ class RemontyStore(ctx: Context) {
 
     val broken: Boolean get() { file.read(); return file.broken }
 
-    /** The object «Ремонти» works on — remembered between screens and launches; the first one when none (or gone). */
+    /** The object «Будови» works on — remembered between screens and launches; the first one when none (or gone). */
     fun objOf(r: Remonty): String? = ua.wristhub.core.remonty.RemontyScope.current(r, p.getString("obj", null))
     fun setObj(id: String) = p.edit().putString("obj", id).apply()
 

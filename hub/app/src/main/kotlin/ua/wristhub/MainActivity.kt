@@ -137,7 +137,7 @@ class MainActivity : Activity() {
             background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
             addView(android.widget.ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_remonty) }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { rightMargin = ui.dp(12) })
             val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-            col.addView(ui.label("Ремонти", 16f, bold = true))
+            col.addView(ui.label("Будови", 16f, bold = true))
             remontyLine = ui.label("", 13f, ui.muted); col.addView(remontyLine)
             addView(col, LinearLayout.LayoutParams(0, -2, 1f))
             addView(android.widget.ImageView(this@MainActivity).apply {
@@ -175,7 +175,7 @@ class MainActivity : Activity() {
         boxesWatchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (WatchStatus.boxes(this).problemFor("boxes")) ui.accent else ui.muted)
         remontyWatchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (WatchStatus.build(this).problemFor("remonty")) ui.accent else ui.muted)
         remontyLine?.text = RemontyStore(this).let { st -> st.load().let { r -> st.objOf(r) to r } }.let { (id, r) ->
-            val o = r.objects.firstOrNull { it.id == id } // the object chosen in «Ремонти»
+            val o = r.objects.firstOrNull { it.id == id } // the object chosen in «Будови»
             val t = ua.wristhub.core.remonty.Forecast.totals(r, o?.id, RemontyStore.today().toString())
             when {
                 r.stages.none { !it.capital } && r.expenses.isEmpty() -> "почни з плану"

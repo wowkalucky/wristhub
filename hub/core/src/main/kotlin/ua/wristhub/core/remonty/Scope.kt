@@ -1,6 +1,6 @@
 package ua.wristhub.core.remonty
 
-/** «Ремонти» always works on one object: [current] picks it, [view] is the data as seen from it (read only — writes go to the whole). */
+/** «Будови» always works on one object: [current] picks it, [view] is the data as seen from it (read only — writes go to the whole). */
 object RemontyScope {
     fun current(r: Remonty, saved: String?): String? {
         val tabs = Objects.tabs(r)

@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /*
- * «Ремонти»: renovation plan and spending. Money in kopecks / US cents (Long), rates in ₴ per $ (Double),
+ * «Будови»: renovation plan and spending. Money in kopecks / US cents (Long), rates in ₴ per $ (Double),
  * dates "YYYY-MM-DD". The ₴ amount of an expense is the source of truth; USD is derived (see RateBook).
  */
 

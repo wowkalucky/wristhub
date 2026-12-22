@@ -25,7 +25,7 @@ import ua.wristhub.core.remonty.RateBook
 import ua.wristhub.core.remonty.Remonty
 
 /**
- * «Ремонти»: expenses (filters by category / object / stage / month, totals) or deals (paid / remaining / planned
+ * «Будови»: expenses (filters by category / object / stage / month, totals) or deals (paid / remaining / planned
  * payments). [EXTRA_ADD] opens the expense form straight away — the «+ витрата» shortcut.
  */
 class RemontyExpensesActivity : Activity() {
@@ -270,7 +270,7 @@ class RemontyExpensesActivity : Activity() {
 
         /** «+ витрата» in the launcher's long-press menu of WristHub (and pinnable from settings). */
         fun addShortcut(ctx: Context): android.content.pm.ShortcutInfo = android.content.pm.ShortcutInfo.Builder(ctx, "remonty-add")
-            .setShortLabel("+ витрата").setLongLabel("Ремонти: + витрата")
+            .setShortLabel("+ витрата").setLongLabel("Будови: + витрата")
             .setIcon(android.graphics.drawable.Icon.createWithResource(ctx, R.mipmap.ic_remonty))
             .setIntent(Intent(ctx, RemontyExpensesActivity::class.java).setAction(ACTION_ADD).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK))
             .build()
@@ -280,7 +280,7 @@ class RemontyExpensesActivity : Activity() {
     }
 }
 
-/** The expense form and small parsing helpers, shared by the «Ремонти» screens. */
+/** The expense form and small parsing helpers, shared by the «Будови» screens. */
 object RemontyForms {
     /** "2027-03-01" → «01.03.2027»; null → «без дати». */
     fun dmy(d: String?): String = d?.let { "${it.substring(8, 10)}.${it.substring(5, 7)}.${it.substring(0, 4)}" } ?: "без дати"

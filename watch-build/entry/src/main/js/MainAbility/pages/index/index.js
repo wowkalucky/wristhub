@@ -1,4 +1,4 @@
-// «Ремонти» on the watch: home (stages ring, forecast per m², $ total, end date); swipe ← stages, → money, ↑ time, ↓ next,
+// «Будови» on the watch: home (stages ring, forecast per m², $ total, end date); swipe ← stages, → money, ↑ time, ↓ next,
 // the opposite swipe back. Cached reply first, fresh one on every show. Fixed text slots only (see buildview.js).
 import { createHubLink } from '../../common/hublink.js';
 import { buildPage, go, footer, COLORS } from '../../common/buildview.js';

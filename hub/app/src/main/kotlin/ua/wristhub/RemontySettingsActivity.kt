@@ -25,7 +25,7 @@ import ua.wristhub.core.remonty.Room
 import ua.wristhub.core.remonty.Stage
 
 /**
- * «Ремонти» settings: objects (area, rooms, total budget, reserve), categories, the main rate, backup, the «+ витрата»
+ * «Будови» settings: objects (area, rooms, total budget, reserve), categories, the main rate, backup, the «+ витрата»
  * shortcut, the plan wizard and «Зафіксувати план». [EXTRA_WIZARD] walks the plan steps one by one.
  */
 class RemontySettingsActivity : Activity() {
