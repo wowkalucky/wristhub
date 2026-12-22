@@ -60,6 +60,7 @@ class KolesaSettingsActivity : Activity() {
 
         section("Категорії").apply {
             addView(ui.label("Дотик — перейменувати чи приховати.", 12.5f, ui.muted))
+            addView(ui.pill("+ категорія", false, 13f) { newCategory() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(8); bottomMargin = ui.dp(4) })
             k.categories.forEach { c ->
                 addView(ui.label((if (c.hidden) "○ " else "● ") + c.name, 15f, if (c.hidden) ui.muted else ui.text).apply {
                     setPadding(0, ui.dp(6), 0, ui.dp(2))
@@ -107,6 +108,33 @@ class KolesaSettingsActivity : Activity() {
         }
 
         KolesaBackup.section(this, ui, store, section("Резервна копія")) { show() }
+    }
+
+    /** An own category: name and group; every vehicle type sees it. */
+    private fun newCategory() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }
+        val name = EditText(this).apply { hint = "Назва"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }.also { box.addView(it) }
+        var group = ua.wristhub.core.kolesa.Group.SERVICE
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; setPadding(0, ui.dp(8), 0, 0) }.also { box.addView(it) }
+        val groups = listOf(ua.wristhub.core.kolesa.Group.USE, ua.wristhub.core.kolesa.Group.SERVICE, ua.wristhub.core.kolesa.Group.MANDATORY)
+        fun paint() {
+            row.removeAllViews()
+            groups.forEach { g -> row.addView(ui.pill(ua.wristhub.core.kolesa.KDefaults.groupName.getValue(g), g == group, 13f) { group = g; paint() }.fit(13f),
+                LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) }) }
+        }
+        paint()
+        val d = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Нова категорія").setView(box)
+            .setPositiveButton("Додати", null).setNegativeButton("Скасувати", null).showStyled()
+        name.requestFocus()
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val n = name.text.toString().trim()
+            val k = store.load()
+            when {
+                n.isEmpty() -> name.apply { error = "назва"; requestFocus() }
+                k.categories.any { it.name.equals(n, ignoreCase = true) } -> name.apply { error = "така вже є"; requestFocus() }
+                else -> { store.update { ua.wristhub.core.kolesa.KOps.addCategory(it, n, group, KForms::newId) }; d.dismiss(); show() }
+            }
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

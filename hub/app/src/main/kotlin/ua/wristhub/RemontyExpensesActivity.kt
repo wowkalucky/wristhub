@@ -250,7 +250,7 @@ class RemontyExpensesActivity : Activity() {
             .setPositiveButton("Зберегти", null)
             .setNegativeButton("Скасувати", null)
         if (p != null) b.setNeutralButton("Видалити") { _, _ -> savePayment(d, p, null) }
-        val dlg = b.showStyled()
+        val dlg = b.showStyled().keyboard(if (p == null && d.totalUsdCents != null) usd else uah)
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val sum = Input.oneCurrency(uah.text.toString(), usd.text.toString())
                 ?: run { usd.error = "сума в одній валюті — ₴ або $"; usd.requestFocus(); return@setOnClickListener }
@@ -368,7 +368,7 @@ object RemontyForms {
             .setPositiveButton("Зберегти", null) // handled below: an empty sum keeps the form open
             .setNegativeButton("Скасувати", null)
         if (e != null) b.setNeutralButton("Видалити") { _, _ -> store.update { it.copy(expenses = it.expenses.filter { x -> x.id != e.id }) }; done() }
-        val dlg = b.showStyled()
+        val dlg = b.showStyled().keyboard(uah)
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             // Dollars alone are priced at the day's course (the object's main one, else НБУ) and keep their own rate.
             val book = ua.wristhub.core.remonty.RateBook(all.rates)
