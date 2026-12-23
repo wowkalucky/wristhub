@@ -1,0 +1,57 @@
+package ua.wristhub.core.oseli
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class ForecastTest {
+    private val home = Home("h", "Тестова", Kind.FLAT, listOf(Residents("2026-01", 3), Residents("2027-01", 2)))
+    private var n = 0
+    private fun c(t: String, m: String, uah: Long, qty: Double? = null, price: Long? = null) = Charge("c${n++}", t, m, uah * 100, qty = qty, priceKop = price)
+    private fun o(types: List<CType>, vararg cs: Charge) = Oseli(homes = listOf(home), types = types, charges = cs.toList())
+    private val noPrice: (CType, String) -> Long? = { _, _ -> null }
+
+    @Test fun fixedRepeatsLast() {
+        val net = CType("n", "h", "Інтернет")
+        val e = OForecast.next(o(listOf(net), c("n", "2026-10", 300), c("n", "2026-11", 350)), "h", "2026-11", 3, noPrice)
+        assertEquals(listOf("2026-12", "2027-01", "2027-02"), e.map { it.month })
+        assertTrue(e.all { it.kop == 350_00L })
+    }
+
+    @Test fun perPersonFollowsResidents() {
+        val t = CType("s", "h", "Сміття", basis = Basis.PER_PERSON, rateKop = 4500)
+        val e = OForecast.next(o(listOf(t), c("s", "2026-11", 135)), "h", "2026-11", 3, noPrice)
+        assertEquals(listOf(13500L, 9000L, 9000L), e.map { it.kop })
+    }
+
+    @Test fun meteredYearAgo() {
+        val g = CType("g", "h", "Газ", basis = Basis.METERED, unit = "м³")
+        val cs = (0 until 13).map { java.time.YearMonth.of(2025, 11).plusMonths(it.toLong()).toString() }.map { c("g", it, 100, 10.0, 1000) } +
+            c("g", "2025-12", 0, 110.0, 1000)
+        val e = OForecast.next(o(listOf(g), *cs.toTypedArray()), "h", "2026-11", 1) { _, _ -> 1000L }
+        assertEquals(120_00L * 10, e.single().kop)
+        assertTrue(e.single().why.contains("рік тому"))
+    }
+
+    @Test fun meteredShortHistory() {
+        val g = CType("g", "h", "Газ", basis = Basis.METERED, unit = "м³")
+        val e = OForecast.next(o(listOf(g), c("g", "2026-09", 0, 80.0, 900), c("g", "2026-10", 0, 90.0, 900), c("g", "2026-11", 0, 100.0, 1000)), "h", "2026-11", 1, noPrice)
+        assertEquals(90 * 1000L, e.single().kop)
+    }
+
+    @Test fun irregularYearAverage() {
+        val r = CType("r", "h", "Ремонт техніки", irregular = true)
+        val e = OForecast.next(o(listOf(r), c("r", "2026-03", 1200), c("r", "2026-11", 600)), "h", "2026-11", 1, noPrice)
+        assertEquals(150_00L, e.single().kop)
+    }
+
+    @Test fun hiddenAndEmptySkipped() {
+        val a = CType("a", "h", "А", hidden = true); val b = CType("b", "h", "Б")
+        assertEquals(emptyList(), OForecast.next(o(listOf(a, b), c("a", "2026-11", 1)), "h", "2026-11", 1, noPrice))
+    }
+
+    @Test fun incomeIncludedWithSign() {
+        val i = CType("i", "h", "Оренда (дохід)", sign = Sign.INCOME)
+        assertEquals(-8000_00L, OForecast.next(o(listOf(i), c("i", "2026-11", 8000)), "h", "2026-11", 1, noPrice).single().kop)
+    }
+}
