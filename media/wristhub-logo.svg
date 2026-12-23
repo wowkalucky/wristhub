@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="22 22 64 64" width="512" height="512">
+  <title>WristHub</title>
+  <path fill="#3A4048" d="M44,26 L64,26 L62,33 L46,33 Z"/>
+  <path fill="#3A4048" d="M46,75 L62,75 L64,82 L44,82 Z"/>
+  <path fill="#1E2126" stroke="#FF7A1A" stroke-width="4" d="M42,33 L66,33 A8,8 0 0 1 74,41 L74,67 A8,8 0 0 1 66,75 L42,75 A8,8 0 0 1 34,67 L34,41 A8,8 0 0 1 42,33 Z"/>
+  <path fill="none" stroke="#9AA4AF" stroke-width="2" d="M54,54 L45,45 M54,54 L63,45 M54,54 L54,66"/>
+  <circle cx="45" cy="45" r="3" fill="#9AA4AF"/>
+  <circle cx="63" cy="45" r="3" fill="#9AA4AF"/>
+  <circle cx="54" cy="66" r="3" fill="#9AA4AF"/>
+  <circle cx="54" cy="54" r="5" fill="#FFC940"/>
+</svg>

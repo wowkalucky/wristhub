@@ -71,4 +71,5 @@ dependencies {
     implementation("androidx.work:work-runtime:2.9.1")
     implementation("androidx.security:security-crypto:1.1.0-alpha06") // Бокси: cabinet credentials
     implementation("androidx.core:core:1.13.1") // FileProvider for sharing the report
+    implementation("com.google.android.gms:play-services-auth:21.3.0") // Google Drive backup: authorization for drive.file
 }
