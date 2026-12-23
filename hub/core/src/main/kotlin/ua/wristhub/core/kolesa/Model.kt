@@ -76,7 +76,18 @@ data class Kolesa(
     val calendar: Boolean = true,
     /** Remind this many days before (an operation may say otherwise). */
     val remindDays: Int = 7,
+    /** «Подвійний облік у USD»: null — not decided yet (on when the data already holds dollars), then the owner's switch. */
+    val usd: Boolean? = null,
 )
+
+/** «Подвійний облік у USD» in «Колеса»: off by default; on by itself where dollars were already entered. */
+object KDual {
+    fun on(k: Kolesa): Boolean = k.usd ?: has(k)
+
+    fun has(k: Kolesa): Boolean = k.records.any { it.usdCents != null } ||
+        k.vehicles.any { it.buyUsdCents != null || it.soldUsdCents != null } ||
+        k.deals.any { d -> d.totalUsdCents != null || d.planned.any { it.usdCents != null } }
+}
 
 object KolesaCodec {
     const val VERSION = 1

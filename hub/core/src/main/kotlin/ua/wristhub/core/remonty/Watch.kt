@@ -56,12 +56,16 @@ object RemontyWatch {
                 }
             }
             put("sg", JsonArray(stages.map { st -> JsonArray(listOf(JsonPrimitive(progress(st)), JsonPrimitive((Forecast.paidShare(r, st, today) * 100).toInt()))) }))
-            Forecast.perM2NowUsd(r, objId)?.let { put("m2u", JsonPrimitive(Math.round(it.cents / 100.0))) }
+            // «Подвійний облік у USD» off: no dollars at all — the watch shows hryvnias.
+            val dual = Dual.on(all)
+            if (dual) Forecast.perM2NowUsd(r, objId)?.let { put("m2u", JsonPrimitive(Math.round(it.cents / 100.0))) }
             // The forecast against the object's total budget (none set — not over).
             put("ob", JsonPrimitive(r.objects.firstOrNull()?.budgetKop?.let { t.renovationForecastKop > it } ?: false))
             put("paid", uah(t.paidKop)); put("com", uah(t.committedKop)); put("exp", uah(t.expectedKop)); put("fc", uah(t.forecastKop))
-            put("usd", JsonPrimitive(Math.round(Forecast.paidUsd(r, objId).cents / 100.0)))
-            Forecast.forecastUsd(r, objId, today)?.let { put("fcu", JsonPrimitive(Math.round(it.cents / 100.0))) }
+            if (dual) {
+                put("usd", JsonPrimitive(Math.round(Forecast.paidUsd(r, objId).cents / 100.0)))
+                Forecast.forecastUsd(r, objId, today)?.let { put("fcu", JsonPrimitive(Math.round(it.cents / 100.0))) }
+            }
             if (t.perM2NowKop != null) put("m2", JsonArray(listOf(uah(t.perM2NowKop!!), uah(t.perM2ForecastKop!!))))
             // Time: the span, how far today is into it, what is on now (days left) and next (from when); the longest when finished.
             val tm = Timing.of(all, objId, today)

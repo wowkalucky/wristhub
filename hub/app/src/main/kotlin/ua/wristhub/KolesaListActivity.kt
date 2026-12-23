@@ -44,9 +44,12 @@ class KolesaListActivity : Activity() {
 
     private fun today() = KolesaStore.today().toString()
 
+    private var dual = false
+
     private fun show() {
         body.removeAllViews()
         val k = store.load()
+        dual = ua.wristhub.core.kolesa.KDual.on(k)
         if (k.vehicles.none { it.id == vid }) { finish(); return }
         when (mode) { PLAN -> plan(k); DEALS -> deals(k); else -> records(k) }
     }
@@ -83,13 +86,13 @@ class KolesaListActivity : Activity() {
                     when (x) {
                         is ua.wristhub.core.kolesa.Rec -> addView(line("${KFmt.dm(x.date)} · ${cats[x.catId] ?: x.catId}" + (x.opId?.let { id -> k.ops.firstOrNull { it.id == id }?.let { " · ${it.title}" } } ?: ""),
                             listOfNotNull(x.km?.let { KFmt.km(it) }, x.qty?.let { q -> KFmt.dec(q, 1) + if (x.catId == "charge") " кВт·год" else " л" }, x.place.takeIf { it.isNotEmpty() }, x.note.takeIf { it.isNotEmpty() }).joinToString(" · "),
-                            KFmt.uah(x.kop) + (x.usdCents?.let { "\n" + KFmt.usd(it) } ?: "")) { KForms.record(this@KolesaListActivity, ui, store, x, vid, null) { show() } })
+                            KFmt.uah(x.kop) + (x.usdCents?.takeIf { dual }?.let { "\n" + KFmt.usd(it) } ?: "")) { KForms.record(this@KolesaListActivity, ui, store, x, vid, null) { show() } })
                         is ua.wristhub.core.kolesa.Reading -> addView(line("${KFmt.dm(x.date)} · пробіг", KFmt.km(x.km), null, ui.muted) { KForms.reading(this@KolesaListActivity, ui, store, x, vid) { show() } })
                     }
                 }
             })
         }
-        v.boughtOn?.let { body.addView(ui.label("Куплено ${KFmt.dmy(it)}" + (v.buyUsdCents?.let { c -> " за ${KFmt.usd(c)}" } ?: v.buyKop?.let { c -> " за ${KFmt.uah(c)}" } ?: "") +
+        v.boughtOn?.let { body.addView(ui.label("Куплено ${KFmt.dmy(it)}" + (v.buyUsdCents?.takeIf { dual }?.let { c -> " за ${KFmt.usd(c)}" } ?: v.buyKop?.let { c -> " за ${KFmt.uah(c)}" } ?: "") +
             (v.buyKm?.let { " · ${KFmt.km(it)}" } ?: ""), 13f, ui.muted).apply { setPadding(0, ui.dp(12), 0, 0) }) }
     }
 
@@ -131,12 +134,12 @@ class KolesaListActivity : Activity() {
             body.addView(ui.cardBox().apply {
                 addView(line(d.title + (d.party.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""),
                     "сплачено ${KFmt.uah(paid.sumOf { it.kop })} · залишок " + (book.remaining(terms, paid)?.let { KFmt.uah(it) } ?: "—"),
-                    d.totalUsdCents?.let { KFmt.usd(it) } ?: d.totalKop?.let { KFmt.uah(it) }) { KForms.deal(this@KolesaListActivity, ui, store, d, vid) { show() } })
+                    d.totalUsdCents?.takeIf { dual }?.let { KFmt.usd(it) } ?: d.totalKop?.let { KFmt.uah(it) } ?: book.remaining(terms, paid)?.let { "≈ " + KFmt.uah(it + paid.sumOf { x -> x.kop }) }) { KForms.deal(this@KolesaListActivity, ui, store, d, vid) { show() } })
                 val open = book.openPlanned(terms, paid).map { it.first }.toSet()
                 d.planned.forEach { p ->
                     val late = p in open && p.date != null && p.date!! < t
                     addView(line("  ${KFmt.dmy(p.date)}" + when { p !in open -> " · сплачено"; late -> " · прострочено"; else -> "" },
-                        "", p.usdCents?.let { KFmt.usd(it) } ?: p.kop?.let { KFmt.uah(it) }, if (late) ui.warn else if (p in open) ui.text else ui.muted) {
+                        "", p.usdCents?.takeIf { dual }?.let { KFmt.usd(it) } ?: KFmt.uah(book.plannedKop(p)), if (late) ui.warn else if (p in open) ui.text else ui.muted) {
                         KForms.payment(this@KolesaListActivity, ui, store, d, p) { show() } })
                 }
                 book.warning(terms, paid)?.let { addView(ui.label(it, 12.5f, ui.warn)) }

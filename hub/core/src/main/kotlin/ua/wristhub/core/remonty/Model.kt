@@ -24,6 +24,8 @@ data class Remonty(
     val includeCapital: Boolean = false,
     /** «Приховати бюджет»: budget and reserve stay counted but are left off the screens and the shared picture. */
     val hideBudget: Boolean = false,
+    /** «Подвійний облік у USD»: null — not decided yet (on when the data already holds dollars), then the owner's switch. */
+    val usd: Boolean? = null,
 )
 
 /** A place being renovated: квартира, комора, паркомісце… [budgetKop]: optional top-down total; [reserveKop]: the cushion. */

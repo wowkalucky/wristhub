@@ -188,3 +188,26 @@ fun Ui.legend(a: Activity, items: List<LegendItem>, columns: Int = 2, notes: Lis
     }
     notes.forEach { addView(label(it, 11.5f, muted).apply { setPadding(0, dp(4), 0, 0) }) }
 }
+
+/**
+ * The «Подвійний облік у USD» switch of an app's ⚙: on, dollars stand beside hryvnias and the rates come from «Курси» —
+ * switched off «Курси» are offered to turn on. [set] stores the choice.
+ */
+fun Ui.dualUsdCard(a: Activity, on: Boolean, set: (Boolean) -> Unit, refresh: () -> Unit): LinearLayout = settingsCard("Подвійний облік у USD").apply {
+    addView(LinearLayout(a).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        addView(label("Долари поруч з гривнями", 15f), LinearLayout.LayoutParams(0, -2, 1f))
+        addView(switch(on) { v ->
+            set(v)
+            if (v && !Lab.on(a, "kursy")) android.app.AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Увімкнути «Курси»?")
+                .setMessage("Подвійний облік бере курси з «Курсів»: там видно НБУ й міста, їхню історію.")
+                .setPositiveButton("Увімкнути") { _, _ -> Lab.set(a, "kursy", true); KursyJob.schedule(a); Shortcuts.refreshLauncher(a); refresh() }
+                .setNegativeButton("Пізніше", null).showStyled()
+            KursyJob.schedule(a)
+            refresh()
+        })
+    })
+    addView(label(if (on) "Під кожною сумою — долари, графіки в ₴ чи $, домовленості й купівля в $. Курс — з «Курсів»."
+        else "Лише гривні. Увімкни — і з'являться долари поруч, перемикач ₴/$ і курс. Внесені раніше долари не зникають — лише не показуються.", 12.5f, muted).apply { setPadding(0, dp(6), 0, 0) })
+}

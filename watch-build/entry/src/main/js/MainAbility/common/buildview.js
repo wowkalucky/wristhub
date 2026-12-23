@@ -108,7 +108,7 @@ export function buildPage(reply, page) {
   }
   if (page === 'money') {
     var fc = reply.fc || 0;
-    v.a = 'сплачено'; v.b = money(reply.paid || 0); v.c = 'грн · $ ' + group(reply.usd || 0);
+    v.a = 'сплачено'; v.b = money(reply.paid || 0); v.c = typeof reply.usd === 'number' ? 'грн · $ ' + group(reply.usd) : 'грн';
     v.d = 'прогноз ' + money(fc);
     v.bar = fc > 0 ? [(reply.paid || 0) / fc, (reply.com || 0) / fc, (reply.exp || 0) / fc] : [0, 0, 0];
     v.e = reply.m2 ? 'м² ' + group(reply.m2[0]) + ' → ' + group(reply.m2[1]) : '';
