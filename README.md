@@ -51,6 +51,8 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 
 **Курси** (experimental) — the dollar today at a glance: the official НБУ rate and the cash rate in cities (Ivano-Frankivsk, Poltava, Kharkiv — from Minfin, automatic; Kolomyia typed in), the change since the previous day, and each source's history (30 days / 90 days / a year). One shared store of day rates that «Будови» and «Колеса» read from; one daily job.
 
+**Резервні копії** (⚙ → «Резервні копії») — a daily backup of every micro-app's data and the hub settings to the user's own Google Drive: one file `wristhub-YYYY-MM-DD.json` in a «WristHub» folder (scope `drive.file` — the app sees only what it created), 7 daily / 4 weekly / 6 monthly copies kept, a copy is skipped when nothing changed. Restore from any date with a choice of apps and «Повернути як було»; on a new phone, after sign-in, WristHub offers the newest copy. Passwords (the «Бокси» cabinet login) never go into a copy. Each app's own export/import («Поділитися») stays as well.
+
 **Бокси on the watch** — the widget's ring; swipe between open months; «оновлено HH:mm».
 
 ### How fresh the data is
@@ -139,6 +141,10 @@ Watch app: open `watch/` in DevEco Studio, set up signing (File → Project Stru
 Add a `## 0.3.0` section to [`CHANGELOG.md`](CHANGELOG.md), commit, then `./release.sh 0.3.0`: it runs the tests, builds the signed release APK locally, bumps `hub/version.properties`, tags `v0.3.0`, pushes and creates a GitHub Release with `wristhub-0.3.0.apk` and that changelog section as the notes. The update card shows the notes before installing, and after an update WristHub shows «Оновлено до 0.3.0» with what changed (the changelog ships inside the APK).
 
 Installed phones check the latest GitHub Release once a day and show a notification; the main screen has «Перевірити / Оновити». The APK is downloaded only from `github.com`, checked to be `ua.wristhub` with a higher version code, and installed through the system installer (Android always asks the user to confirm; the first time it also asks to allow installs from WristHub). Updates work only between APKs signed with the same key. [Obtainium](https://github.com/ImranR98/Obtainium) pointed at this repository works as well.
+
+### Google Drive backup in your own build
+
+The Drive backup signs in through Google Play Services with an Android OAuth client bound to the package `ua.wristhub` and the APK's signing certificate — nothing secret lives in the repository. A build signed with another key needs its own registration: a Google Cloud project with the Drive API on, an OAuth consent screen with the single scope `https://www.googleapis.com/auth/drive.file` (non-sensitive — no Google verification, can be published straight to production), and an *Android* OAuth client with your package name and SHA-1 (one for the release key, one for the debug key).
 
 ### Running it with your own watch
 

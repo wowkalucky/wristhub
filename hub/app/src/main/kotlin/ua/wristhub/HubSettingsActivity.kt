@@ -81,6 +81,12 @@ class HubSettingsActivity : Activity() {
                 addView(slot)
             }
         }
+        card("Резервні копії") {
+            val b = BackupPrefs(this@HubSettingsActivity)
+            addView(hint(if (b.enabled) "Щодня на Google Диск" + (if (b.status == "signin") " — потрібен вхід" else if (b.status == "error") " — останній раз не вдалося" else "")
+                else "Вимкнено. Щоденна копія всіх застосунків на твій Google Диск."))
+            addView(ui.pill("Відкрити", false, 14f) { startActivity(Intent(this@HubSettingsActivity, BackupActivity::class.java)) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) })
+        }
         card("Журнал") {
             addView(LinearLayout(this@HubSettingsActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
