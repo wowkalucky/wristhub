@@ -31,17 +31,33 @@ class KursyStore(ctx: Context) {
     private val file = ua.wristhub.core.SafeJsonFile(File(app.filesDir, "kursy.json")) { KursyCodec.decode(it) != null }
     private val p = app.getSharedPreferences("kursy", Context.MODE_PRIVATE)
 
-    fun read(): List<DayRate> = KursyCodec.decode(file.read()) ?: emptyList()
+    fun read(): List<DayRate> = readOrNull() ?: emptyList()
 
-    /** Joins [rates] in (a rate typed by hand stays); nothing to add — nothing written. */
+    /** null when the file is broken: callers then keep their own rates instead of losing them. */
+    fun readOrNull(): List<DayRate>? { val t = file.read(); return if (file.broken) null else KursyCodec.decode(t) ?: emptyList() }
+
+    val broken: Boolean get() { file.read(); return file.broken }
+
+    /** Joins [rates] in (a rate typed by hand stays); nothing new — nothing written. False when it could not be stored. */
     fun add(rates: List<DayRate>): Boolean {
-        if (rates.isEmpty()) return true
-        return file.update { text -> val cur = KursyCodec.decode(text) ?: emptyList(); KursyCodec.encode(Kursy.absorb(cur, rates)) }
+        if (rates.isEmpty()) return !broken
+        var same = false
+        val ok = file.update { text ->
+            val cur = KursyCodec.decode(text) ?: emptyList()
+            val next = Kursy.absorb(cur, rates)
+            same = next.toSet() == cur.toSet()
+            if (same) text else KursyCodec.encode(next)
+        }
+        return ok || same
     }
+
+    /** A broken file set aside for good: start afresh (the apps' old rates move in again, the job refills the rest). */
+    fun reset() { File(app.filesDir, "kursy.json").delete() }
 
     /** The cities shown on «Курси» (all by default). */
     var shown: List<RateSource>
-        get() = p.getString("shown", null)?.split(',')?.mapNotNull { n -> RateSource.values().firstOrNull { it.name == n } } ?: Kursy.ALL
+        get() = p.getString("shown", null)?.split(',')?.mapNotNull { n -> RateSource.values().firstOrNull { it.name == n } }
+            ?.let { (listOf(RateSource.NBU) + it).distinct() } ?: Kursy.ALL
         set(v) = p.edit().putString("shown", v.joinToString(",") { it.name }).apply()
 
     fun failedOn(s: RateSource): String? = p.getString("failed.${s.name}", null)
@@ -65,22 +81,25 @@ object KursyJob {
         if (!wanted(ctx)) return false
         val store = KursyStore(ctx)
         val today = KursyStore.today()
+        // The apps first: loading them moves their old rates in, so already-known days are not fetched again.
+        val remonty = if (Lab.on(ctx, "remonty")) RemontyStore(ctx).load() else null
+        val kolesa = if (Lab.on(ctx, "kolesa")) KolesaStore(ctx).load() else null
         val have = store.read()
         val fetch = RatesFetch(HttpRelay(UrlConnectionTransport(), InMemoryResponseCache()) { System.currentTimeMillis() }, "kursy")
         val lastNbu = have.filter { it.source == RateSource.NBU }.maxOfOrNull { it.date }?.let(LocalDate::parse)
         val from = listOfNotNull(lastNbu?.plusDays(1), today.minusDays(31)).maxOrNull() ?: today
         // Dates that records of «Будови» and «Колеса» lack a НБУ rate for (at most 60 a run).
-        val wantedDates = (if (Lab.on(ctx, "remonty")) RatesNeeded.nbuDates(RemontyStore(ctx).load()) else emptyList()) +
-            (if (Lab.on(ctx, "kolesa")) KRatesNeeded.nbuDates(KolesaStore(ctx).load()) else emptyList())
+        val wantedDates = (remonty?.let { RatesNeeded.nbuDates(it) } ?: emptyList()) + (kolesa?.let { KRatesNeeded.nbuDates(it) } ?: emptyList())
         val days = (generateSequence(from) { it.plusDays(1) }.takeWhile { it <= today }.toList() + wantedDates.distinct().take(60).map(LocalDate::parse)).distinct()
         val got = mutableListOf<DayRate>()
         var nbuOk = true
         days.forEach { d -> try { fetch.nbu(d)?.let { got += it } ?: run { if (d == today) nbuOk = false } } catch (e: Exception) { if (d == today) nbuOk = false } }
         val cities = KursyStore.AUTO.filter { it != RateSource.NBU }.associateWith { s -> try { fetch.city(s, today) } catch (e: Exception) { null } }
         cities.values.filterNotNull().forEach { got += it }
-        store.add(got)
+        val stored = store.add(got)
+        if (!stored) nbuOk = false // a broken file: say «не вдалося» and wait for tomorrow rather than fetching on every opening
         store.setFailed(RateSource.NBU, if (nbuOk) null else today.toString())
-        cities.forEach { (s, v) -> store.setFailed(s, if (v != null) null else today.toString()) }
+        cities.forEach { (s, v) -> store.setFailed(s, if (v != null && stored) null else today.toString()) }
         HubLog.add("курси: НБУ ${if (nbuOk) "ok" else "не вдалося"}, " + cities.entries.joinToString(", ") { (s, v) -> "${RFmt.sourceName.getValue(s)} ${v?.rate ?: "не вдалося"}" })
         nbuOk
     }

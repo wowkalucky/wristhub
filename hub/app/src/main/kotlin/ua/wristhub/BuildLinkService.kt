@@ -65,7 +65,7 @@ class BuildLinkService : Service() {
 @Suppress("DEPRECATION")
 class FreshRemontySource(private val ctx: Context) : ua.wristhub.core.remonty.RemontySource {
     override fun enabled(): Boolean { ctx.getSharedPreferences("lab", Context.MODE_MULTI_PROCESS); return Lab.on(ctx, "remonty") }
-    override fun data() = RemontyStore(ctx).load()
+    override fun data() = RemontyStore(ctx, readOnly = true).load()
     override fun objId(): String? = ctx.getSharedPreferences("remonty", Context.MODE_MULTI_PROCESS).getString("obj", null)
     override fun today() = RemontyStore.today().toString()
 }

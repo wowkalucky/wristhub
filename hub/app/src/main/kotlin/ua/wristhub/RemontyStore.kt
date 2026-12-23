@@ -26,7 +26,8 @@ import ua.wristhub.core.svitlo.OutageCalendar
  * «Будови» data: one JSON file, written atomically under a process-wide lock. A file that no longer decodes is kept
  * aside and never overwritten ([broken]) — the screens say so instead of starting from empty.
  */
-class RemontyStore(ctx: Context) {
+/** [readOnly]: the watch process (`:build`) reads, never writes «Курси». */
+class RemontyStore(ctx: Context, private val readOnly: Boolean = false) {
     private val app = ctx.applicationContext
     private val file = ua.wristhub.core.SafeJsonFile(File(app.filesDir, "remonty.json")) { RemontyCodec.decode(it) != null }
     private val p = app.getSharedPreferences("remonty", Context.MODE_PRIVATE)
@@ -41,29 +42,39 @@ class RemontyStore(ctx: Context) {
 
     /**
      * Every object comes with its «Придбання» stage (added on the fly for data saved before it existed). Rates come from
-     * «Курси»; the file's own (from before 0.11.0) move there the first time they are read.
+     * «Курси» (the file's own, from before 0.11.0, fill only days «Курси» lack, and move there); a broken «Курси» file —
+     * the file's own rates, so dollars never vanish.
      */
     fun load(): Remonty {
         val r = ua.wristhub.core.remonty.Acquisition.ensure(RemontyCodec.decode(file.read()) ?: Defaults.empty())
-        var shared = kursy.read()
-        val fresh = ua.wristhub.core.kursy.Kursy.fresh(r.rates, shared)
-        if (fresh.isNotEmpty()) { kursy.add(fresh); shared = kursy.read() }
-        return r.copy(rates = shared)
+        val shared = kursy.readOrNull() ?: return r
+        val missing = ua.wristhub.core.kursy.Kursy.missing(r.rates, shared)
+        if (!readOnly && missing.isNotEmpty()) kursy.add(missing)
+        return r.copy(rates = ua.wristhub.core.kursy.Kursy.model(shared, r.rates))
     }
 
-    /** Rates written with the data go to «Курси»; the file keeps only the rates it already had. */
-    private fun encode(r: Remonty, fileRates: List<ua.wristhub.core.money.DayRate>): String {
-        kursy.add(ua.wristhub.core.kursy.Kursy.fresh(r.rates, kursy.read()))
-        return RemontyCodec.encode(r.copy(rates = fileRates))
+    /** [after] made from [before]: rates the edit changed go to «Курси»; the file keeps its old ones (and these, if «Курси» refused). */
+    private fun encode(before: List<ua.wristhub.core.money.DayRate>, after: Remonty, fileRates: List<ua.wristhub.core.money.DayRate>): String {
+        val ch = ua.wristhub.core.kursy.Kursy.changed(before, after.rates)
+        val ok = kursy.add(ch)
+        return RemontyCodec.encode(after.copy(rates = if (ok) fileRates else ua.wristhub.core.kursy.Kursy.absorb(fileRates, ch)))
     }
 
-    fun save(r: Remonty): Boolean = file.write(encode(r, RemontyCodec.decode(file.read())?.rates ?: emptyList()))
+    fun save(r: Remonty): Boolean {
+        val fileRates = RemontyCodec.decode(file.read())?.rates ?: emptyList()
+        val shared = kursy.readOrNull() ?: return file.write(RemontyCodec.encode(r))
+        return file.write(encode(ua.wristhub.core.kursy.Kursy.model(shared, fileRates), r, fileRates))
+    }
 
-    /** Read-modify-write under one lock, with the shared rates in the model while [change] runs. */
+    /** Read-modify-write under one lock, with the rates as [load] gives them while [change] runs. */
     fun update(change: (Remonty) -> Remonty): Boolean = file.update { text ->
         val raw = ua.wristhub.core.remonty.Acquisition.ensure(RemontyCodec.decode(text) ?: Defaults.empty())
-        val shared = ua.wristhub.core.kursy.Kursy.absorb(kursy.read(), raw.rates)
-        encode(change(raw.copy(rates = shared)), raw.rates)
+        val shared = kursy.readOrNull()
+        if (shared == null) RemontyCodec.encode(change(raw))
+        else {
+            val before = ua.wristhub.core.kursy.Kursy.model(shared, raw.rates)
+            encode(before, change(raw.copy(rates = before)), raw.rates)
+        }
     }
 
     /** The day an automatic fetch last failed, per source ("2026-12-20"), for the small «не вдалося» line. */

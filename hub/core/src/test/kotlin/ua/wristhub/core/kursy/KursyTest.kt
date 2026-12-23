@@ -41,3 +41,23 @@ class KursyTest {
     }
     @Test fun codecRoundTrip() = assertEquals(rates.sortedWith(compareBy({ it.date }, { it.source })), KursyCodec.decode(KursyCodec.encode(rates)))
 }
+
+class KursyMergeTest {
+    private fun r(d: String, s: RateSource, v: Double, m: Boolean = false) = DayRate(d, s, v, m)
+    @Test fun missingOnlyNewKeys() {
+        val shared = listOf(r("2027-01-10", RateSource.KOLOMYIA, 41.2, true))
+        val file = listOf(r("2027-01-10", RateSource.KOLOMYIA, 41.0, true), r("2027-01-09", RateSource.NBU, 40.0))
+        assertEquals(listOf(RateSource.NBU), Kursy.missing(file, shared).map { it.source })
+    }
+    @Test fun modelSharedWins() {
+        val shared = listOf(r("2027-01-10", RateSource.KOLOMYIA, 41.2, true))
+        val file = listOf(r("2027-01-10", RateSource.KOLOMYIA, 41.0, true), r("2027-01-09", RateSource.NBU, 40.0))
+        val m = Kursy.model(shared, file)
+        assertEquals(41.2, m.first { it.source == RateSource.KOLOMYIA }.rate); assertEquals(2, m.size)
+    }
+    @Test fun changedIsWhatTheEditDid() {
+        val before = listOf(r("2027-01-10", RateSource.NBU, 40.0))
+        val after = before + r("2027-01-10", RateSource.KOLOMYIA, 41.0, true)
+        assertEquals(listOf(RateSource.KOLOMYIA), Kursy.changed(before, after).map { it.source })
+    }
+}

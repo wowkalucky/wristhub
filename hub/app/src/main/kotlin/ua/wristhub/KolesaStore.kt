@@ -35,26 +35,27 @@ class KolesaStore(ctx: Context) {
 
     private val kursy = KursyStore(app)
 
-    /** Rates come from «Курси»; the file's own (from before 0.11.0) move there the first time they are read. */
+    /** Rates from «Курси»; the file's own (from before 0.11.0) fill only days «Курси» lack and move there; a broken «Курси» — the file's own. */
     fun load(): Kolesa {
         val k = KolesaCodec.decode(file.read()) ?: Kolesa()
-        var shared = kursy.read()
-        val fresh = ua.wristhub.core.kursy.Kursy.fresh(k.rates, shared)
-        if (fresh.isNotEmpty()) { kursy.add(fresh); shared = kursy.read() }
-        return k.copy(rates = shared)
+        val shared = kursy.readOrNull() ?: return k
+        val missing = ua.wristhub.core.kursy.Kursy.missing(k.rates, shared)
+        if (missing.isNotEmpty()) kursy.add(missing)
+        return k.copy(rates = ua.wristhub.core.kursy.Kursy.model(shared, k.rates))
     }
 
-    /** Rates written with the data go to «Курси»; the file keeps only the rates it already had. */
-    private fun encode(k: Kolesa, fileRates: List<DayRate>): String {
-        kursy.add(ua.wristhub.core.kursy.Kursy.fresh(k.rates, kursy.read()))
-        return KolesaCodec.encode(k.copy(rates = fileRates))
+    private fun encode(before: List<DayRate>, after: Kolesa, fileRates: List<DayRate>): String {
+        val ch = ua.wristhub.core.kursy.Kursy.changed(before, after.rates)
+        val ok = kursy.add(ch)
+        return KolesaCodec.encode(after.copy(rates = if (ok) fileRates else ua.wristhub.core.kursy.Kursy.absorb(fileRates, ch)))
     }
 
     /** Replaces everything (import, undo); a broken file is set aside for good. */
     fun save(k: Kolesa): Boolean {
         val fileRates = KolesaCodec.decode(file.read())?.rates ?: emptyList()
         if (broken) File(app.filesDir, "kolesa.json").delete()
-        val ok = file.write(encode(k, fileRates))
+        val shared = kursy.readOrNull()
+        val ok = file.write(if (shared == null) KolesaCodec.encode(k) else encode(ua.wristhub.core.kursy.Kursy.model(shared, fileRates), k, fileRates))
         if (ok) Thread { KolesaCalendar(app).sync() }.start()
         return ok
     }
@@ -62,7 +63,9 @@ class KolesaStore(ctx: Context) {
     fun update(change: (Kolesa) -> Kolesa): Boolean {
         val ok = file.update { text ->
             val raw = KolesaCodec.decode(text) ?: Kolesa()
-            encode(change(raw.copy(rates = ua.wristhub.core.kursy.Kursy.absorb(kursy.read(), raw.rates))), raw.rates)
+            val shared = kursy.readOrNull()
+            if (shared == null) KolesaCodec.encode(change(raw))
+            else { val before = ua.wristhub.core.kursy.Kursy.model(shared, raw.rates); encode(before, change(raw.copy(rates = before)), raw.rates) }
         }
         if (ok) Thread { KolesaCalendar(app).sync() }.start()
         return ok

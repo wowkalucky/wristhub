@@ -38,6 +38,10 @@ class KursySettingsActivity : Activity() {
             }
             addView(ui.label("НБУ показується завжди. Курси міст завантажуються щодня, навіть приховані — для «Будов» і «Коліс».", 12.5f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) })
         })
+        if (store.broken) body.addView(ui.settingsCard("Файл курсів пошкоджено").apply {
+            addView(ui.label("Застосунки поки рахують за своїми старими курсами. Скинь файл — курси з «Будов» і «Коліс» переїдуть знову, решту докачає щоденне оновлення.", 13f, ui.muted))
+            addView(ui.pill("Скинути файл курсів", false, 14f) { store.reset(); show() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
+        })
         Shortcuts.card(this, ui, body, "kursy")
         body.addView(ui.settingsCard("Джерела").apply {
             addView(ui.label("НБУ — bank.gov.ua (офіційний курс на дату). Міста — minfin.com.ua, середній готівковий курс продажу (якщо його немає — середній у банках). Коломия — вручну.", 13f, ui.muted))

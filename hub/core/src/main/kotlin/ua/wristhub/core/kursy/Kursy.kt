@@ -35,6 +35,19 @@ object Kursy {
             .filter { it.date >= from }.reversed()
     }
 
+    /** Rates of an app's file that «Курси» lack (a day and source they have no rate for) — the one-way move of old rates. */
+    fun missing(file: List<DayRate>, shared: List<DayRate>): List<DayRate> {
+        val keys = shared.map { it.date to it.source }.toSet()
+        return file.filter { (it.date to it.source) !in keys }
+    }
+
+    /** What an app works with: «Курси» first, its file's old rates only for days and sources «Курси» lack. */
+    fun model(shared: List<DayRate>, file: List<DayRate>): List<DayRate> =
+        (shared + missing(file, shared)).sortedWith(compareBy({ it.date }, { it.source }))
+
+    /** Rates an edit added or changed — what goes on to «Курси». */
+    fun changed(before: List<DayRate>, after: List<DayRate>): List<DayRate> { val b = before.toSet(); return after.filter { it !in b } }
+
     /** [incoming] joined into [shared]; a typed-in rate is never replaced by a fetched one. */
     fun absorb(shared: List<DayRate>, incoming: List<DayRate>): List<DayRate> = incoming.fold(shared) { acc, r -> upsert(acc, r) }
 

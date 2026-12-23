@@ -223,7 +223,7 @@ class MainActivity : Activity() {
         }
         kursyLine?.text = KursyStore(this).let { st ->
             val t = KursyStore.today().toString()
-            ua.wristhub.core.kursy.Kursy.cards(st.read(), t, listOf(ua.wristhub.core.money.RateSource.NBU) + st.shown.take(1)).joinToString(" · ") { c ->
+            ua.wristhub.core.kursy.Kursy.cards(st.read(), t, listOf(ua.wristhub.core.money.RateSource.NBU) + st.shown.filter { it != ua.wristhub.core.money.RateSource.NBU }.take(1)).joinToString(" · ") { c ->
                 "${KursyActivity.name(c.source)} " + (c.rate?.let { Fmt.dec(it, 2) } ?: "—") + if (c.approxFrom != null) " ≈" else "" }
         }
         kolesaLine?.text = KolesaStore(this).let { st -> st.load().let { k ->
