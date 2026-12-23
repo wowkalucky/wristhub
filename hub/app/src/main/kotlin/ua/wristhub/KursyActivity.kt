@@ -73,7 +73,8 @@ class KursyActivity : Activity() {
                         addView(ui.label(when {
                             c.source == RateSource.NBU -> "офіційний"
                             c.source == RateSource.KOLOMYIA -> "вписується вручну"
-                            else -> "готівковий, Мінфін"
+                            c.banks -> "середній у банках, Мінфін"
+                            else -> "середній готівковий, Мінфін"
                         } + (store.failedOn(c.source)?.takeIf { it == today }?.let { " · не вдалося оновити" } ?: ""), 12.5f, ui.muted))
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                     addView(LinearLayout(this@KursyActivity).apply {
@@ -81,6 +82,7 @@ class KursyActivity : Activity() {
                         addView(ui.label(c.rate?.let { Fmt.dec(it, 2) + " ₴" } ?: "—", 24f, if (c.approxFrom != null) ui.muted else ui.text, bold = true))
                         val sub = listOfNotNull(c.change?.takeIf { kotlin.math.abs(it) >= 0.005 }?.let { ch -> (if (ch > 0) "▲ " else if (ch < 0) "▼ " else "") + Fmt.dec(kotlin.math.abs(ch), 2) },
                             c.approxFrom?.let { "≈ за ${Fmt.dm(it)}" }).joinToString(" · ")
+                        if (c.buy != null && c.sell != null) addView(ui.label("${Fmt.dec(c.buy!!, 2)} / ${Fmt.dec(c.sell!!, 2)}", 12f, ui.muted).apply { gravity = android.view.Gravity.END; contentDescription = "купівля і продаж" })
                         if (sub.isNotEmpty()) addView(ui.label(sub, 12.5f, c.change?.let { if (it > 0) ui.warn else if (it < 0) ui.ok else ui.muted } ?: ui.muted).apply { gravity = Gravity.END })
                     })
                 })
@@ -89,7 +91,7 @@ class KursyActivity : Activity() {
                 })
             })
         }
-        body.addView(ui.label("Дотик до картки — історія курсу. ▲ — долар подорожчав за день, ▼ — подешевшав.", 12f, ui.muted).apply { setPadding(ui.dp(4), ui.dp(10), 0, 0) })
+        body.addView(ui.label("Міста — середнє між купівлею й продажем (під ним: купівля / продаж); за ним рахують «Будови» й «Колеса». Дотик — історія. ▲ — долар подорожчав за день, ▼ — подешевшав.", 12f, ui.muted).apply { setPadding(ui.dp(4), ui.dp(10), 0, 0) })
     }
 
     private fun typeRate(s: RateSource) {

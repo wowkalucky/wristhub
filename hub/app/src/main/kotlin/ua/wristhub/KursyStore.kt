@@ -108,7 +108,8 @@ object KursyJob {
     fun needed(ctx: Context): Boolean {
         if (!wanted(ctx)) return false
         val st = KursyStore(ctx); val t = KursyStore.today().toString(); val have = st.read()
-        return KursyStore.AUTO.any { s -> have.none { it.date == t && it.source == s } && st.failedOn(s) != t }
+        // A city's today without buy/sell is from before 0.11.1 (the sell price alone): fetch it again for the middle.
+        return KursyStore.AUTO.any { s -> have.none { it.date == t && it.source == s && (s == RateSource.NBU || it.sell != null) } && st.failedOn(s) != t }
     }
 
     fun schedule(ctx: Context) {

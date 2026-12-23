@@ -55,7 +55,8 @@ class KursyHistoryActivity : Activity() {
             h.forEach { d ->
                 addView(LinearLayout(this@KursyHistoryActivity).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(5), 0, ui.dp(5))
-                    addView(ui.label(Fmt.dmy(d.date) + if (d.manual) " · вручну" else "", 14f, ui.muted), LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(ui.label(Fmt.dmy(d.date) + (if (d.manual) " · вручну" else "") +
+                        (if (d.buy != null && d.sell != null) "  ${Fmt.dec(d.buy!!, 2)} / ${Fmt.dec(d.sell!!, 2)}" else ""), 14f, ui.muted), LinearLayout.LayoutParams(0, -2, 1f))
                     d.change?.takeIf { kotlin.math.abs(it) >= 0.005 }?.let { ch -> addView(ui.label((if (ch > 0) "▲ " else "▼ ") + Fmt.dec(kotlin.math.abs(ch), 2), 12.5f, if (ch > 0) ui.warn else ui.ok).apply { setPadding(0, 0, ui.dp(12), 0) }) }
                     addView(ui.label(Fmt.dec(d.rate, 2), 16f, bold = true))
                 })
