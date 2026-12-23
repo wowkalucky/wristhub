@@ -68,7 +68,7 @@ object Shortcuts {
         "svitlo" to App("Світло", R.mipmap.ic_svitlo, SvitloActivity::class.java, SvitloActivity.ACTION),
         "tarify" to App("Тарифи", R.mipmap.ic_tarify, TarifyActivity::class.java, "ua.wristhub.TARIFY"),
         "boxes" to App("Бокси", R.mipmap.ic_boxes, BoxesActivity::class.java, BoxesActivity.ACTION),
-        "remonty" to App("Будови", R.mipmap.ic_remonty, RemontyActivity::class.java, "ua.wristhub.REMONTY"),
+        "remonty" to App("Будови", R.mipmap.ic_remonty, BuildsActivity::class.java, "ua.wristhub.REMONTY"),
         "kolesa" to App("Колеса", R.mipmap.ic_kolesa, KolesaActivity::class.java, "ua.wristhub.KOLESA"),
         "kursy" to App("Курси", R.mipmap.ic_kursy, KursyActivity::class.java, "ua.wristhub.KURSY"),
     )

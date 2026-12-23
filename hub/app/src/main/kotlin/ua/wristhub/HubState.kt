@@ -15,7 +15,7 @@ import ua.wristhub.core.backup.RestorePlan
 import ua.wristhub.core.backup.Snapshot
 import ua.wristhub.core.kolesa.KolesaCodec
 import ua.wristhub.core.kursy.KursyCodec
-import ua.wristhub.core.remonty.RemontyCodec
+import ua.wristhub.core.builds.BuildsCodec
 import ua.wristhub.core.tarify.MeterCodec
 import java.io.File
 import java.time.OffsetDateTime
@@ -39,7 +39,7 @@ object HubState {
 
     private val FILES = mapOf("remonty" to "remonty.json", "kolesa" to "kolesa.json", "kursy" to "kursy.json")
 
-    val MAX = mapOf("hub" to 1, "svitlo" to 1, "tarify" to 1, "boxes" to 1, "remonty" to RemontyCodec.VERSION, "kolesa" to KolesaCodec.VERSION, "kursy" to 1)
+    val MAX = mapOf("hub" to 1, "svitlo" to 1, "tarify" to 1, "boxes" to 1, "remonty" to BuildsCodec.VERSION, "kolesa" to KolesaCodec.VERSION, "kursy" to 1)
     private const val BEFORE = "restore-before.json"
     private const val KEEP_MS = 14 * 86_400_000L
 
@@ -67,9 +67,9 @@ object HubState {
         parts["tarify"] = Part(1, read(ctx, "tarify"))
         val boxes = BoxesStore(ctx)
         parts["boxes"] = Part(1, Backup.boxesBody(boxes.ledger, boxes.cabinet))
-        val remonty = RemontyStore(ctx)
+        val remonty = BuildsStore(ctx)
         parts["remonty"] = if (remonty.broken) raw(ctx, "remonty.json")
-            else Part(RemontyCodec.VERSION, obj("data" to json(RemontyCodec.encode(remonty.load())), "prefs" to read(ctx, "remonty")))
+            else Part(BuildsCodec.VERSION, obj("data" to json(BuildsCodec.encode(remonty.load())), "prefs" to read(ctx, "remonty")))
         val kolesa = KolesaStore(ctx)
         parts["kolesa"] = if (kolesa.broken) raw(ctx, "kolesa.json")
             else Part(KolesaCodec.VERSION, obj("data" to json(KolesaCodec.encode(kolesa.load())), "prefs" to read(ctx, "kolesa")))
@@ -89,7 +89,7 @@ object HubState {
                 when { m["mode"] == "account" -> "особовий рахунок"; m["queue"] != null -> "черга ${m["queue"]}"; else -> "не налаштовано" } }
             "tarify" -> "${MeterCodec.decode(PrefsPart.decode(p.body)!!["meters"] as? String).size} точок обліку"
             "boxes" -> Backup.boxesFrom(p.body)!!.first.let { l -> "${l.boxes.count { !it.technical }} боксів, ${l.months.size} місяців, ${l.payments.size} оплат" }
-            "remonty" -> RemontyCodec.decode(data(p, "data").toString())!!.let { r -> "${r.objects.size} об'єкт(и), ${r.expenses.size} витрат, ${r.deals.size} домовленостей" }
+            "remonty" -> BuildsCodec.decode(data(p, "data").toString())!!.let { r -> "${r.objects.size} об'єкт(и), ${r.expenses.size} витрат, ${r.deals.size} домовленостей" }
             "kolesa" -> KolesaCodec.decode(data(p, "data").toString())!!.let { "${it.vehicles.size} транспорт(и), ${it.records.size} записів" }
             "kursy" -> "${KursyCodec.decode(data(p, "rates").toString())!!.size} курсів"
             else -> null
@@ -118,8 +118,8 @@ object HubState {
             "tarify" -> write(ctx, "tarify", PrefsPart.decode(p.body)!!)
             "boxes" -> { val (l, cab) = Backup.boxesFrom(p.body)!!; val s = BoxesStore(ctx); s.ledger = l; s.cabinet = cab; BoxesWidget.updateAll(ctx) }
             "remonty" -> {
-                val r = RemontyCodec.decode(data(p, "data").toString())!!
-                val store = RemontyStore(ctx)
+                val r = BuildsCodec.decode(data(p, "data").toString())!!
+                val store = BuildsStore(ctx)
                 if (store.broken) File(ctx.filesDir, "remonty.json").delete()
                 check(store.save(r)) { "remonty" }
                 write(ctx, "remonty", PrefsPart.decode(data(p, "prefs"))!!)
@@ -191,7 +191,7 @@ object HubState {
     }
 
     fun localEmpty(ctx: Context): Boolean {
-        val r = RemontyCodec.decode(File(ctx.filesDir, "remonty.json").takeIf { it.exists() }?.readText())
+        val r = BuildsCodec.decode(File(ctx.filesDir, "remonty.json").takeIf { it.exists() }?.readText())
         val k = KolesaCodec.decode(File(ctx.filesDir, "kolesa.json").takeIf { it.exists() }?.readText())
         return RestorePlan.localEmpty(r?.objects?.size ?: 0, k?.vehicles?.size ?: 0, BoxesStore(ctx).ledger.months.size, TarifyStore(ctx).meters.size)
     }

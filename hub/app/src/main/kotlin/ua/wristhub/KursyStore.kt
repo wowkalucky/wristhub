@@ -20,7 +20,7 @@ import ua.wristhub.core.money.DayRate
 import ua.wristhub.core.money.MinfinIfRate
 import ua.wristhub.core.money.RateSource
 import ua.wristhub.core.money.RatesFetch
-import ua.wristhub.core.remonty.RatesNeeded
+import ua.wristhub.core.builds.RatesNeeded
 
 /**
  * «Курси»: every source's day rates in one file, read by «Будови» and «Колеса» whether the «Курси» screens are on or not
@@ -67,7 +67,7 @@ class KursyStore(ctx: Context) {
     fun setFailed(s: RateSource, day: String?) = p.edit().putString("failed.${s.name}", day).apply()
 
     companion object {
-        fun today(): LocalDate = RemontyStore.today()
+        fun today(): LocalDate = BuildsStore.today()
         /** Cities fetched every day (Коломия is typed by hand). */
         val AUTO = Kursy.ALL.filter { it == RateSource.NBU || MinfinIfRate.urlOf(it) != null }
     }
@@ -79,7 +79,7 @@ object KursyJob {
 
     /** Rates are needed while «Курси» are on, or «Будови» / «Колеса» count in dollars too. */
     fun wanted(ctx: Context) = Lab.on(ctx, "kursy") ||
-        (Lab.on(ctx, "remonty") && ua.wristhub.core.remonty.Dual.on(RemontyStore(ctx, readOnly = true).load())) ||
+        (Lab.on(ctx, "remonty") && ua.wristhub.core.builds.Dual.on(BuildsStore(ctx, readOnly = true).load())) ||
         (Lab.on(ctx, "kolesa") && ua.wristhub.core.kolesa.KDual.on(KolesaStore(ctx).load()))
 
     fun run(ctx: Context): Boolean = synchronized(lock) {
@@ -87,7 +87,7 @@ object KursyJob {
         val store = KursyStore(ctx)
         val today = KursyStore.today()
         // The apps first: loading them moves their old rates in, so already-known days are not fetched again.
-        val remonty = if (Lab.on(ctx, "remonty")) RemontyStore(ctx).load() else null
+        val remonty = if (Lab.on(ctx, "remonty")) BuildsStore(ctx).load() else null
         val kolesa = if (Lab.on(ctx, "kolesa")) KolesaStore(ctx).load() else null
         val have = store.read()
         val fetch = RatesFetch(HttpRelay(UrlConnectionTransport(), InMemoryResponseCache()) { System.currentTimeMillis() }, "kursy")

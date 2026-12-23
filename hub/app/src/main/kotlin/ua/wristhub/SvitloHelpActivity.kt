@@ -30,7 +30,7 @@ class SvitloHelpActivity : Activity() {
         val cards = mutableMapOf<String, LinearLayout>()
         val sections = when (intent.getStringExtra(EXTRA_TOPIC)) {
             TOPIC_BOXES -> ua.wristhub.core.boxes.BoxesGuide.help
-            TOPIC_REMONTY -> ua.wristhub.core.remonty.RemontyGuide.help
+            TOPIC_REMONTY -> ua.wristhub.core.builds.BuildsGuide.help
             TOPIC_KOLESA -> ua.wristhub.core.kolesa.KolesaGuide.help
             TOPIC_TARIFY -> ua.wristhub.core.tarify.TarifyGuide.help
             TOPIC_KURSY -> ua.wristhub.core.kursy.KursyGuide.help

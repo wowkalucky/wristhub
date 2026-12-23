@@ -153,7 +153,7 @@ class MainActivity : Activity() {
             remontyWatchMark = android.widget.ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_watch); contentDescription = "Годинник" }
             addView(remontyWatchMark, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(10) })
             addView(ui.label("›", 26f, ui.muted))
-            setOnClickListener { startActivity(Intent(this@MainActivity, RemontyActivity::class.java)) }
+            setOnClickListener { startActivity(Intent(this@MainActivity, BuildsActivity::class.java)) }
         }
         rows["kolesa"] = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
@@ -212,9 +212,9 @@ class MainActivity : Activity() {
         watchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (ws.problem) ui.accent else ui.muted)
         boxesWatchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (WatchStatus.boxes(this).problemFor("boxes")) ui.accent else ui.muted)
         remontyWatchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (WatchStatus.build(this).problemFor("remonty")) ui.accent else ui.muted)
-        remontyLine?.text = RemontyStore(this).let { st -> st.load().let { r -> st.objOf(r) to r } }.let { (id, r) ->
+        remontyLine?.text = BuildsStore(this).let { st -> st.load().let { r -> st.objOf(r) to r } }.let { (id, r) ->
             val o = r.objects.firstOrNull { it.id == id } // the object chosen in «Будови»
-            val t = ua.wristhub.core.remonty.Forecast.totals(r, o?.id, RemontyStore.today().toString())
+            val t = ua.wristhub.core.builds.Forecast.totals(r, o?.id, BuildsStore.today().toString())
             when {
                 r.stages.none { !it.capital } && r.expenses.isEmpty() -> "почни з плану"
                 t.perM2NowKop != null -> "${o?.name}: ${RFmt.uah(t.perM2NowKop!!)}/м² → ${RFmt.uah(t.perM2ForecastKop!!)}/м²"
