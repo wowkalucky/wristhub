@@ -94,24 +94,7 @@ class HubSettingsActivity : Activity() {
         }
     }
 
-    /** What switching an app on or off sets going right away. */
-    private fun applied(key: String) {
-        when (key) {
-            "boxes" -> if (Lab.on(this, "boxes")) BoxesLinkService.start(this) else stopService(Intent(this, BoxesLinkService::class.java))
-            // Every app: off — its background work stops (what is already stored or in a calendar stays); on — scheduled again.
-            "remonty" -> { BuildLinkService.follow(this); if (Lab.on(this, "remonty")) RatesJob.schedule(this) else RatesJob.cancel(this) }
-            "kolesa" -> { if (Lab.on(this, "kolesa")) KolesaJob.schedule(this) else KolesaJob.cancel(this); if (TarifyJob.wanted(this)) TarifyJob.schedule(this) else TarifyJob.cancel(this) }
-            // «Тарифи» prices also feed «Колеса» (home charging): their daily job runs while either is on.
-            "tarify" -> if (TarifyJob.wanted(this)) TarifyJob.schedule(this) else TarifyJob.cancel(this)
-            // WAKE relinks the watch (dropping the link when «Світло» is off); the hourly job follows the switch.
-            "svitlo" -> {
-                startService(Intent(this, HubService::class.java).setAction(HubService.ACTION_WAKE))
-                if (Lab.on(this, "svitlo")) SvitloJob.schedule(this) else SvitloJob.cancel(this)
-            }
-        }
-        KursyJob.schedule(this) // rates are needed while «Курси», «Будови» or «Колеса» are on
-        Shortcuts.refreshLauncher(this)
-    }
+    private fun applied(key: String) = HubApply.applied(this, key)
 
     private fun icon(key: String) = when (key) {
         "svitlo" -> R.mipmap.ic_svitlo; "tarify" -> R.mipmap.ic_tarify; "boxes" -> R.mipmap.ic_boxes; "kolesa" -> R.mipmap.ic_kolesa; "kursy" -> R.mipmap.ic_kursy; else -> R.mipmap.ic_remonty

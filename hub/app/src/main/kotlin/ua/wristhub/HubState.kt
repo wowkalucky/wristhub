@@ -1,0 +1,167 @@
+package ua.wristhub
+
+import android.content.Context
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import ua.wristhub.core.Backup
+import ua.wristhub.core.HubApps
+import ua.wristhub.core.backup.FullBackup
+import ua.wristhub.core.backup.Part
+import ua.wristhub.core.backup.PrefsPart
+import ua.wristhub.core.backup.RestorePlan
+import ua.wristhub.core.backup.Snapshot
+import ua.wristhub.core.kolesa.KolesaCodec
+import ua.wristhub.core.kursy.KursyCodec
+import ua.wristhub.core.remonty.RemontyCodec
+import ua.wristhub.core.tarify.MeterCodec
+import java.io.File
+import java.time.OffsetDateTime
+
+/**
+ * The whole hub as a [Snapshot] for the Drive backup, and back. Settings go by [PrefsPart]'s allow-lists only (never the
+ * «Бокси» cabinet login); a store that cannot be read goes in as its raw text. A restore keeps the state before it in
+ * `restore-before.json` and puts everything back if any part fails.
+ */
+object HubState {
+    val MAX = mapOf("hub" to 1, "svitlo" to 1, "tarify" to 1, "boxes" to 1, "remonty" to RemontyCodec.VERSION, "kolesa" to KolesaCodec.VERSION, "kursy" to 1)
+    private const val BEFORE = "restore-before.json"
+    private const val KEEP_MS = 14 * 86_400_000L
+
+    private fun prefs(ctx: Context, name: String) = ctx.applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE)
+    private fun read(ctx: Context, name: String) = PrefsPart.encode(name, prefs(ctx, name).all)
+
+    /** Replaces the allow-listed keys of [name] with [values] (keys missing there are removed); synchronous. */
+    private fun write(ctx: Context, name: String, values: Map<String, Any?>) {
+        val e = prefs(ctx, name).edit()
+        PrefsPart.ALLOW[name].orEmpty().forEach { e.remove(it) }
+        values.filterKeys { it in PrefsPart.ALLOW[name].orEmpty() }.forEach { (k, v) ->
+            when (v) { is String -> e.putString(k, v); is Boolean -> e.putBoolean(k, v); is Int -> e.putInt(k, v); is Long -> e.putLong(k, v) }
+        }
+        e.commit()
+    }
+
+    private fun raw(ctx: Context, file: String) = FullBackup.rawPart(File(ctx.filesDir, file).takeIf { it.exists() }?.readText() ?: "")
+    private fun json(s: String): JsonElement = Json.parseToJsonElement(s)
+    private fun obj(vararg kv: Pair<String, JsonElement>) = JsonObject(kv.toMap())
+
+    fun collect(ctx: Context): Snapshot {
+        val parts = linkedMapOf<String, Part>()
+        parts["hub"] = Part(1, obj("lab" to read(ctx, "lab"), "calendar" to read(ctx, "calendar")))
+        parts["svitlo"] = Part(1, read(ctx, "svitlo"))
+        parts["tarify"] = Part(1, read(ctx, "tarify"))
+        val boxes = BoxesStore(ctx)
+        parts["boxes"] = Part(1, Backup.boxesBody(boxes.ledger, boxes.cabinet))
+        val remonty = RemontyStore(ctx)
+        parts["remonty"] = if (remonty.broken) raw(ctx, "remonty.json")
+            else Part(RemontyCodec.VERSION, obj("data" to json(RemontyCodec.encode(remonty.load())), "prefs" to read(ctx, "remonty")))
+        val kolesa = KolesaStore(ctx)
+        parts["kolesa"] = if (kolesa.broken) raw(ctx, "kolesa.json")
+            else Part(KolesaCodec.VERSION, obj("data" to json(KolesaCodec.encode(kolesa.load())), "prefs" to read(ctx, "kolesa")))
+        val kursy = KursyStore(ctx).readOrNull()
+        parts["kursy"] = if (kursy == null) raw(ctx, "kursy.json")
+            else Part(1, obj("rates" to json(KursyCodec.encode(kursy)), "prefs" to read(ctx, "kursy")))
+        return Snapshot(OffsetDateTime.now().withNano(0).toString(), BuildConfig.VERSION_NAME, parts)
+    }
+
+    private fun data(p: Part, key: String): JsonElement = p.body.jsonObject[key] ?: error("no $key")
+
+    /** «2 об'єкти, 143 витрати» — what the part holds; null when it is not usable. */
+    fun describe(key: String, p: Part): String? = try {
+        when (key) {
+            "hub" -> "увімкнені застосунки, порядок, календар"
+            "svitlo" -> PrefsPart.decode(p.body)!!.let { m ->
+                when { m["mode"] == "account" -> "особовий рахунок"; m["queue"] != null -> "черга ${m["queue"]}"; else -> "не налаштовано" } }
+            "tarify" -> "${MeterCodec.decode(PrefsPart.decode(p.body)!!["meters"] as? String).size} точок обліку"
+            "boxes" -> Backup.boxesFrom(p.body)!!.first.let { l -> "${l.boxes.count { !it.technical }} боксів, ${l.months.size} місяців, ${l.payments.size} оплат" }
+            "remonty" -> RemontyCodec.decode(data(p, "data").toString())!!.let { r -> "${r.objects.size} об'єкт(и), ${r.expenses.size} витрат, ${r.deals.size} домовленостей" }
+            "kolesa" -> KolesaCodec.decode(data(p, "data").toString())!!.let { "${it.vehicles.size} транспорт(и), ${it.records.size} записів" }
+            "kursy" -> "${KursyCodec.decode(data(p, "rates").toString())!!.size} курсів"
+            else -> null
+        }
+    } catch (e: Exception) { null }
+
+    /** Writes one part back; throws when it cannot. */
+    private fun applyPart(ctx: Context, key: String, p: Part) {
+        when (key) {
+            "hub" -> {
+                write(ctx, "lab", PrefsPart.decode(data(p, "lab"))!!)
+                write(ctx, "calendar", PrefsPart.decode(data(p, "calendar"))!!)
+            }
+            "svitlo" -> {
+                val before = PrefsSettingsStore(ctx).get()
+                write(ctx, "svitlo", PrefsPart.decode(p.body)!!)
+                if (PrefsSettingsStore(ctx).get() != before) { SvitloStore(ctx).clear(); CalendarPrefs(ctx).pendingReset = true; Thread { SvitloJob.run(ctx) }.start() }
+            }
+            "tarify" -> write(ctx, "tarify", PrefsPart.decode(p.body)!!)
+            "boxes" -> { val (l, cab) = Backup.boxesFrom(p.body)!!; val s = BoxesStore(ctx); s.ledger = l; s.cabinet = cab; BoxesWidget.updateAll(ctx) }
+            "remonty" -> {
+                val r = RemontyCodec.decode(data(p, "data").toString())!!
+                val store = RemontyStore(ctx)
+                if (store.broken) File(ctx.filesDir, "remonty.json").delete()
+                check(store.save(r)) { "remonty" }
+                write(ctx, "remonty", PrefsPart.decode(data(p, "prefs"))!!)
+            }
+            "kolesa" -> {
+                check(KolesaStore(ctx).save(KolesaCodec.decode(data(p, "data").toString())!!)) { "kolesa" }
+                write(ctx, "kolesa", PrefsPart.decode(data(p, "prefs"))!!)
+            }
+            "kursy" -> {
+                check(KursyStore(ctx).replace(KursyCodec.decode(data(p, "rates").toString())!!)) { "kursy" }
+                write(ctx, "kursy", PrefsPart.decode(data(p, "prefs"))!!)
+            }
+        }
+    }
+
+    private fun hubOn(s: Snapshot): Map<String, Boolean>? = try {
+        val lab = PrefsPart.decode(data(s.parts.getValue("hub"), "lab"))!!
+        HubApps.ALL.associateWith { HubApps.on(it, lab[it] as? Boolean) }
+    } catch (e: Exception) { null }
+
+    /** Parts in order, then the switches; background work follows every switch that changed. */
+    private fun applyAll(ctx: Context, s: Snapshot, selected: Set<String>) {
+        val before = HubApps.ALL.associateWith { Lab.on(ctx, it) }
+        var failed: Exception? = null
+        for (key in RestorePlan.order(selected)) {
+            try { applyPart(ctx, key, s.parts.getValue(key)) } catch (e: Exception) { failed = IllegalStateException(key, e); break }
+        }
+        if (failed == null) RestorePlan.enable(selected, hubOn(s)).forEach { (k, on) -> Lab.set(ctx, k, on) }
+        HubApps.ALL.filter { Lab.on(ctx, it) != before[it] }.forEach { HubApply.applied(ctx, it) }
+        KursyJob.schedule(ctx); Shortcuts.refreshLauncher(ctx)
+        CalendarPrefs(ctx).pendingRebuild = true
+        SvitloWidget.updateAll(ctx)
+        failed?.let { throw it }
+    }
+
+    /** null on success; else the key of the part that failed — then everything is as before the restore. */
+    fun restore(ctx: Context, s: Snapshot, selected: Set<String>): String? {
+        val before = collect(ctx)
+        File(ctx.filesDir, BEFORE).writeText(FullBackup.encode(before))
+        return try { applyAll(ctx, s, selected); null } catch (e: Exception) {
+            HubLog.add("резервна копія: відновлення не вдалося (${e.message})")
+            try { applyAll(ctx, before, before.parts.filterValues { !it.broken }.keys) } catch (x: Exception) { HubLog.add("резервна копія: повернення не вдалося") }
+            e.message ?: "?"
+        }
+    }
+
+    /** «DD.MM» while the state from before the last restore is kept (14 days), else null. */
+    fun undoKeptOn(ctx: Context): String? {
+        val f = File(ctx.filesDir, BEFORE).takeIf { it.exists() } ?: return null
+        if (System.currentTimeMillis() - f.lastModified() > KEEP_MS) { f.delete(); return null }
+        return java.text.SimpleDateFormat("dd.MM", java.util.Locale.ROOT).format(java.util.Date(f.lastModified()))
+    }
+
+    fun undo(ctx: Context): Boolean {
+        val f = File(ctx.filesDir, BEFORE)
+        val s = FullBackup.decode(f.takeIf { it.exists() }?.readText() ?: return false) ?: return false
+        return try { applyAll(ctx, s, s.parts.filterValues { !it.broken }.keys); f.delete(); true } catch (e: Exception) { false }
+    }
+
+    fun localEmpty(ctx: Context): Boolean {
+        val r = RemontyCodec.decode(File(ctx.filesDir, "remonty.json").takeIf { it.exists() }?.readText())
+        val k = KolesaCodec.decode(File(ctx.filesDir, "kolesa.json").takeIf { it.exists() }?.readText())
+        return RestorePlan.localEmpty(r?.objects?.size ?: 0, k?.vehicles?.size ?: 0, BoxesStore(ctx).ledger.months.size, TarifyStore(ctx).meters.size)
+    }
+}

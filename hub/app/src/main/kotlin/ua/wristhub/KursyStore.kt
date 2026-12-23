@@ -51,6 +51,9 @@ class KursyStore(ctx: Context) {
         return ok || same
     }
 
+    /** Replaces every rate (restore from a backup); a broken file is set aside for good first. */
+    fun replace(rates: List<DayRate>): Boolean { if (broken) reset(); return file.write(KursyCodec.encode(rates)) }
+
     /** A broken file set aside for good: start afresh (the apps' old rates move in again, the job refills the rest). */
     fun reset() { File(app.filesDir, "kursy.json").delete() }
 
