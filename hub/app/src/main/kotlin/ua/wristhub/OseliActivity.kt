@@ -115,11 +115,11 @@ class OseliActivity : Activity() {
             addView(row({ tile(it, "Середнє на місяць", Fmt.uah(s.avgExpense), usd(o, s.avgExpense), ui.accent) }, { tile(it, "За рік", Fmt.uah(s.year), usd(o, s.year)) }))
             val exp = expectedNext(o, ids)
             addView(row(
-                { if (s.avgIncome > 0) tile(it, "Чисте (мінус доходи)", Fmt.uah(s.net), "доходи ≈ ${Fmt.uah(s.avgIncome)}/міс") else tile(it, "", "", null) },
+                { if (s.avgIncome > 0) tile(it, "Чисте (мінус доходи)", OForms.signed(s.net), "доходи ≈ ${Fmt.uah(s.avgIncome)}/міс") else tile(it, "", "", null) },
                 { exp?.let { (m, k) -> tile(it, "Очікувано: ${OForms.monthName(m)}", "≈ " + Fmt.uah(k), null) } ?: tile(it, "", "", null) }))
             if (sel != OseliStore.ALL) OAnalysis.capital(o, sel)?.let { c ->
                 addView(ui.label("Вкладено ${Fmt.uah(c.investedKop)}" + (c.upkeepPctYear?.let { " · утримання ${Fmt.dec(it, 1)} % від вкладеного на рік" } ?: ""), 13f).apply { setPadding(0, ui.dp(6), 0, 0) })
-                addView(ui.label("Володіння" + (c.since?.let { " з ${OForms.monthName(it)}" } ?: "") + ": ${Fmt.uah(c.ownershipKop)} (вкладене + усе утримання)", 13f, ui.muted))
+                addView(ui.label("Володіння" + (c.since?.let { " з ${OForms.monthFrom(it)}" } ?: "") + ": ${Fmt.uah(c.ownershipKop)} (вкладене + усе утримання)", 13f, ui.muted))
             }
             if (sel != OseliStore.ALL) OAnalysis.incomplete(o, sel, months.last()).takeIf { it.isNotEmpty() }?.let { miss ->
                 addView(ui.label("${OForms.monthName(months.last())} неповний: бракує " + miss.joinToString { id -> o.types.first { it.id == id }.name }, 12.5f, ui.warn).apply { setPadding(0, ui.dp(6), 0, 0) })

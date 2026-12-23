@@ -47,6 +47,11 @@ object OForms {
 
     private val monthNames = listOf("січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень")
     fun monthName(m: String): String = YearMonth.parse(m).let { "${monthNames[it.monthValue - 1]} ${it.year}" }
+    private val monthGen = listOf("січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня")
+    /** «з травня 2020». */
+    fun monthFrom(m: String): String = YearMonth.parse(m).let { "${monthGen[it.monthValue - 1]} ${it.year}" }
+    /** A signed sum with a real minus. */
+    fun signed(kop: Long): String = (if (kop < 0) "−" else "") + Fmt.uah(Math.abs(kop))
     fun monthShort(m: String): String = YearMonth.parse(m).let { "${monthNames[it.monthValue - 1].take(3)} ${it.year % 100}" }
 
     /** A month picker: the 24 months up to next month, newest first. */
@@ -90,12 +95,12 @@ object OForms {
 
         if (metered) {
             fun wheels(label: String, start: Double?, prevValue: Double?): Pair<View, () -> Long> {
-                caption(ui, box, label)
+                if (label.isNotEmpty()) caption(ui, box, label)
                 val init = (start ?: prevValue ?: 0.0).toLong()
                 return ui.odometerWheels(a, init, prevValue?.toLong(), t.unit, 6) { v -> if (v == init && start == null) (prevValue?.let { "Показник (минулий ${it.toLong()})" } ?: "Показник — необов'язково") else null }
                     .also { box.addView(it.first) }
             }
-            dayWheels = wheels(if (two) "Показник, день" else "Показник", ch?.reading, prev?.reading); dayStart = dayWheels.second()
+            dayWheels = wheels(if (two) "Показник, день" else "", ch?.reading, prev?.reading); dayStart = dayWheels.second()
             if (two) { nightWheels = wheels("Показник, ніч", ch?.readingNight, prev?.readingNight); nightStart = nightWheels!!.second() }
             box.addView(newMeter); box.addView(warn)
             caption(ui, box, "Обсяг і ціна за ${t.unit.ifEmpty { "одиницю" }}" + if (store.tariffPrice(t, month) != null) " · ціна з «Тарифів»" else "")
