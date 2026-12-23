@@ -50,12 +50,7 @@ class BoxesActivity : Activity() {
         ui = Ui(this); window.statusBarColor = ui.bg
         store = BoxesStore(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
-        // One tap to the garage tab on the month shown here.
-        val garage = ui.pill("Гараж", false, 12f) { commitFields(); BoxActivity.openGarage(this@BoxesActivity, key) }.apply {
-            setCompoundDrawablesRelative(getDrawable(R.mipmap.ic_boxes)!!.apply { setBounds(0, 0, ui.dp(20), ui.dp(20)) }, null, null, null)
-            compoundDrawablePadding = ui.dp(2); layoutParams = LinearLayout.LayoutParams(-2, -2)
-        }
-        root.addView(ui.header(this, R.mipmap.ic_boxes, "Бокси", extras = listOf(garage),
+        root.addView(ui.header(this, R.mipmap.ic_boxes, "Бокси",
             help = { SvitloHelpActivity.open(this, null, SvitloHelpActivity.TOPIC_BOXES) }, settings = { settings() }))
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(body)
@@ -367,7 +362,7 @@ class BoxesActivity : Activity() {
         renderBill(result)
     }
 
-    /** «Рахунок» (or «Разом» for a restored month) in the first card; tap — the garage tab on this month. */
+    /** «Рахунок» (or «Разом» for a restored month) in the first card, and under it «Увесь гараж ›» — the garage tab on this month. */
     private fun renderBill(r: MonthSheet?) {
         val holder = billRow ?: return
         holder.removeAllViews()
@@ -379,10 +374,13 @@ class BoxesActivity : Activity() {
         }
         holder.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(ui.label("$title ›", 15f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ui.label(title, 15f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
             addView(ui.label(sum, 18f, bold = true).apply { fontFeatureSettings = "tnum" })
-            setOnClickListener { commitFields(); BoxActivity.openGarage(this@BoxesActivity, key) }
         })
+        holder.addView(ui.label("Увесь гараж ›", 17f, ui.accent, bold = true).apply {
+            setPadding(0, ui.dp(10), ui.dp(16), ui.dp(4))
+            setOnClickListener { commitFields(); BoxActivity.openGarage(this@BoxesActivity, key) }
+        }, LinearLayout.LayoutParams(-2, -2))
         renderNotice(r)
     }
 
