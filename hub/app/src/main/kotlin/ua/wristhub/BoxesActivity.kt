@@ -260,7 +260,7 @@ class BoxesActivity : Activity() {
             addView(chart, LinearLayout.LayoutParams(-1, ui.dp(190)))
             garage.onTap = chart.onTap
             addView(garage, LinearLayout.LayoutParams(-1, ui.dp(170)).apply { topMargin = ui.dp(10) })
-            addView(ui.label("", 12f, ui.muted).apply { text = legend(l); setPadding(0, ui.dp(6), 0, 0) })
+            addView(ui.legend(this@BoxesActivity, l.boxes.filter { !it.technical || l.months.any { m -> it.id in m.kop } }.map { LegendItem(colorOf(l, it), it.name) }, columns = 3))
         })
 
         if (!s.closed) body.addView(ui.pill("Закрити місяць", true) { closeMonth() }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) } })
@@ -276,17 +276,6 @@ class BoxesActivity : Activity() {
     private var chartBox: String? = null // ₴ on year/all: one box's running charges vs payments
 
     private fun colorOf(l: Ledger, b: Box): Int = BoxPalette.of(l, b)
-
-    /** «● Бокс 1  ● Бокс 2 …» with coloured dots. */
-    private fun legend(l: Ledger): CharSequence {
-        val sb = android.text.SpannableStringBuilder()
-        l.boxes.filter { !it.technical || l.months.any { m -> it.id in m.kop } }.forEach { b ->
-            val st = sb.length; sb.append("●\u00A0")
-            sb.setSpan(android.text.style.ForegroundColorSpan(colorOf(l, b)), st, st + 1, 0)
-            sb.append(b.name.replace(' ', '\u00A0')).append("   ")
-        }
-        return sb
-    }
 
     /** Closed months plus this month's preview, as stacked kWh (or ₴ with corrections) per box. */
     private fun monthBars(l: Ledger, money: Boolean = false): List<MonthBarsView.Bar> {

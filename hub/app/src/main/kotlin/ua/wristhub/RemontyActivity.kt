@@ -128,9 +128,14 @@ class RemontyActivity : Activity() {
 
         // Paid / committed / expected against the budget; the reserve.
         into.addView(ui.cardBox().apply {
-            fun row(name: String, kop: Long, usd: String, color: Int = ui.text, bold: Boolean = false) = addView(LinearLayout(this@RemontyActivity).apply {
+            fun row(name: String, kop: Long, usd: String, color: Int = ui.text, bold: Boolean = false, note: String? = null) = addView(LinearLayout(this@RemontyActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(4), 0, ui.dp(4))
-                addView(ui.label(name, 15f, bold = bold), LinearLayout.LayoutParams(0, -2, 1f))
+                // A long name's qualifier goes under it, grey, so the sum keeps its room.
+                addView(LinearLayout(this@RemontyActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(ui.label(name, 15f, bold = bold))
+                    note?.let { addView(ui.label(it, 12f, ui.muted)) }
+                }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(8) })
                 addView(LinearLayout(this@RemontyActivity).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.END
                     addView(ui.label(RFmt.uah(kop), if (bold) 18f else 16f, color, bold = true).apply { gravity = Gravity.END })
@@ -149,8 +154,9 @@ class RemontyActivity : Activity() {
             row("Зобов'язання", t.committedKop, RFmt.usdOf(t.committedKop, rate, approx), ui.warn)
             if (t.unknownRate) addView(ui.label("частина доларових домовленостей не врахована — курс невідомий", 12f, ui.warn))
             row("Очікувані", t.expectedKop, RFmt.usdOf(t.expectedKop, rate, approx))
-            row(if (withCapital && t.capitalKop > 0) "Разом з придбанням, прогноз" else "Разом, прогноз", t.forecastKop,
-                Forecast.forecastUsd(r, objId, today, withCapital && t.capitalKop > 0)?.let { RFmt.usd(it.cents, it.approx) } ?: "$ —", ui.accent, bold = true)
+            row("Разом, прогноз", t.forecastKop,
+                Forecast.forecastUsd(r, objId, today, withCapital && t.capitalKop > 0)?.let { RFmt.usd(it.cents, it.approx) } ?: "$ —", ui.accent, bold = true,
+                note = if (withCapital && t.capitalKop > 0) "з придбанням" else null)
             // «Приховати бюджет»: budget, reserve and the fixed plan stay counted, only not shown (screen and picture alike).
             if (!r.hideBudget) Forecast.baselineBudget(r, objId)?.let { b0 ->
                 val d = t.renovationForecastKop - b0
@@ -189,7 +195,9 @@ class RemontyActivity : Activity() {
                     listOf(ui.ok to m.paidKop / 100_000f, ui.warn to m.committedKop / 100_000f, Color.parseColor("#5C6670") to m.expectedKop / 100_000f)) }
                 runningTotal = Forecast.cumulative(months.map { (it.paidKop + it.committedKop + it.expectedKop) / 100_000f })
             }, LinearLayout.LayoutParams(-1, ui.dp(170)).apply { topMargin = ui.dp(6) })
-            addView(ui.label("зелене — сплачено · помаранчеве — зобов'язання · сіре — очікувані · «—» — без дати · помаранчева лінія — наростаючим підсумком (шкала праворуч)", 11.5f, ui.muted))
+            addView(ui.legend(this@RemontyActivity, listOf(LegendItem(ui.ok, "сплачено"), LegendItem(ui.warn, "зобов'язання"),
+                LegendItem(Color.parseColor("#5C6670"), "очікувані"), LegendItem(ui.accent, "наростаючим (шкала праворуч)", line = true)),
+                notes = listOf("«—» — без дати")))
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
         // Where the money goes, by category: a donut with a legend (paid + committed + expected).
