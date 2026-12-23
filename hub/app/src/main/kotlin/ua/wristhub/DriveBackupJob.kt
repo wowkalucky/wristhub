@@ -42,14 +42,19 @@ object DriveAuth {
 
     fun client(ctx: Context) = Identity.getAuthorizationClient(ctx)
 
-    /** Blocking, off the main thread: a token when access was granted before; null when a person has to act. */
-    fun tokenSilently(ctx: Context): String? = try {
-        val r: AuthorizationResult = Tasks.await(client(ctx).authorize(request()), 30, TimeUnit.SECONDS)
-        if (r.hasResolution()) null else r.accessToken
-    } catch (e: Exception) { null }
+    sealed class Token { data class Ok(val value: String) : Token(); object NeedsPerson : Token(); data class Transient(val why: String) : Token() }
 
-    /** Blocking: drops the grant at Google, so the next sign-in asks for the account again. */
-    fun revoke(token: String) {
+    /** Blocking, off the main thread. Only a request for a person's consent means «sign in again»; anything else may pass. */
+    fun token(ctx: Context): Token = try {
+        val r: AuthorizationResult = Tasks.await(client(ctx).authorize(request()), 30, TimeUnit.SECONDS)
+        if (r.hasResolution()) Token.NeedsPerson else r.accessToken?.let { Token.Ok(it) } ?: Token.Transient("немає токена")
+    } catch (e: Exception) { Token.Transient(e.cause?.message ?: e.message ?: e.javaClass.simpleName) }
+
+    fun tokenSilently(ctx: Context): String? = (token(ctx) as? Token.Ok)?.value
+
+    /** Blocking: drops the grant at Google and the token cached on the phone, so the next sign-in asks again. */
+    fun revoke(ctx: Context, token: String) {
+        try { com.google.android.gms.auth.GoogleAuthUtil.clearToken(ctx, token) } catch (e: Exception) {}
         try { UrlConnectionTransport().execute(HttpReq("POST", "https://oauth2.googleapis.com/revoke?token=" + URLEncoder.encode(token, "UTF-8"),
             mapOf("Content-Type" to "application/x-www-form-urlencoded"), "")) } catch (e: Exception) {}
     }
@@ -77,7 +82,6 @@ class BackupPrefs(ctx: Context) {
 
 /** Daily backup of the whole hub to the user's Google Drive («WristHub» folder), plus «Зробити копію зараз». */
 object DriveBackupJob {
-    private val lock = Any()
     private const val CHANNEL = "backup"
     private const val NOTE_ID = 7301
 
@@ -96,16 +100,19 @@ object DriveBackupJob {
     }
 
     /** Blocking; off the main thread. */
-    fun run(ctx: Context): RunResult = synchronized(lock) {
+    fun run(ctx: Context): RunResult = synchronized(HubState.lock) { // never while a restore writes
         val bp = BackupPrefs(ctx)
         if (!bp.enabled) return RunResult.Failed("вимкнено")
-        val token = DriveAuth.tokenSilently(ctx)
-        val r = if (token == null) RunResult.NeedsSignIn else {
-            val drive = DriveRest(UrlConnectionTransport()) { token }
+        val r = when (val t = DriveAuth.token(ctx)) {
+            DriveAuth.Token.NeedsPerson -> RunResult.NeedsSignIn
+            is DriveAuth.Token.Transient -> RunResult.Failed("немає зв'язку з Google (${t.why})")
+            is DriveAuth.Token.Ok -> {
+            val drive = DriveRest(UrlConnectionTransport()) { t.value }
             val account = bp.account ?: drive.account()?.also { bp.account = it } ?: "?"
             val snap = HubState.collect(ctx)
-            BackupRun(drive).run(snap, LocalDate.now(), account, bp.last).also {
+            BackupRun(drive).run(snap, LocalDate.now(), account, bp.last, HubState.localEmpty(ctx)).also {
                 if (it is RunResult.Uploaded) bp.lastSize = FullBackup.encode(snap).toByteArray().size.toLong()
+            }
             }
         }
         val now = System.currentTimeMillis()
@@ -113,11 +120,12 @@ object DriveBackupJob {
             is RunResult.Uploaded -> { bp.last = r.last; bp.lastSuccess = now; bp.status = "ok"; bp.error = null }
             RunResult.Unchanged -> { bp.lastSuccess = now; bp.status = "ok"; bp.error = null }
             RunResult.NeedsSignIn -> bp.status = "signin"
+            RunResult.Held -> { bp.status = "held"; bp.error = null }
             is RunResult.Failed -> { bp.status = "error"; bp.error = r.message }
         }
         HubLog.add("резервна копія: " + when (r) {
             is RunResult.Uploaded -> "збережено" + if (r.deleted > 0) ", старих прибрано: ${r.deleted}" else ""
-            RunResult.Unchanged -> "без змін"; RunResult.NeedsSignIn -> "потрібен вхід"; is RunResult.Failed -> "не вдалося (${r.message})"
+            RunResult.Unchanged -> "без змін"; RunResult.Held -> "на паузі: телефон порожній, на Диску є копії"; RunResult.NeedsSignIn -> "потрібен вхід"; is RunResult.Failed -> "не вдалося (${r.message})"
         })
         if (Nag.due(bp.lastSuccess.takeIf { it > 0 }, bp.lastNag.takeIf { it > 0 }, now, bp.enabledAt)) { nag(ctx, bp, now); bp.lastNag = now }
         else if (r is RunResult.Uploaded || r == RunResult.Unchanged) ctx.getSystemService(NotificationManager::class.java).cancel(NOTE_ID)
@@ -132,7 +140,7 @@ object DriveBackupJob {
         nm.notify(NOTE_ID, android.app.Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
             .setContentTitle("Резервна копія не робилась $days дн.")
-            .setContentText(if (bp.status == "signin") "Потрібно знову увійти в Google — відкрий, щоб увійти" else "Відкрий, щоб перевірити")
+            .setContentText(if (bp.status == "held") "На телефоні ще немає даних — відкрий і віднови з копії" else if (bp.status == "signin") "Потрібно знову увійти в Google — відкрий, щоб увійти" else "Відкрий, щоб перевірити")
             .setContentIntent(open).setAutoCancel(true).build())
     }
 }

@@ -21,4 +21,9 @@ class RestorePlanTest {
     @Test fun hubLast() = assertEquals(listOf("boxes", "kursy", "hub"), RestorePlan.order(setOf("hub", "kursy", "boxes")))
 
     @Test fun unknownPartsNotOrdered() = assertEquals(listOf("kolesa"), RestorePlan.order(setOf("future", "kolesa")))
+
+    @Test fun rollbackOnlyTouched() {
+        assertEquals(listOf("kolesa", "hub"), RestorePlan.order(RestorePlan.rollback(setOf("kolesa"))))
+        assertEquals(setOf("hub", "boxes"), RestorePlan.rollback(setOf("boxes", "future")))
+    }
 }

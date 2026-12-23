@@ -108,6 +108,33 @@ class BackupRunTest {
         assertIs<RunResult.Failed>(BackupRun(e).run(snap(), today, "a@x", null))
     }
 
+    @Test fun foreignSameDayFileNotOverwritten() {
+        val d = FakeDrive()
+        val folder = d.folder("WristHub")
+        val good = d.create(folder, "wristhub-2026-12-23.json", "GOOD") // today's copy from the old phone
+        val r = BackupRun(d).run(snap(), today, "a@x", null) as RunResult.Uploaded
+        assertEquals("GOOD", d.files[good]!!.third)
+        assertTrue(r.last.fileId != good); assertEquals(2, d.files.size)
+    }
+
+    @Test fun emptyPhoneHeldWhenCopiesExist() {
+        val d = FakeDrive()
+        val folder = d.folder("WristHub")
+        d.create(folder, "wristhub-2026-12-22.json", "GOOD")
+        val w = d.writes
+        assertEquals(RunResult.Held, BackupRun(d).run(snap(), today, "a@x", null, localEmpty = true))
+        assertEquals(w, d.writes)
+    }
+
+    @Test fun emptyPhoneUploadsWhenNoCopies() =
+        assertIs<RunResult.Uploaded>(BackupRun(FakeDrive()).run(snap(), today, "a@x", null, localEmpty = true))
+
+    @Test fun emptyAfterOwnUploadsIsNotHeld() {
+        val d = FakeDrive()
+        val first = BackupRun(d).run(snap("a"), today, "a@x", null) as RunResult.Uploaded
+        assertIs<RunResult.Uploaded>(BackupRun(d).run(snap("b"), today, "a@x", first.last, localEmpty = true))
+    }
+
     @Test fun copiesNewestFirst() {
         val d = FakeDrive()
         val folder = d.folder("WristHub")

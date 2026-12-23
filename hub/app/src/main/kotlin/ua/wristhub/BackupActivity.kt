@@ -72,8 +72,9 @@ class BackupActivity : Activity() {
         }, lp(12))
         HubState.undoKeptOn(this)?.let { d ->
             body.addView(ui.pill("Повернути дані до відновлення ($d)", false, 14f) {
-                bg({ HubState.undo(this) }) { ok -> toast(if (ok) "Повернуто дані до відновлення" else "Не вдалося повернути"); show() }
-            }, lp(12))
+                busy = true; show()
+                bg({ HubState.undo(this) }) { ok -> busy = false; toast(if (ok) "Повернуто дані до відновлення" else "Не вдалося повернути — спробуй ще раз"); show() }
+            }.apply { isEnabled = !busy }, lp(12))
         }
     }
 
@@ -86,6 +87,7 @@ class BackupActivity : Activity() {
         }
         return when (bp.status) {
             "signin" -> "Потрібен вхід у Google — копії на паузі. $last"
+            "held" -> "На паузі: на телефоні ще немає даних, а на Диску є копії — віднови з копії або додай дані. $last"
             "error" -> "$last\nОстанній раз не вдалося: ${bp.error ?: "помилка"}"
             else -> last
         }
@@ -123,22 +125,23 @@ class BackupActivity : Activity() {
             bp.account = account; bp.enabled = true
             if (bp.enabledAt == 0L) bp.enabledAt = System.currentTimeMillis()
             if (bp.status == "signin") bp.status = null
-            DriveBackupJob.schedule(this)
             val newest = copies.firstOrNull()
+            // The daily job starts only after the offer: a new phone must not upload its empty state first.
             if (newest != null && HubState.localEmpty(this)) {
                 AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle("Знайдено копію від ${newest.first.format(DMY)}")
                     .setMessage("На цьому телефоні ще немає даних. Відновити з копії?")
-                    .setPositiveButton("Відновити…") { _, _ -> open(newest.second, newest.first) }
-                    .setNegativeButton("Ні") { _, _ -> backupNow() }.showStyled()
+                    .setPositiveButton("Відновити…") { _, _ -> DriveBackupJob.schedule(this); open(newest.second, newest.first) }
+                    .setNegativeButton("Ні") { _, _ -> DriveBackupJob.schedule(this); show() }
+                    .setCancelable(false).showStyled()
                 show()
-            } else backupNow()
+            } else { DriveBackupJob.schedule(this); backupNow() }
         }
     }
 
     private fun change() {
         busy = true; show()
-        bg({ DriveAuth.tokenSilently(this)?.let { DriveAuth.revoke(it) } }) {
+        bg({ DriveAuth.tokenSilently(this)?.let { DriveAuth.revoke(this, it) } }) {
             busy = false; bp.forget(); bp.enabled = false; DriveBackupJob.cancel(this); show(); signIn()
         }
     }
@@ -153,6 +156,7 @@ class BackupActivity : Activity() {
                 is ua.wristhub.core.backup.RunResult.Uploaded -> "Копію збережено"
                 ua.wristhub.core.backup.RunResult.Unchanged -> "Змін немає — остання копія актуальна"
                 ua.wristhub.core.backup.RunResult.NeedsSignIn -> "Потрібен вхід у Google"
+                ua.wristhub.core.backup.RunResult.Held -> "Не копіюю: телефон порожній, а на Диску є копії"
                 is ua.wristhub.core.backup.RunResult.Failed -> "Не вдалося: ${r.message}"
             })
         }
@@ -160,12 +164,18 @@ class BackupActivity : Activity() {
 
     // --- restore ---
 
-    private fun drive(): DriveRest? = DriveAuth.tokenSilently(this)?.let { t -> DriveRest(UrlConnectionTransport()) { t } }
+    /** A Drive client, or throws with a message a person understands. */
+    private fun drive(): DriveRest = when (val t = DriveAuth.token(this)) {
+        is DriveAuth.Token.Ok -> DriveRest(UrlConnectionTransport()) { t.value }
+        DriveAuth.Token.NeedsPerson -> throw NeedsSignIn()
+        is DriveAuth.Token.Transient -> throw IllegalStateException("немає зв'язку з Google")
+    }
+
+    private class NeedsSignIn : Exception("потрібен вхід у Google")
 
     private fun pickCopy() {
-        bg({ drive()?.let { d -> BackupRun(d).copies(d.folder(BackupRun.FOLDER)) } }) { copies ->
+        bg({ drive().let { d -> BackupRun(d).copies(d.folder(BackupRun.FOLDER)) } }) { copies ->
             when {
-                copies == null -> { bp.status = "signin"; show(); toast("Потрібен вхід у Google") }
                 copies.isEmpty() -> toast("На Диску ще немає копій")
                 else -> AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Відновити з копії")
                     .setItems(copies.map { (d, f) -> d.format(DMY) + (f.size?.let { " · ${(it + 1023) / 1024} КБ" } ?: "") }.toTypedArray()) { _, i ->
@@ -176,7 +186,7 @@ class BackupActivity : Activity() {
     }
 
     private fun open(f: DriveFile, date: LocalDate) {
-        bg({ drive()?.download(f.id)?.let { FullBackup.decode(it) } }) { s ->
+        bg({ FullBackup.decode(drive().download(f.id)) }) { s ->
             if (s == null) toast("Копія не читається — можливо, з новішої версії WristHub") else choose(s, date)
         }
     }
@@ -206,18 +216,24 @@ class BackupActivity : Activity() {
 
     private fun restore(s: Snapshot, selected: Set<String>) {
         busy = true; show()
-        bg({ HubState.restore(this, s, selected) }) { failed ->
+        bg({ HubState.restore(this, s, selected) }) { out ->
             busy = false; show()
-            if (failed != null) {
-                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setMessage("Не вдалося відновити «${title(failed)}» — дані повернуто як було.").setPositiveButton("Добре", null).showStyled()
+            val msg = when (out) {
+                HubState.Outcome.Done -> null
+                is HubState.Outcome.RolledBack -> "Не вдалося відновити «${title(out.part)}» — дані повернуто як було."
+                is HubState.Outcome.Partial -> "Не вдалося відновити «${title(out.part)}», і повернути все теж не вдалося (${out.failed.joinToString { title(it) }}). " +
+                    "Натисни «Повернути дані до відновлення», щоб спробувати ще раз."
+            }
+            if (msg != null) {
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setMessage(msg).setPositiveButton("Добре", null).showStyled()
                 return@bg
             }
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setMessage("Відновлено: ${FullBackup.PARTS.filter { it in selected }.joinToString(", ") { title(it) }}.")
                 .setPositiveButton("Добре", null)
                 .setNegativeButton("Повернути як було") { _, _ ->
-                    bg({ HubState.undo(this) }) { ok -> toast(if (ok) "Повернуто як було" else "Не вдалося повернути"); show() }
+                    busy = true; show()
+                    bg({ HubState.undo(this) }) { ok -> busy = false; toast(if (ok) "Повернуто як було" else "Не вдалося повернути — спробуй ще раз"); show() }
                 }.showStyled()
         }
     }
@@ -229,7 +245,11 @@ class BackupActivity : Activity() {
             val r = try { Result.success(work()) } catch (e: Exception) { Result.failure(e) }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                r.fold(done) { e -> busy = false; show(); toast("Не вдалося: ${e.message ?: e.javaClass.simpleName}") }
+                r.fold(done) { e ->
+                    busy = false
+                    if (e is NeedsSignIn) bp.status = "signin"
+                    show(); toast("Не вдалося: ${e.message ?: e.javaClass.simpleName}")
+                }
             }
         }.start()
     }

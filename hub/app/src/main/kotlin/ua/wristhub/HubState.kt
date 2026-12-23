@@ -26,6 +26,19 @@ import java.time.OffsetDateTime
  * `restore-before.json` and puts everything back if any part fails.
  */
 object HubState {
+    /** Held by the backup run and by restore/undo: a copy never catches a restore half-written. */
+    val lock = Any()
+
+    sealed class Outcome {
+        object Done : Outcome()
+        /** [part] failed; everything it may have touched is back as it was. */
+        data class RolledBack(val part: String) : Outcome()
+        /** [part] failed and putting things back failed too ([failed]); the kept state can be tried again by undo. */
+        data class Partial(val part: String, val failed: List<String>) : Outcome()
+    }
+
+    private val FILES = mapOf("remonty" to "remonty.json", "kolesa" to "kolesa.json", "kursy" to "kursy.json")
+
     val MAX = mapOf("hub" to 1, "svitlo" to 1, "tarify" to 1, "boxes" to 1, "remonty" to RemontyCodec.VERSION, "kolesa" to KolesaCodec.VERSION, "kursy" to 1)
     private const val BEFORE = "restore-before.json"
     private const val KEEP_MS = 14 * 86_400_000L
@@ -83,8 +96,15 @@ object HubState {
         }
     } catch (e: Exception) { null }
 
-    /** Writes one part back; throws when it cannot. */
+    /** Writes one part back; throws when it cannot. A broken part (only from our own snapshot) goes back as its raw file. */
     private fun applyPart(ctx: Context, key: String, p: Part) {
+        if (p.broken) {
+            val name = FILES[key] ?: return
+            val text = (p.body as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return
+            val f = File(ctx.filesDir, name)
+            if (text.isEmpty()) f.delete() else f.writeText(text)
+            return
+        }
         when (key) {
             "hub" -> {
                 write(ctx, "lab", PrefsPart.decode(data(p, "lab"))!!)
@@ -120,30 +140,38 @@ object HubState {
         HubApps.ALL.associateWith { HubApps.on(it, lab[it] as? Boolean) }
     } catch (e: Exception) { null }
 
-    /** Parts in order, then the switches; background work follows every switch that changed. */
-    private fun applyAll(ctx: Context, s: Snapshot, selected: Set<String>) {
+    /**
+     * Parts in order, then the switches; background work follows every switch that changed. Returns the parts that
+     * failed: a restore stops at the first ([keepGoing] false), a roll-back goes on past failures.
+     */
+    private fun applyAll(ctx: Context, s: Snapshot, selected: Set<String>, keepGoing: Boolean): List<String> {
         val before = HubApps.ALL.associateWith { Lab.on(ctx, it) }
-        var failed: Exception? = null
+        val failed = mutableListOf<String>()
         for (key in RestorePlan.order(selected)) {
-            try { applyPart(ctx, key, s.parts.getValue(key)) } catch (e: Exception) { failed = IllegalStateException(key, e); break }
+            val p = s.parts[key] ?: continue
+            try { applyPart(ctx, key, p) } catch (e: Exception) {
+                HubLog.add("резервна копія: «$key» не застосовано (${e.message ?: e.javaClass.simpleName})")
+                failed += key; if (!keepGoing) break
+            }
         }
-        if (failed == null) RestorePlan.enable(selected, hubOn(s)).forEach { (k, on) -> Lab.set(ctx, k, on) }
-        HubApps.ALL.filter { Lab.on(ctx, it) != before[it] }.forEach { HubApply.applied(ctx, it) }
-        KursyJob.schedule(ctx); Shortcuts.refreshLauncher(ctx)
-        CalendarPrefs(ctx).pendingRebuild = true
-        SvitloWidget.updateAll(ctx)
-        failed?.let { throw it }
+        if (failed.isEmpty()) RestorePlan.enable(selected, hubOn(s)).forEach { (k, on) -> Lab.set(ctx, k, on) }
+        // Side effects must not turn a written restore into a failure.
+        try {
+            HubApps.ALL.filter { Lab.on(ctx, it) != before[it] }.forEach { HubApply.applied(ctx, it) }
+            KursyJob.schedule(ctx); Shortcuts.refreshLauncher(ctx)
+            CalendarPrefs(ctx).pendingRebuild = true
+            SvitloWidget.updateAll(ctx)
+        } catch (e: Exception) { HubLog.add("резервна копія: фонові задачі — ${e.message ?: e.javaClass.simpleName}") }
+        return failed
     }
 
-    /** null on success; else the key of the part that failed — then everything is as before the restore. */
-    fun restore(ctx: Context, s: Snapshot, selected: Set<String>): String? {
+    /** Applies [selected] parts of [s]; on a failure puts back what it may have touched (the chosen parts and the hub). */
+    fun restore(ctx: Context, s: Snapshot, selected: Set<String>): Outcome = synchronized(lock) {
         val before = collect(ctx)
         File(ctx.filesDir, BEFORE).writeText(FullBackup.encode(before))
-        return try { applyAll(ctx, s, selected); null } catch (e: Exception) {
-            HubLog.add("резервна копія: відновлення не вдалося (${e.message})")
-            try { applyAll(ctx, before, before.parts.filterValues { !it.broken }.keys) } catch (x: Exception) { HubLog.add("резервна копія: повернення не вдалося") }
-            e.message ?: "?"
-        }
+        val failed = applyAll(ctx, s, selected, keepGoing = false).firstOrNull() ?: return Outcome.Done
+        val back = applyAll(ctx, before, RestorePlan.rollback(selected), keepGoing = true)
+        if (back.isEmpty()) Outcome.RolledBack(failed) else Outcome.Partial(failed, back)
     }
 
     /** «DD.MM» while the state from before the last restore is kept (14 days), else null. */
@@ -153,10 +181,13 @@ object HubState {
         return java.text.SimpleDateFormat("dd.MM", java.util.Locale.ROOT).format(java.util.Date(f.lastModified()))
     }
 
-    fun undo(ctx: Context): Boolean {
+    /** Puts back the state from before the last restore; false (and the kept state stays) when any part failed. */
+    fun undo(ctx: Context): Boolean = synchronized(lock) {
         val f = File(ctx.filesDir, BEFORE)
         val s = FullBackup.decode(f.takeIf { it.exists() }?.readText() ?: return false) ?: return false
-        return try { applyAll(ctx, s, s.parts.filterValues { !it.broken }.keys); f.delete(); true } catch (e: Exception) { false }
+        val failed = applyAll(ctx, s, s.parts.keys, keepGoing = true)
+        if (failed.isEmpty()) f.delete()
+        failed.isEmpty()
     }
 
     fun localEmpty(ctx: Context): Boolean {
