@@ -219,14 +219,15 @@ class RemontyStagesActivity : Activity() {
                     show()
                 }
                 "split" -> splitForm(s)
-                "delete" -> AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setMessage("Видалити етап? Витрати й домовленості лишаться — без етапу.")
-                    .setPositiveButton("Видалити") { _, _ ->
-                        store.update { it.copy(stages = it.stages.filter { x -> x.id != s.id }.map { x -> x.copy(after = x.after - s.id) },
-                            expenses = it.expenses.map { e -> if (e.stageId == s.id) e.copy(stageId = null) else e },
-                            deals = it.deals.map { d -> if (d.stageId == s.id) d.copy(stageId = null) else d }) }
-                        show()
-                    }.setNegativeButton("Ні", null).showStyled()
+                "delete" -> {
+                    // At once, with «Повернути»: expenses and deals stay, without the stage.
+                    val before = store.load()
+                    store.update { it.copy(stages = it.stages.filter { x -> x.id != s.id }.map { x -> x.copy(after = x.after - s.id) },
+                        expenses = it.expenses.map { e -> if (e.stageId == s.id) e.copy(stageId = null) else e },
+                        deals = it.deals.map { d -> if (d.stageId == s.id) d.copy(stageId = null) else d }) }
+                    show()
+                    Undo.offerSnapshot(this, ui, "Етап видалено — витрати лишились без етапу", before, { store.load() }, { store.save(it) }) { show() }
+                }
             }
         }
     }

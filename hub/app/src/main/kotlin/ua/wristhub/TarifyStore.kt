@@ -45,7 +45,7 @@ object TarifyJob {
 
     /** Blocking; off the main thread. Pages are ~80 KB, so they are not kept in the prefs-backed relay cache. */
     fun run(ctx: Context): Boolean = synchronized(lock) {
-        if (!Lab.on(ctx, "tarify")) return false // switched off in WristHub «Налаштування»
+        if (!wanted(ctx)) return false // both «Тарифи» and «Колеса» (home charging price) switched off
         val store = TarifyStore(ctx)
         val d = try {
             TariffFetch(HttpRelay(UrlConnectionTransport(), InMemoryResponseCache()) { System.currentTimeMillis() }).fetch()
@@ -69,6 +69,11 @@ object TarifyJob {
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("tarify-daily", ExistingPeriodicWorkPolicy.KEEP, req)
     }
+
+    fun cancel(ctx: Context) { WorkManager.getInstance(ctx).cancelUniqueWork("tarify-daily") }
+
+    /** Prices are needed by «Тарифи» and by «Колеса» (the household price for charging at home). */
+    fun wanted(ctx: Context) = Lab.on(ctx, "tarify") || Lab.on(ctx, "kolesa")
 }
 
 class TarifyWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {

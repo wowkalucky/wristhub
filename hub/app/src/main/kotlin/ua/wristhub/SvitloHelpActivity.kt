@@ -32,8 +32,15 @@ class SvitloHelpActivity : Activity() {
             TOPIC_BOXES -> ua.wristhub.core.boxes.BoxesGuide.help
             TOPIC_REMONTY -> ua.wristhub.core.remonty.RemontyGuide.help
             TOPIC_KOLESA -> ua.wristhub.core.kolesa.KolesaGuide.help
+            TOPIC_TARIFY -> ua.wristhub.core.tarify.TarifyGuide.help
             else -> Guide.help
         }
+        // «Світло»: the guide over the real screen starts from here.
+        if (intent.getStringExtra(EXTRA_TOPIC) == null) root.addView(ui.pill("Показати гід", true, 15f) {
+            startActivity(Intent(this, SvitloActivity::class.java).putExtra(SvitloActivity.EXTRA_GUIDE, true)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            finish()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
         sections.forEach { sec ->
             val card = ui.cardBox()
             card.addView(ui.label(sec.title, 18f, bold = true).apply { setPadding(0, 0, 0, ui.dp(6)) })
@@ -70,6 +77,7 @@ class SvitloHelpActivity : Activity() {
         const val TOPIC_BOXES = "boxes"
         const val TOPIC_REMONTY = "remonty"
         const val TOPIC_KOLESA = "kolesa"
+        const val TOPIC_TARIFY = "tarify"
         /** The instruction screen; [topic] = null for Svitlo, [TOPIC_BOXES] for «Бокси». */
         fun open(ctx: Context, sectionId: String?, topic: String? = null) =
             ctx.startActivity(Intent(ctx, SvitloHelpActivity::class.java).apply {

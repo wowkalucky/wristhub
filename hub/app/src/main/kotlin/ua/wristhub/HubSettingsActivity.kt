@@ -59,7 +59,7 @@ class HubSettingsActivity : Activity() {
                         DragEvent.ACTION_DRAG_ENTERED -> mark(true)
                         DragEvent.ACTION_DRAG_EXITED -> mark(false)
                         DragEvent.ACTION_DRAG_ENDED -> { mark(false); slot.alpha = 1f }
-                        DragEvent.ACTION_DROP -> { mark(false); (e.localState as? String)?.let { k -> Lab.setOrder(this@HubSettingsActivity, HubApps.moveTo(Lab.order(this@HubSettingsActivity), k, i)); show() } }
+                        DragEvent.ACTION_DROP -> { mark(false); (e.localState as? String)?.let { k -> Lab.setOrder(this@HubSettingsActivity, HubApps.moveTo(Lab.order(this@HubSettingsActivity), k, i)); Shortcuts.refreshLauncher(this@HubSettingsActivity); show() } }
                     }
                     true
                 }
@@ -98,11 +98,18 @@ class HubSettingsActivity : Activity() {
     private fun applied(key: String) {
         when (key) {
             "boxes" -> if (Lab.on(this, "boxes")) BoxesLinkService.start(this) else stopService(Intent(this, BoxesLinkService::class.java))
-            "remonty" -> BuildLinkService.follow(this)
-            // Off: no daily rates or calendar sync (the calendar keeps what it has); on: scheduled again.
-            "kolesa" -> if (Lab.on(this, "kolesa")) KolesaJob.schedule(this) else KolesaJob.cancel(this)
-            "svitlo" -> startService(Intent(this, HubService::class.java).setAction(HubService.ACTION_WAKE))
+            // Every app: off — its background work stops (what is already stored or in a calendar stays); on — scheduled again.
+            "remonty" -> { BuildLinkService.follow(this); if (Lab.on(this, "remonty")) RatesJob.schedule(this) else RatesJob.cancel(this) }
+            "kolesa" -> { if (Lab.on(this, "kolesa")) KolesaJob.schedule(this) else KolesaJob.cancel(this); if (TarifyJob.wanted(this)) TarifyJob.schedule(this) else TarifyJob.cancel(this) }
+            // «Тарифи» prices also feed «Колеса» (home charging): their daily job runs while either is on.
+            "tarify" -> if (TarifyJob.wanted(this)) TarifyJob.schedule(this) else TarifyJob.cancel(this)
+            // WAKE relinks the watch (dropping the link when «Світло» is off); the hourly job follows the switch.
+            "svitlo" -> {
+                startService(Intent(this, HubService::class.java).setAction(HubService.ACTION_WAKE))
+                if (Lab.on(this, "svitlo")) SvitloJob.schedule(this) else SvitloJob.cancel(this)
+            }
         }
+        Shortcuts.refreshLauncher(this)
     }
 
     private fun icon(key: String) = when (key) {

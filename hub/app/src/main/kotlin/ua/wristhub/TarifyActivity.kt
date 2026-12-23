@@ -28,21 +28,19 @@ class TarifyActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!Lab.guard(this, "tarify")) return
         ui = Ui(this); window.statusBarColor = ui.bg
         store = TarifyStore(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
-        root.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(ui.label("←", 26f).apply { setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() } })
-            addView(android.widget.ImageView(this@TarifyActivity).apply { setImageResource(R.mipmap.ic_tarify) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { rightMargin = ui.dp(10) })
-            addView(ui.label("Тарифи", 26f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-            refreshIcon = android.widget.ImageView(this@TarifyActivity).apply {
-                setImageResource(R.drawable.ic_refresh); contentDescription = "Оновити"
-                setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10))
-                setOnClickListener { refresh(force = true) }
-            }
-            addView(refreshIcon, LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)))
-        })
+        refreshIcon = android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_refresh); contentDescription = "Оновити"
+            setPadding(ui.dp(10), ui.dp(10), ui.dp(10), ui.dp(10))
+            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card, 22))
+            setOnClickListener { refresh(force = true) }
+        }
+        root.addView(ui.header(this, R.mipmap.ic_tarify, "Тарифи", extras = listOf(refreshIcon),
+            help = { SvitloHelpActivity.open(this, null, SvitloHelpActivity.TOPIC_TARIFY) },
+            settings = { startActivity(android.content.Intent(this, TarifySettingsActivity::class.java)) }))
         cards = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(cards)
         root.addView(ui.pill("+ Додати точку обліку", false) { edit(null) }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(14) } })
@@ -177,7 +175,11 @@ class TarifyActivity : Activity() {
                 show(); refresh(force = store.data == null || (category == Category.GAS && store.gas.isEmpty()))
             }
             .setNegativeButton("Скасувати", null)
-        if (m != null) dlg.setNeutralButton("Видалити") { _, _ -> store.meters = store.meters.filter { it.id != m.id }; show() }
+        if (m != null) dlg.setNeutralButton("Видалити") { _, _ ->
+            val before = store.meters
+            store.meters = before.filter { it.id != m.id }; show()
+            Undo.offerSnapshot(this, ui, "Точку «${m.name}» видалено", before, { store.meters }, { store.meters = it }) { show() }
+        }
         dlg.showStyled()
     }
 }

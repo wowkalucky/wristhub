@@ -31,13 +31,12 @@ import ua.wristhub.core.money.RateSource
 
 /** «Колеса» money and dates as the screens show them. */
 object KFmt {
-    fun uah(kop: Long) = MoneyInput.uah(kop) + " ₴"
-    fun usd(cents: Long) = "$ " + MoneyInput.uah(cents)
-    fun km(km: Long) = MoneyInput.uah(km * 100) + " км"
-    /** «5,20» — a decimal comma, as Ukrainian writes it. */
-    fun dec(x: Double, digits: Int) = "%.${digits}f".format(java.util.Locale.ROOT, x).replace('.', ',')
-    fun dm(d: String?) = d?.let { "${it.substring(8, 10)}.${it.substring(5, 7)}" } ?: "без дати"
-    fun dmy(d: String?) = RemontyForms.dmy(d)
+    fun uah(kop: Long) = Fmt.uah(kop)
+    fun usd(cents: Long) = Fmt.usd(cents)
+    fun km(km: Long) = Fmt.km(km)
+    fun dec(x: Double, digits: Int) = Fmt.dec(x, digits)
+    fun dm(d: String?) = Fmt.dm(d)
+    fun dmy(d: String?) = Fmt.dmy(d)
 
     /** Today's main rate (НБУ when the city has none). */
     fun rate(k: Kolesa, today: String): Double? = RateBook(k.rates).let { it.today(k.mainRate, today) ?: it.today(RateSource.NBU, today) }
@@ -83,9 +82,12 @@ object KForms {
      * Odometer wheels for a record: start at its km, else the last known reading. Left as they are, no km is saved
      * (the same reading on a later day would only slow the speed down); the estimate for today is shown as a hint.
      */
-    private fun kmWheels(a: Activity, ui: Ui, box: LinearLayout, k: Kolesa, vehicleId: String, start: Long?, caption: String): Pair<Long, () -> Long> {
+    private fun kmWheels(a: Activity, ui: Ui, box: LinearLayout, k: Kolesa, vehicleId: String, start: Long?, caption: String,
+                         at: String = KolesaStore.today().toString(), self: String? = null): Pair<Long, () -> Long> {
         val today = KolesaStore.today().toString()
-        val last = lastPoint(k, vehicleId, today)
+        // The reading before this record's day (the record itself left out), so an old record is not compared with today's.
+        val others = k.copy(records = k.records.filter { it.id != self }, readings = k.readings.filter { it.id != self })
+        val last = Mileage.points(others, vehicleId).lastOrNull { it.first <= at }
         val base = start ?: last?.second ?: k.vehicles.firstOrNull { it.id == vehicleId }?.buyKm ?: 0L
         caption(ui, box, caption)
         val est = Mileage.at(k, vehicleId, today, today)
@@ -132,7 +134,7 @@ object KForms {
         fuelRow.addView(qty, LinearLayout.LayoutParams(0, -2, 1f)); fuelRow.addView(qtyUnit)
         box.addView(fuelRow)
 
-        val (kmBase, kmValue) = kmWheels(a, ui, box, k, vehicleId, start?.km, "Пробіг, км — необов'язково")
+        val (kmBase, kmValue) = kmWheels(a, ui, box, k, vehicleId, start?.km, "Пробіг, км — необов'язково", date, rec?.id)
         // «Де» offers the places typed before: this category's first, then the most used.
         val place = android.widget.AutoCompleteTextView(a).apply {
             hint = "Де (АЗС, СТО…)"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES; threshold = 1
@@ -236,9 +238,11 @@ object KForms {
         val b = dlg(a).setCustomTitle(head)
             .setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
-        if (rec != null) b.setNeutralButton("Видалити") { _, _ -> store.update { KOps.removeRecord(it, rec.id) }; done() }
-        // Fuel and charging start at the quantity (the price is usually known), with the keyboard open.
-        val d = b.showStyled().keyboard(if (fuelRow.visibility == View.VISIBLE && rec == null) qty else sum)
+        if (rec != null) b.setNeutralButton("Видалити") { _, _ -> val before = store.load(); store.update { KOps.removeRecord(it, rec.id) }; done()
+            Undo.offerSnapshot(a, ui, "Запис видалено", before, { store.load() }, { store.save(it) }) { done() } }
+        // A new one starts with the keyboard: fuel and charging at the quantity (the price is usually known), others at the sum.
+        // An existing one opens to be read — the keyboard would hide «Видалити».
+        val d = b.showStyled().let { if (rec == null) it.keyboard(if (fuelRow.visibility == View.VISIBLE) qty else sum) else it }
         var warned = false
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val typed = MoneyInput.money(sum.text.toString())
@@ -267,9 +271,10 @@ object KForms {
         val box = box(a, ui)
         var date = r?.date ?: today
         dateButton(a, ui, box, "Дата", date, false) { date = it!! }
-        val (kmBase, kmValue) = kmWheels(a, ui, box, k, vehicleId, r?.km, "Показ одометра, км")
+        val (kmBase, kmValue) = kmWheels(a, ui, box, k, vehicleId, r?.km, "Показ одометра, км", date, r?.id)
         val b = dlg(a).setTitle("Пробіг").setView(box).setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
-        if (r != null) b.setNeutralButton("Видалити") { _, _ -> store.update { it.copy(readings = it.readings.filter { x -> x.id != r.id }) }; done() }
+        if (r != null) b.setNeutralButton("Видалити") { _, _ -> val before = store.load(); store.update { it.copy(readings = it.readings.filter { x -> x.id != r.id }) }; done()
+            Undo.offerSnapshot(a, ui, "Пробіг видалено", before, { store.load() }, { store.save(it) }) { done() } }
         val d = b.showStyled()
         var warned = false
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -313,7 +318,8 @@ object KForms {
         })
         val b = dlg(a).setTitle(if (op == null) "Нова операція" else "Операція").setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
-        if (op != null) b.setNeutralButton("Видалити") { _, _ -> store.update { it.copy(ops = it.ops.filter { x -> x.id != op.id }) }; done() }
+        if (op != null) b.setNeutralButton("Видалити") { _, _ -> val before = store.load(); store.update { it.copy(ops = it.ops.filter { x -> x.id != op.id }) }; done()
+            Undo.offerSnapshot(a, ui, "Операцію видалено", before, { store.load() }, { store.save(it) }) { done() } }
         val d = b.showStyled()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val t = title.text.toString().trim()
@@ -362,7 +368,9 @@ object KForms {
         val (uah, usd) = RemontyForms.twin(a, ui, box, "Загальна сума — ₴ або $", deal?.totalKop, deal?.totalUsdCents)
         val b = dlg(a).setTitle(if (deal == null) "Нова домовленість" else "Домовленість").setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
-        if (deal != null) b.setNeutralButton("Видалити") { _, _ -> store.update { it.copy(deals = it.deals.filter { x -> x.id != deal.id }, records = it.records.map { r -> if (r.dealId == deal.id) r.copy(dealId = null) else r }) }; done() }
+        if (deal != null) b.setNeutralButton("Видалити") { _, _ -> val before = store.load()
+            store.update { it.copy(deals = it.deals.filter { x -> x.id != deal.id }, records = it.records.map { r -> if (r.dealId == deal.id) r.copy(dealId = null) else r }) }; done()
+            Undo.offerSnapshot(a, ui, "Домовленість видалено", before, { store.load() }, { store.save(it) }) { done() } }
         val d = b.showStyled()
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val t = title.text.toString().trim()
@@ -382,8 +390,9 @@ object KForms {
         dateButton(a, ui, box, "Дата", date, true) { date = it }
         val (uah, usd) = RemontyForms.twin(a, ui, box, "Сума — ₴ або $", p?.kop, p?.usdCents, focusUsd = deal.totalUsdCents != null)
         val b = dlg(a).setTitle("Платіж · ${deal.title}").setView(box).setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
-        if (p != null) b.setNeutralButton("Видалити") { _, _ -> save(store, deal, p, null); done() }
-        val d = b.showStyled().keyboard(if (deal.totalUsdCents != null) usd else uah)
+        if (p != null) b.setNeutralButton("Видалити") { _, _ -> val before = store.load(); save(store, deal, p, null); done()
+            Undo.offerSnapshot(a, ui, "Платіж видалено", before, { store.load() }, { store.save(it) }) { done() } }
+        val d = b.showStyled().let { if (p == null) it.keyboard(if (deal.totalUsdCents != null) usd else uah) else it }
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val s = MoneyInput.oneCurrency(uah.text.toString(), usd.text.toString())
             if (s == null || (s.kop == null && s.usdCents == null)) { uah.apply { error = "сума в гривнях або в доларах"; requestFocus() }; return@setOnClickListener }
@@ -421,9 +430,11 @@ object KForms {
         })
         val b = dlg(a).setTitle(if (veh == null) "Новий транспорт" else veh.name).setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
-        if (veh != null) b.setNeutralButton("Видалити…") { _, _ ->
-            dlg(a).setTitle("Видалити «${veh.name}»?").setMessage("Разом з усіма записами, пробігом, операціями й домовленостями. Повернути не можна — хіба з експорту.")
-                .setPositiveButton("Видалити") { _, _ -> store.update { KOps.removeVehicle(it, veh.id) }; done() }.setNegativeButton("Скасувати", null).showStyled()
+        if (veh != null) b.setNeutralButton("Видалити") { _, _ ->
+            // At once, with everything of its own — and «Повернути» for a few seconds.
+            val before = store.load(); store.update { KOps.removeVehicle(it, veh.id) }; done()
+            Shortcuts.disable(a, listOf("kolesa-add-${veh.id}"), "Транспорт видалено")
+            Undo.offerSnapshot(a, ui, "«${veh.name}» видалено", before, { store.load() }, { store.save(it) }) { Shortcuts.enable(a, listOf("kolesa-add-${veh.id}")); done() }
         }
         val d = b.showStyled()
         name.requestFocus()
@@ -452,12 +463,13 @@ object KForms {
         val (kmView, kmValue) = ui.odometerWheels(a, start, null, "км") { v -> if (v == 0L) "не вказано" else KFmt.km(v) }
         box.addView(kmView)
         val b = dlg(a).setTitle("Продаж · ${veh.name}").setView(box).setPositiveButton("Продано", null).setNegativeButton("Скасувати", null)
-        if (veh.sold) b.setNeutralButton("Не продано") { _, _ -> store.update { it.copy(vehicles = it.vehicles.map { x -> if (x.id == veh.id) x.copy(soldOn = null, soldKop = null, soldUsdCents = null, soldKm = null) else x }) }; done() }
+        if (veh.sold) b.setNeutralButton("Не продано") { _, _ -> Shortcuts.enable(a, listOf("kolesa-add-${veh.id}")); store.update { it.copy(vehicles = it.vehicles.map { x -> if (x.id == veh.id) x.copy(soldOn = null, soldKop = null, soldUsdCents = null, soldKm = null) else x }) }; done() }
         val d = b.showStyled().keyboard(uah)
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val p = MoneyInput.oneCurrency(uah.text.toString(), usd.text.toString())
             if (p == null) { usd.apply { error = "або гривні, або долари"; requestFocus() }; return@setOnClickListener }
             store.update { KOps.sell(it, veh.id, date!!, p.kop, p.usdCents, kmValue().takeIf { it > 0 }) }
+            Shortcuts.disable(a, listOf("kolesa-add-${veh.id}"), "Транспорт продано")
             d.dismiss(); done()
         }
     }

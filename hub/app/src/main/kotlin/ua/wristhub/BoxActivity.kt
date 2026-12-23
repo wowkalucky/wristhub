@@ -53,6 +53,7 @@ class BoxActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!Lab.guard(this, "boxes")) return
         ui = Ui(this); window.statusBarColor = ui.bg
         store = BoxesStore(this)
         boxId = intent.getStringExtra("box") ?: run { finish(); return }

@@ -101,11 +101,11 @@ class RemontySettingsActivity : Activity() {
         store = RemontyStore(this)
         if (intent.getBooleanExtra(EXTRA_WIZARD, false)) step = 0
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
-        root.addView(LinearLayout(this).apply {
+        root.addView(if (step >= 0) LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(ui.label("←", 26f).apply { setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() } })
-            addView(ui.label(if (step >= 0) "План" else "Налаштування", 24f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-        })
+            addView(ui.label("План", 22f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+        } else ui.settingsHeader(this, "Будови"))
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(body)
         setContentView(ui.page(root))
@@ -166,9 +166,7 @@ class RemontySettingsActivity : Activity() {
                 addView(ui.pill("Імпорт…", false, 13f) { backup.import() }, LinearLayout.LayoutParams(0, -2, 1f))
             })
         }
-        getSystemService(android.content.pm.ShortcutManager::class.java)?.takeIf { it.isRequestPinShortcutSupported }?.let { sm ->
-            card("Ярлик") { addView(ui.pill("«+ витрата» на робочий стіл", false, 13f) { sm.requestPinShortcut(RemontyExpensesActivity.addShortcut(this@RemontySettingsActivity), null) }) }
-        }
+        Shortcuts.card(this, ui, body, "remonty", listOf("+ витрата" to RemontyExpensesActivity.addShortcut(this)))
     }
 
     /** Objects: name, area, total budget, reserve, rooms with areas. */
@@ -264,7 +262,10 @@ class RemontySettingsActivity : Activity() {
             val r = store.load()
             if (r.stages.any { it.objId == o.id } || r.expenses.any { it.objId == o.id }) {
                 android.widget.Toast.makeText(this, "Спершу перенеси чи видали етапи й витрати цього об'єкта", android.widget.Toast.LENGTH_LONG).show()
-            } else { store.update { it.copy(objects = it.objects.filter { x -> x.id != o.id }) }; show() }
+            } else {
+                store.update { it.copy(objects = it.objects.filter { x -> x.id != o.id }) }; show()
+                Undo.offerSnapshot(this, ui, "Об'єкт видалено", r, { store.load() }, { store.save(it) }) { show() }
+            }
         }
         b.showStyled()
     }

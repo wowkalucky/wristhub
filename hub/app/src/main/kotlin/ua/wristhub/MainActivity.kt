@@ -62,7 +62,8 @@ class MainActivity : Activity() {
             .filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
             .takeIf { it.isNotEmpty() }?.let { requestPermissions(it.toTypedArray(), 1) }
         Updater.schedule(this)
-        TarifyJob.schedule(this)
+        if (TarifyJob.wanted(this)) TarifyJob.schedule(this)
+        Shortcuts.refreshLauncher(this)
     }
 
     private fun build() {

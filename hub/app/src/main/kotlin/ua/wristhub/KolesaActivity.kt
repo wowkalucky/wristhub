@@ -27,18 +27,13 @@ class KolesaActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!Lab.on(this, "kolesa")) { startActivity(Intent(this, MainActivity::class.java)); finish(); return }
+        if (!Lab.guard(this, "kolesa")) return
         ui = Ui(this); window.statusBarColor = ui.bg
         store = KolesaStore(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
-        root.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(ui.label("←", 26f).apply { setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() } })
-            addView(android.widget.ImageView(this@KolesaActivity).apply { setImageResource(R.mipmap.ic_kolesa) }, LinearLayout.LayoutParams(ui.dp(40), ui.dp(40)).apply { rightMargin = ui.dp(10) })
-            addView(ui.label("Колеса", 26f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-            addView(ui.label("?", 22f, ui.muted).apply { setPadding(ui.dp(10), ui.dp(4), ui.dp(4), ui.dp(4)); contentDescription = "Інструкція"; setOnClickListener { SvitloHelpActivity.open(this@KolesaActivity, null, SvitloHelpActivity.TOPIC_KOLESA) } })
-            addView(ui.label("⚙", 24f, ui.muted).apply { setPadding(ui.dp(12), ui.dp(4), ui.dp(4), ui.dp(4)); setOnClickListener { startActivity(Intent(this@KolesaActivity, KolesaSettingsActivity::class.java)) } })
-        })
+        root.addView(ui.header(this, R.mipmap.ic_kolesa, "Колеса",
+            help = { SvitloHelpActivity.open(this, null, SvitloHelpActivity.TOPIC_KOLESA) },
+            settings = { startActivity(Intent(this, KolesaSettingsActivity::class.java)) }))
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(body)
         setContentView(ui.page(root))
@@ -48,10 +43,21 @@ class KolesaActivity : Activity() {
     override fun onResume() {
         super.onResume()
         show()
+        quickAdd()
         if (KolesaJob.needed(this)) Thread { KolesaJob.run(this); runOnUiThread { if (!isDestroyed) show() } }.start()
     }
 
     private fun today() = KolesaStore.today().toString()
+
+    /** A «+ заправка / + зарядка» desktop shortcut: the vehicle's record form at once (once per launch). */
+    private fun quickAdd() {
+        val id = intent?.getStringExtra(EXTRA_ADD) ?: return
+        intent.removeExtra(EXTRA_ADD)
+        if (store.broken) return
+        val v = store.load().vehicles.firstOrNull { it.id == id && !it.sold } ?: return
+        store.setVehicle(v.id); show()
+        KForms.record(this, ui, store, null, v.id, if (v.kind == Kind.EV) "charge" else "fuel") { show() }
+    }
 
     private fun show() {
         body.removeAllViews()
@@ -219,5 +225,6 @@ class KolesaActivity : Activity() {
 
     companion object {
         fun open(c: Context) = c.startActivity(Intent(c, KolesaActivity::class.java))
+        const val EXTRA_ADD = "add"
     }
 }

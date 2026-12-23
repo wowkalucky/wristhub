@@ -215,8 +215,10 @@ class RemontyExpensesActivity : Activity() {
             .setPositiveButton("Зберегти", null)
             .setNegativeButton("Скасувати", null)
         if (d != null) b.setNeutralButton("Видалити") { _, _ ->
+            val before = store.load()
             store.update { it.copy(deals = it.deals.filter { x -> x.id != d.id }, expenses = it.expenses.map { e -> if (e.dealId == d.id) e.copy(dealId = null) else e }) }
             show()
+            Undo.offerSnapshot(this, ui, "Домовленість видалено", before, { store.load() }, { store.save(it) }) { show() }
         }
         val dlg = b.showStyled()
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -249,8 +251,11 @@ class RemontyExpensesActivity : Activity() {
             .setView(v)
             .setPositiveButton("Зберегти", null)
             .setNegativeButton("Скасувати", null)
-        if (p != null) b.setNeutralButton("Видалити") { _, _ -> savePayment(d, p, null) }
-        val dlg = b.showStyled().keyboard(if (p == null && d.totalUsdCents != null) usd else uah)
+        if (p != null) b.setNeutralButton("Видалити") { _, _ ->
+            val before = store.load(); savePayment(d, p, null)
+            Undo.offerSnapshot(this, ui, "Платіж видалено", before, { store.load() }, { store.save(it) }) { show() }
+        }
+        val dlg = b.showStyled().let { if (p == null) it.keyboard(if (d.totalUsdCents != null) usd else uah) else it }
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val sum = Input.oneCurrency(uah.text.toString(), usd.text.toString())
                 ?: run { usd.error = "сума в одній валюті — ₴ або $"; usd.requestFocus(); return@setOnClickListener }
@@ -284,7 +289,7 @@ class RemontyExpensesActivity : Activity() {
 /** The expense form and small parsing helpers, shared by the «Будови» screens. */
 object RemontyForms {
     /** "2027-03-01" → «01.03.2027»; null → «без дати». */
-    fun dmy(d: String?): String = d?.let { "${it.substring(8, 10)}.${it.substring(5, 7)}.${it.substring(0, 4)}" } ?: "без дати"
+    fun dmy(d: String?): String = Fmt.dmy(d)
 
     /** A full-width picker button: every one in a form the same size. */
     fun wide(ui: Ui, into: LinearLayout) = ui.pill("", false, 13f) {}.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }
@@ -367,8 +372,12 @@ object RemontyForms {
             .setView(android.widget.ScrollView(a).apply { addView(v) })
             .setPositiveButton("Зберегти", null) // handled below: an empty sum keeps the form open
             .setNegativeButton("Скасувати", null)
-        if (e != null) b.setNeutralButton("Видалити") { _, _ -> store.update { it.copy(expenses = it.expenses.filter { x -> x.id != e.id }) }; done() }
-        val dlg = b.showStyled().keyboard(uah)
+        if (e != null) b.setNeutralButton("Видалити") { _, _ ->
+            val before = store.load()
+            store.update { it.copy(expenses = it.expenses.filter { x -> x.id != e.id }) }; done()
+            Undo.offerSnapshot(a, ui, "Витрату видалено", before, { store.load() }, { store.save(it) }) { done() }
+        }
+        val dlg = b.showStyled().let { if (e == null) it.keyboard(uah) else it }
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             // Dollars alone are priced at the day's course (the object's main one, else НБУ) and keep their own rate.
             val book = ua.wristhub.core.remonty.RateBook(all.rates)

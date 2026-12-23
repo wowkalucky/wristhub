@@ -23,6 +23,7 @@ class TarifyHistoryActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!Lab.guard(this, "tarify")) return
         ui = Ui(this); window.statusBarColor = ui.bg
         store = TarifyStore(this)
         val m = meter ?: return finish()

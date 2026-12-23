@@ -39,7 +39,7 @@ object ScreenModel {
         Screen("unknown", state, NEUTRAL, TRACK_DIM, emptyList(), null, line1, "", false, short, null)
 
     fun build(hasSettings: Boolean, queue: String, days: List<Day>?, fetchedAt: Long?, now: ZonedDateTime, refreshing: Boolean, error: String?): Screen {
-        if (!hasSettings) return placeholder("немає налаштувань", "Вкажи чергу або рахунок нижче", "налаштуй у WristHub")
+        if (!hasSettings) return placeholder("немає налаштувань", "Вкажи чергу або рахунок у ⚙", "налаштуй у WristHub")
         if (days == null) return placeholder(if (refreshing) "оновлюю…" else "немає даних",
             errorText(error) ?: if (queue.isEmpty()) "" else "Черга $queue", "немає даних")
 

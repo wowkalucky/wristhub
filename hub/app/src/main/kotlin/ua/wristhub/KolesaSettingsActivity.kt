@@ -18,14 +18,11 @@ class KolesaSettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!Lab.guard(this, "kolesa")) return
         ui = Ui(this); window.statusBarColor = ui.bg
         store = KolesaStore(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
-        root.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(ui.label("←", 26f).apply { setPadding(0, 0, ui.dp(14), 0); setOnClickListener { finish() } })
-            addView(ui.label("Колеса · налаштування", 22f, bold = true))
-        })
+        root.addView(ui.settingsHeader(this, "Колеса"))
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(body)
         setContentView(ui.page(root))
@@ -33,7 +30,7 @@ class KolesaSettingsActivity : Activity() {
 
     override fun onResume() { super.onResume(); show() }
 
-    private fun section(title: String) = ui.cardBox().also { it.addView(ui.label(title, 15f, ui.muted)); body.addView(it) }
+    private fun section(title: String) = ui.settingsCard(title).also { body.addView(it) }
 
     private fun show() {
         body.removeAllViews()
@@ -107,6 +104,11 @@ class KolesaSettingsActivity : Activity() {
             if (k.calendar && !cal.hasPermission()) addView(ui.label("немає дозволу на календар — увімкни ще раз", 12.5f, ui.warn))
         }
 
+        // The app, and «+ заправка / + зарядка» for each vehicle still owned.
+        Shortcuts.card(this, ui, body, "kolesa", k.vehicles.filter { !it.sold && !it.hidden }.map { v ->
+            val what = if (v.kind == ua.wristhub.core.kolesa.Kind.EV) "зарядка" else "заправка"
+            "+ $what · ${v.name}" to Shortcuts.action(this, "kolesa", "kolesa-add-${v.id}", v.name.take(10), "+ $what · ${v.name}", mapOf(KolesaActivity.EXTRA_ADD to v.id))
+        })
         KolesaBackup.section(this, ui, store, section("Резервна копія")) { show() }
     }
 
