@@ -107,7 +107,7 @@ object Defaults {
     fun categories(): List<Category> = listOf(
         Category("elec", "Електрика", true), Category("light", "Освітлення", true), Category("heat", "Опалення", true),
         Category("hvac", "Кондиціонування й вентиляція", true), Category("plumb", "Сантехніка", true), Category("low", "Слабкострум", true),
-        Category("work", "Робота"), Category("docs", "Документи"), Category("design", "Дизайн і нагляд"), Category("mat", "Матеріали"),
+        Category("work", "Робота"), Category("docs", "Документи"), Category("design", "Дизайн і нагляд"), Category("foreman", "Виконроб"), Category("mat", "Матеріали"),
         Category("doors", "Двері й вікна"), Category("furn", "Меблі"), Category("appl", "Побутова техніка"), Category("deco", "Текстиль і декор"),
         Category("deliv", "Доставка, вантажники, вивіз сміття"), Category("tools", "Інструмент"),
     )
@@ -116,6 +116,24 @@ object Defaults {
     /** Coarse stages, in the order work usually goes (Стіни = штукатурка, гіпсокартон, шпаклювання, фарбування). */
     fun workTypes(): List<String> = listOf("Демонтаж", "Стяжка", "Електрика", "Сантехніка", "Опалення й вентиляція", "Вікна й двері", "Стіни",
         "Стеля", "Плитка", "Підлога", "Меблі й кухня", "Прибирання")
+
+    /**
+     * Categories added after people already had data: each is put in once, where it stands in [categories]; a category
+     * the person hid stays hidden (categories are only ever hidden, never deleted). [r] itself when nothing is missing.
+     */
+    fun upgrade(r: Builds): Builds {
+        var cats = r.categories
+        for (id in ADDED) {
+            if (cats.any { it.id == id }) continue
+            val c = categories().first { it.id == id }
+            val after = categories().map { it.id }.let { ids -> ids.subList(0, ids.indexOf(id)) }.lastOrNull { a -> cats.any { it.id == a } }
+            val at = after?.let { a -> cats.indexOfFirst { it.id == a } + 1 } ?: cats.size
+            cats = cats.subList(0, at) + c + cats.subList(at, cats.size)
+        }
+        return if (cats === r.categories) r else r.copy(categories = cats)
+    }
+
+    private val ADDED = listOf("foreman") // 0.13.1
 
     fun empty(): Builds = Builds(objects = listOf(Obj("flat", "Квартира")), categories = categories())
 }

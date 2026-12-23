@@ -46,7 +46,7 @@ class BuildsStore(ctx: Context, private val readOnly: Boolean = false) {
      * the file's own rates, so dollars never vanish.
      */
     fun load(): Builds {
-        var r = ua.wristhub.core.builds.Acquisition.ensure(BuildsCodec.decode(file.read()) ?: Defaults.empty())
+        var r = ua.wristhub.core.builds.Defaults.upgrade(ua.wristhub.core.builds.Acquisition.ensure(BuildsCodec.decode(file.read()) ?: Defaults.empty()))
         // «Подвійний облік у USD» decided once: on where dollars were already entered, off for new data.
         if (r.usd == null) { val on = ua.wristhub.core.builds.Dual.has(r); r = r.copy(usd = on); if (!readOnly && file.read() != null) update { it.copy(usd = it.usd ?: on) } }
         val shared = kursy.readOrNull() ?: return r
@@ -70,7 +70,7 @@ class BuildsStore(ctx: Context, private val readOnly: Boolean = false) {
 
     /** Read-modify-write under one lock, with the rates as [load] gives them while [change] runs. */
     fun update(change: (Builds) -> Builds): Boolean = file.update { text ->
-        val raw = ua.wristhub.core.builds.Acquisition.ensure(BuildsCodec.decode(text) ?: Defaults.empty())
+        val raw = ua.wristhub.core.builds.Defaults.upgrade(ua.wristhub.core.builds.Acquisition.ensure(BuildsCodec.decode(text) ?: Defaults.empty()))
         val shared = kursy.readOrNull()
         if (shared == null) BuildsCodec.encode(change(raw))
         else {
