@@ -81,7 +81,9 @@ object OForms {
 
         // Meter reading(s) on wheels; a reading equal to where the wheels started counts as «not entered».
         var dayWheels: Pair<View, () -> Long>? = null; var nightWheels: Pair<View, () -> Long>? = null
-        var dayStart = 0L; var nightStart = 0L
+        var dayTouched = ch?.reading != null; var nightTouched = ch?.readingNight != null
+        var onWheels: () -> Unit = {}
+        var tariffNote: android.widget.TextView? = null; var perPerson: android.widget.TextView? = null
         val newMeter = CheckBox(a).apply { text = "новий лічильник (показник — нова база)"; isChecked = ch?.newMeter == true; setTextColor(ui.text) }
         val warn = ui.label("", 12.5f, ui.warn).apply { visibility = View.GONE }
         val qty = EditText(a).apply { hint = "обсяг"; inputType = money }
@@ -94,16 +96,17 @@ object OForms {
         fun setText(e: EditText, s: String) { filling = true; e.setText(s); filling = false }
 
         if (metered) {
-            fun wheels(label: String, start: Double?, prevValue: Double?): Pair<View, () -> Long> {
+            fun wheels(label: String, start: Double?, prevValue: Double?, touched: () -> Unit): Pair<View, () -> Long> {
                 if (label.isNotEmpty()) caption(ui, box, label)
                 val init = (start ?: prevValue ?: 0.0).toLong()
-                return ui.odometerWheels(a, init, prevValue?.toLong(), t.unit, 6) { v -> if (v == init && start == null) (prevValue?.let { "Показник (минулий ${it.toLong()})" } ?: "Показник — необов'язково") else null }
-                    .also { box.addView(it.first) }
+                return ui.odometerWheels(a, init, prevValue?.toLong(), t.unit, 6,
+                    note = { v -> if (v == init && start == null) (prevValue?.let { "Показник (минулий ${it.toLong()})" } ?: "Показник — необов'язково") else null },
+                    onChange = { touched(); onWheels() }).also { box.addView(it.first) }
             }
-            dayWheels = wheels(if (two) "Показник, день" else "", ch?.reading, prev?.reading); dayStart = dayWheels.second()
-            if (two) { nightWheels = wheels("Показник, ніч", ch?.readingNight, prev?.readingNight); nightStart = nightWheels!!.second() }
+            dayWheels = wheels(if (two) "Показник, день" else "", ch?.reading, prev?.reading) { dayTouched = true }
+            if (two) nightWheels = wheels("Показник, ніч", ch?.readingNight, prev?.readingNight) { nightTouched = true }
             box.addView(newMeter); box.addView(warn)
-            caption(ui, box, "Обсяг і ціна за ${t.unit.ifEmpty { "одиницю" }}" + if (store.tariffPrice(t, month) != null) " · ціна з «Тарифів»" else "")
+            tariffNote = ui.label("Обсяг і ціна за ${t.unit.ifEmpty { "одиницю" }}" + if (store.tariffPrice(t, month) != null) " · ціна з «Тарифів»" else "", 12f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) }.also { box.addView(it) }
             fun pair(q: EditText, p: EditText) = box.addView(LinearLayout(a).apply {
                 orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false
                 addView(q, LinearLayout.LayoutParams(0, -2, 1f)); addView(ui.label(t.unit, 13f, ui.muted).apply { setPadding(ui.dp(4), 0, ui.dp(12), 0) })
@@ -111,13 +114,14 @@ object OForms {
             })
             pair(qty, price); if (two) pair(qtyN, priceN)
         }
-        if (t.basis == Basis.PER_PERSON) caption(ui, box, "${OPeople.at(home, month)} мешк. × ставка" + (t.rateKop?.let { " ${MoneyInput.plain(it)} ₴" } ?: " — задай у ⚙"))
+        if (t.basis == Basis.PER_PERSON) perPerson = ui.label("${OPeople.at(home, month)} мешк. × ставка" + (t.rateKop?.let { " ${MoneyInput.plain(it)} ₴" } ?: " — задай у ⚙"), 12f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) }.also { box.addView(it) }
         caption(ui, box, if (t.sign == Sign.INCOME) "Дохід за місяць" else "Нараховано за місяць")
         box.addView(sum)
         if (ODual.on(o) || ch?.usdCents != null) box.addView(usd)
         val note = field(a, box, "Примітка", ch?.note)
 
         var order = listOf<FuelMath.Field>()
+        val typed = mutableSetOf<FuelMath.Field>(); var nightTyped = false
         fun recompute() {
             if (!metered) return
             if (two) {
@@ -136,26 +140,23 @@ object OForms {
         fun watch(e: EditText, f: FuelMath.Field?) = e.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(x: CharSequence?, s: Int, c: Int, n: Int) {}
             override fun onTextChanged(x: CharSequence?, s: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(x: android.text.Editable?) { if (!filling) { f?.let { order = FuelMath.touch(order, it) }; recompute() } }
+            override fun afterTextChanged(x: android.text.Editable?) { if (!filling) { f?.let { order = FuelMath.touch(order, it); typed += it } ?: run { nightTyped = true }; recompute() } }
         })
         watch(sum, FuelMath.Field.SUM); watch(price, FuelMath.Field.PRICE); watch(qty, FuelMath.Field.QTY); watch(qtyN, null); watch(priceN, null)
 
-        /** Wheels moved: the quantity follows the readings (unless this is a new meter). */
+        /** Wheels moved: the quantity follows the readings; no base (or a new meter, or a lower reading) — no quantity. */
         fun fromReadings() {
             val d = dayWheels ?: return
-            val r = d.second(); val touched = r != dayStart || ch?.reading != null
             warn.visibility = View.GONE
-            if (!touched || newMeter.isChecked) return
-            OMeter.warn(prev, r.toDouble())?.let { warn.text = it; warn.visibility = View.VISIBLE }
-            OMeter.qty(prev, r.toDouble())?.let { setText(qty, qtyText(it)); order = FuelMath.touch(order, FuelMath.Field.QTY) }
-            nightWheels?.let { n -> OMeter.qty(prev, n.second().toDouble(), night = true)?.let { setText(qtyN, qtyText(it)) } }
+            if (!dayTouched) return
+            val r = d.second().toDouble()
+            if (newMeter.isChecked) { setText(qty, ""); if (two) setText(qtyN, ""); return }
+            OMeter.warn(prev, r)?.let { warn.text = it; warn.visibility = View.VISIBLE }
+            setText(qty, qtyText(OMeter.qty(prev, r))); order = FuelMath.touch(order, FuelMath.Field.QTY)
+            nightWheels?.takeIf { nightTouched }?.let { n -> setText(qtyN, qtyText(OMeter.qty(prev, n.second().toDouble(), night = true))) }
             recompute()
         }
-        // NumberPicker has no single listener for the whole set of wheels: hook every wheel.
-        listOfNotNull(dayWheels?.first, nightWheels?.first).forEach { v ->
-            fun hook(x: View) { if (x is android.widget.NumberPicker) x.setOnValueChangedListener { _, _, _ -> fromReadings() } else if (x is android.view.ViewGroup) (0 until x.childCount).forEach { hook(x.getChildAt(it)) } }
-            hook(v)
-        }
+        onWheels = { fromReadings() }
         newMeter.setOnCheckedChangeListener { _, _ -> fromReadings() }
 
         // Start values: the charge's own, else the prefill.
@@ -170,8 +171,16 @@ object OForms {
         val monthB = ui.pill(monthName(month), false, 14f) {}
         monthB.setOnClickListener {
             pickMonth(a, OseliStore.today().toString().substring(0, 7)) { m ->
-                month = m; monthB.text = monthName(m); prev = prevOf(); fromReadings()
-                if (price.text.isBlank()) store.tariffPrice(t, m)?.let { setText(price, MoneyInput.plain(it.first)); order = FuelMath.touch(order, FuelMath.Field.PRICE) }
+                month = m; monthB.text = monthName(m); prev = prevOf()
+                // Whatever the person has not typed follows the new month: price (tariff of that month), night price, sum by residents, shared quantity.
+                val p = OPrefill.of(store.load(), t, m, store.tariffPrice(t, m))
+                if (FuelMath.Field.PRICE !in typed) { setText(price, p.priceKop?.let { MoneyInput.plain(it) } ?: ""); if (p.priceKop != null) order = FuelMath.touch(order, FuelMath.Field.PRICE) }
+                if (!nightTyped) setText(priceN, p.priceNightKop?.let { MoneyInput.plain(it) } ?: "")
+                if (t.basis == Basis.PER_PERSON && FuelMath.Field.SUM !in typed) setText(sum, p.kop?.let { MoneyInput.plain(it) } ?: "")
+                if (t.sameQtyAs != null && FuelMath.Field.QTY !in typed) setText(qty, qtyText(p.qty))
+                perPerson?.text = "${OPeople.at(home, m)} мешк. × ставка" + (t.rateKop?.let { " ${MoneyInput.plain(it)} ₴" } ?: " — задай у ⚙")
+                tariffNote?.text = "Обсяг і ціна за ${t.unit.ifEmpty { "одиницю" }}" + if (store.tariffPrice(t, m) != null) " · ціна з «Тарифів»" else ""
+                fromReadings(); recompute()
             }
         }
         val head = LinearLayout(a).apply {
@@ -193,8 +202,9 @@ object OForms {
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val kop = MoneyInput.money(sum.text.toString())
             if (kop == null) { sum.apply { error = "впиши суму" + if (metered) " — або обсяг і ціну" else ""; requestFocus() }; return@setOnClickListener }
-            val rDay = dayWheels?.second()?.takeIf { it != dayStart || ch?.reading != null || newMeter.isChecked }?.toDouble()
-            val rNight = nightWheels?.second()?.takeIf { rDay != null }?.toDouble()
+            if (newMeter.isChecked && !dayTouched) { warn.text = "новий лічильник — постав його показник на колесах"; warn.visibility = View.VISIBLE; return@setOnClickListener }
+            val rDay = dayWheels?.second()?.takeIf { dayTouched }?.toDouble()
+            val rNight = nightWheels?.second()?.takeIf { rDay != null && nightTouched }?.toDouble()
             val c = Charge(ch?.id ?: id(), t.id, month, kop, MoneyInput.money(usd.text.toString()),
                 num(qty.text.toString())?.takeIf { it > 0 }, if (two) num(qtyN.text.toString())?.takeIf { it > 0 } else null,
                 MoneyInput.money(price.text.toString()), if (two) MoneyInput.money(priceN.text.toString()) else null,

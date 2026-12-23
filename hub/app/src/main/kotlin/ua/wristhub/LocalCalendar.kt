@@ -80,9 +80,10 @@ class LocalCalendar(
         }
     }
 
-    /** Puts [desired] into the calendar; returns a status line. */
-    fun sync(desired: List<KEvent>): String = synchronized(lock) {
+    /** Puts the events [desired] builds into the calendar; [desired] runs under the lock, so the newest data always lands last. */
+    fun sync(desired: () -> List<KEvent>): String = synchronized(lock) {
         if (!hasPermission()) return "немає дозволу на календар"
+        val desired = desired()
         val cal = calendarId(create = desired.isNotEmpty()) ?: return "календар порожній"
         val todayStart = LocalDate.now(OutageCalendar.KYIV).atStartOfDay(OutageCalendar.KYIV).toInstant().toEpochMilli()
         val ops = KCalendar.diff(desired, existing(cal), todayStart)

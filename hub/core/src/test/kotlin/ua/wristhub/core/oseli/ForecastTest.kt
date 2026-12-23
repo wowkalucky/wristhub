@@ -9,7 +9,7 @@ class ForecastTest {
     private var n = 0
     private fun c(t: String, m: String, uah: Long, qty: Double? = null, price: Long? = null) = Charge("c${n++}", t, m, uah * 100, qty = qty, priceKop = price)
     private fun o(types: List<CType>, vararg cs: Charge) = Oseli(homes = listOf(home), types = types, charges = cs.toList())
-    private val noPrice: (CType, String) -> Long? = { _, _ -> null }
+    private val noPrice: (CType, String) -> Pair<Long, Long?>? = { _, _ -> null }
 
     @Test fun fixedRepeatsLast() {
         val net = CType("n", "h", "Інтернет")
@@ -28,7 +28,7 @@ class ForecastTest {
         val g = CType("g", "h", "Газ", basis = Basis.METERED, unit = "м³")
         val cs = (0 until 13).map { java.time.YearMonth.of(2025, 11).plusMonths(it.toLong()).toString() }.map { c("g", it, 100, 10.0, 1000) } +
             c("g", "2025-12", 0, 110.0, 1000)
-        val e = OForecast.next(o(listOf(g), *cs.toTypedArray()), "h", "2026-11", 1) { _, _ -> 1000L }
+        val e = OForecast.next(o(listOf(g), *cs.toTypedArray()), "h", "2026-11", 1) { _, _ -> 1000L to null }
         assertEquals(120_00L * 10, e.single().kop)
         assertTrue(e.single().why.contains("рік тому"))
     }
@@ -53,5 +53,14 @@ class ForecastTest {
     @Test fun incomeIncludedWithSign() {
         val i = CType("i", "h", "Оренда (дохід)", sign = Sign.INCOME)
         assertEquals(-8000_00L, OForecast.next(o(listOf(i), c("i", "2026-11", 8000)), "h", "2026-11", 1, noPrice).single().kop)
+    }
+
+    @Test fun twoZonesIncludeNight() {
+        val e = CType("e", "h", "Світло", basis = Basis.METERED, unit = "кВт·год", zones = 2)
+        val cs = listOf(Charge("a", "e", "2026-09", 0, qty = 100.0, priceKop = 432, qtyNight = 50.0, priceNightKop = 216),
+            Charge("b", "e", "2026-10", 0, qty = 100.0, priceKop = 432, qtyNight = 50.0, priceNightKop = 216),
+            Charge("c", "e", "2026-11", 0, qty = 100.0, priceKop = 432, qtyNight = 50.0, priceNightKop = 216))
+        val x = Oseli(homes = listOf(home), types = listOf(e), charges = cs)
+        assertEquals(100 * 432L + 50 * 216L, OForecast.next(x, "h", "2026-11", 1, noPrice).single().kop)
     }
 }

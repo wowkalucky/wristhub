@@ -16,8 +16,28 @@ object OOps {
             charges = o.charges.filter { it.typeId !in types }, events = o.events.filter { it.homeId != id })
     }
 
-    fun saveCharge(o: Oseli, c: Charge): Oseli =
-        o.copy(charges = if (o.charges.any { it.id == c.id }) o.charges.map { if (it.id == c.id) c else it } else o.charges + c)
+    /**
+     * Saves [c]. A reading put in between two readings (a month entered later) splits the next one's quantity: when
+     * that quantity was the plain difference from the older reading, it becomes the difference from this one.
+     */
+    fun saveCharge(o: Oseli, c: Charge): Oseli {
+        var charges = if (o.charges.any { it.id == c.id }) o.charges.map { if (it.id == c.id) c else it } else o.charges + c
+        if (c.reading != null) {
+            val next = charges.filter { it.typeId == c.typeId && it.id != c.id && it.reading != null && !it.newMeter && it.month > c.month }.minByOrNull { it.month }
+            val before = OMeter.previous(o.copy(charges = o.charges.filter { it.id != c.id }), c.typeId, next?.month ?: "", null)
+                ?.takeIf { it.month < c.month }
+            if (next != null && before != null) {
+                fun fix(q: Double?, nextR: Double?, oldR: Double?, newR: Double?): Double? {
+                    if (q == null || nextR == null || oldR == null || newR == null) return q
+                    return if (Math.abs(q - (nextR - oldR)) < 1e-6 && nextR >= newR) OMeter.qty(Charge("", "", "", 0, reading = newR), nextR) else q
+                }
+                val fixed = next.copy(qty = fix(next.qty, next.reading, before.reading, c.reading),
+                    qtyNight = fix(next.qtyNight, next.readingNight, before.readingNight, c.readingNight))
+                if (fixed != next) charges = charges.map { if (it.id == next.id) fixed else it }
+            }
+        }
+        return o.copy(charges = charges)
+    }
 
     /** Other charges stay as they are: a later quantity is recomputed only when that charge is edited. */
     fun removeCharge(o: Oseli, id: String): Oseli = o.copy(charges = o.charges.filter { it.id != id })

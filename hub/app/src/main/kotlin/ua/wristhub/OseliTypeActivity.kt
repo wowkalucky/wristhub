@@ -73,7 +73,7 @@ class OseliTypeActivity : Activity() {
                 s.toSortedMap().forEach { (m, k) -> addView(ui.label("${names[m - 1]}  ${Fmt.uah(k)}", 13.5f)) }
             }
         }
-        val exp = OForecast.next(o, t.homeId, maxOf(lastMonth, java.time.YearMonth.parse(OseliStore.today().toString().substring(0, 7)).minusMonths(1).toString()), 3) { tt, m -> store.tariffPrice(tt, m)?.first }
+        val exp = OForecast.next(o, t.homeId, maxOf(lastMonth, java.time.YearMonth.parse(OseliStore.today().toString().substring(0, 7)).minusMonths(1).toString()), 3) { tt, m -> store.tariffPrice(tt, m) }
             .filter { it.typeId == t.id }
         if (exp.isNotEmpty()) card("Очікувано") {
             exp.forEach { e -> addView(ui.label("${OForms.monthName(e.month)}  ≈ ${Fmt.uah(Math.abs(e.kop))}", 14f)) }

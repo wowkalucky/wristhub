@@ -101,7 +101,7 @@ class OseliActivity : Activity() {
     private fun expectedNext(o: Oseli, ids: Set<String>): Pair<String, Long>? {
         val win = OAnalysis.window(o, ids).lastOrNull() ?: return null
         val from = maxOf(win, nowMonth().let { java.time.YearMonth.parse(it).minusMonths(1).toString() })
-        val e = ids.flatMap { h -> OForecast.next(o, h, from, 1) { t, m -> store.tariffPrice(t, m)?.first } }
+        val e = ids.flatMap { h -> OForecast.next(o, h, from, 1) { t, m -> store.tariffPrice(t, m) } }
         if (e.isEmpty()) return null
         return e.first().month to e.filter { it.kop > 0 }.sumOf { it.kop }
     }
@@ -112,7 +112,10 @@ class OseliActivity : Activity() {
             if (months.isEmpty()) { addView(ui.label("Ще немає нарахувань. «Внести місяць» — усі типи поспіль, з рахунків чи з голови.", 14f, ui.muted)); return@apply }
             val s = OAnalysis.summary(o, ids, months)
             addView(ui.label("Утримання за ${months.size} міс (${OForms.monthShort(months.first())} — ${OForms.monthShort(months.last())})", 12.5f, ui.muted))
-            addView(row({ tile(it, "Середнє на місяць", Fmt.uah(s.avgExpense), usd(o, s.avgExpense), ui.accent) }, { tile(it, "За рік", Fmt.uah(s.year), usd(o, s.year)) }))
+            // A year from the averages: months not entered yet are not zeros. What was entered — below, when not the whole year.
+            val withData = months.count { m -> OAnalysis.monthTotals(o, ids, listOf(m))[m]?.values?.any { it > 0 } == true }
+            addView(row({ tile(it, "Середнє на місяць", Fmt.uah(s.avgExpense), usd(o, s.avgExpense), ui.accent) },
+                { tile(it, "За рік", "≈ " + Fmt.uah(s.avgExpense * 12), if (withData < 12) "внесено $withData міс: ${Fmt.uah(s.year)}" else usd(o, s.avgExpense * 12)) }))
             val exp = expectedNext(o, ids)
             addView(row(
                 { if (s.avgIncome > 0) tile(it, "Чисте (мінус доходи)", OForms.signed(s.net), "доходи ≈ ${Fmt.uah(s.avgIncome)}/міс") else tile(it, "", "", null) },

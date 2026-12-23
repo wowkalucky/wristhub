@@ -9,8 +9,8 @@ data class Expected(val typeId: String, val month: String, val kop: Long, val wh
 object OForecast {
     private fun shift(m: String, n: Long) = YearMonth.parse(m).plusMonths(n).toString()
 
-    /** [price]: the unit price for a type in a month («Тарифи»); without it the last known price of the type. */
-    fun next(o: Oseli, homeId: String, from: String, n: Int = 3, price: (CType, String) -> Long?): List<Expected> {
+    /** [price]: the unit price (day, night) for a type in a month («Тарифи»); without it the last known price of the type. */
+    fun next(o: Oseli, homeId: String, from: String, n: Int = 3, price: (CType, String) -> Pair<Long, Long?>?): List<Expected> {
         val home = o.homes.firstOrNull { it.id == homeId } ?: return emptyList()
         val out = mutableListOf<Expected>()
         for (t in o.types.filter { it.homeId == homeId && !it.hidden }) {
@@ -19,6 +19,7 @@ object OForecast {
             val sign = if (t.sign == Sign.INCOME) -1 else 1
             val perMonth = mine.groupBy { it.month }
             val lastPrice = mine.lastOrNull { it.priceKop != null }?.priceKop
+            val lastNight = mine.lastOrNull { it.priceNightKop != null }?.priceNightKop
             for (i in 1..n) {
                 val m = shift(from, i.toLong())
                 val e: Pair<Long, String>? = when {
@@ -28,17 +29,22 @@ object OForecast {
                     }
                     t.basis == Basis.PER_PERSON && t.rateKop != null -> t.rateKop * OPeople.at(home, m) to "за мешканцями"
                     t.basis == Basis.METERED -> {
-                        val p = price(t, m) ?: lastPrice
-                        val qtyOf = { month: String -> perMonth[month]?.mapNotNull { it.qty }?.takeIf { it.isNotEmpty() }?.sum() }
-                        val ago = qtyOf(shift(m, -12))
-                        when {
-                            p == null -> perMonth.getValue(mine.last().month).sumOf { it.kop } to "як минулого разу"
-                            perMonth.size >= 13 && ago != null -> (ago * p).roundToLong() to "як рік тому × ціна"
-                            else -> {
-                                val recent = perMonth.keys.sorted().takeLast(3).mapNotNull(qtyOf)
-                                if (recent.isEmpty()) perMonth.getValue(mine.last().month).sumOf { it.kop } to "як минулого разу"
-                                else (recent.average() * p).roundToLong() to "середнє 3 міс × ціна"
-                            }
+                        val tp = price(t, m)
+                        val p = tp?.first ?: lastPrice
+                        val pn = tp?.second ?: lastNight
+                        fun qtyOf(month: String, night: Boolean) = perMonth[month]?.mapNotNull { if (night) it.qtyNight else it.qty }?.takeIf { it.isNotEmpty() }?.sum()
+                        /** The expected quantity of one zone and how it was found; null without quantities. */
+                        fun q(night: Boolean): Pair<Double, String>? {
+                            val ago = qtyOf(shift(m, -12), night)
+                            if (perMonth.size >= 13 && ago != null) return ago to "як рік тому × ціна"
+                            val recent = perMonth.keys.sorted().takeLast(3).mapNotNull { qtyOf(it, night) }
+                            return if (recent.isEmpty()) null else recent.average() to "середнє 3 міс × ціна"
+                        }
+                        val day = q(false)
+                        if (p == null || day == null) perMonth.getValue(mine.last().month).sumOf { it.kop } to "як минулого разу"
+                        else {
+                            val night = if (t.zones == 2 && pn != null) q(true)?.first?.let { it * pn } ?: 0.0 else 0.0
+                            (day.first * p + night).roundToLong() to day.second
                         }
                     }
                     else -> perMonth.getValue(mine.last().month).sumOf { it.kop } to "як минулого місяця"

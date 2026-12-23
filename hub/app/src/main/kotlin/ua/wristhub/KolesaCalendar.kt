@@ -22,7 +22,7 @@ class KolesaCalendar(private val ctx: Context) {
     fun hasPermission() = cal.hasPermission()
 
     /** Applies the data to the calendar; returns a status line. */
-    fun sync(): String = cal.sync(KCalendar.events(KolesaStore(ctx).load(), KolesaStore.today().toString()))
+    fun sync(): String = cal.sync { KCalendar.events(KolesaStore(ctx).load(), KolesaStore.today().toString()) }
 
     companion object { const val ACCOUNT = "WristHub Колеса" }
 }

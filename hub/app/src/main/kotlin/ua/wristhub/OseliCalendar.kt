@@ -9,7 +9,7 @@ class OseliCalendar(private val ctx: Context) {
 
     fun hasPermission() = cal.hasPermission()
 
-    fun sync(): String = cal.sync(OCalendar.events(OseliStore(ctx).load(), OseliStore.today().toString()))
+    fun sync(): String = cal.sync { OCalendar.events(OseliStore(ctx).load(), OseliStore.today().toString()) }
 
     companion object { const val ACCOUNT = "WristHub Оселі" }
 }
