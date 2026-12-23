@@ -8,7 +8,7 @@ import android.content.pm.ServiceInfo
 import android.os.IBinder
 import ua.wristhub.core.HubContext
 import ua.wristhub.core.Router
-import ua.wristhub.core.remonty.RemontyModule
+import ua.wristhub.core.builds.BuildsModule
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -40,7 +40,7 @@ class BuildLinkService : Service() {
 
     private fun relink() {
         try {
-            val router = Router(listOf(RemontyModule(FreshRemontySource(this))), HubContext(ua.wristhub.core.HttpRelay(UrlConnectionTransport(), ua.wristhub.core.InMemoryResponseCache()) { System.currentTimeMillis() }))
+            val router = Router(listOf(BuildsModule(FreshBuildsSource(this))), HubContext(ua.wristhub.core.HttpRelay(UrlConnectionTransport(), ua.wristhub.core.InMemoryResponseCache()) { System.currentTimeMillis() }))
             link?.stop()
             link = WearLink(this, WatchApps.all.filter { it.app == "remonty" }) { peer, text, send -> router.dispatch(text, peer.app, send) }.also { it.start() }
         } catch (e: Exception) {
@@ -63,9 +63,9 @@ class BuildLinkService : Service() {
 
 /** The data file and the chosen object, re-read each time: the UI process writes them. */
 @Suppress("DEPRECATION")
-class FreshRemontySource(private val ctx: Context) : ua.wristhub.core.remonty.RemontySource {
+class FreshBuildsSource(private val ctx: Context) : ua.wristhub.core.builds.BuildsSource {
     override fun enabled(): Boolean { ctx.getSharedPreferences("lab", Context.MODE_MULTI_PROCESS); return Lab.on(ctx, "remonty") }
-    override fun data() = RemontyStore(ctx, readOnly = true).load()
+    override fun data() = BuildsStore(ctx, readOnly = true).load()
     override fun objId(): String? = ctx.getSharedPreferences("remonty", Context.MODE_MULTI_PROCESS).getString("obj", null)
-    override fun today() = RemontyStore.today().toString()
+    override fun today() = BuildsStore.today().toString()
 }

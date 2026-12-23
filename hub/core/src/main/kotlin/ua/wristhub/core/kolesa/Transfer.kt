@@ -1,7 +1,7 @@
 package ua.wristhub.core.kolesa
 
 import ua.wristhub.core.money.upsert
-import ua.wristhub.core.remonty.RemontyTransfer
+import ua.wristhub.core.builds.BuildsTransfer
 
 /**
  * Export and import by vehicle: [pick] keeps the chosen vehicles with everything of theirs; [merge] brings the chosen
@@ -29,8 +29,8 @@ object KTransfer {
 
     /** «12 записів · 5 операцій · 1 домовленість» of a vehicle. */
     fun summary(k: Kolesa, vehicleId: String): String = listOfNotNull(
-        k.records.count { it.vehicleId == vehicleId }.takeIf { it > 0 }?.let { RemontyTransfer.plural(it, "запис", "записи", "записів") },
-        k.ops.count { it.vehicleId == vehicleId }.takeIf { it > 0 }?.let { RemontyTransfer.plural(it, "операція", "операції", "операцій") },
-        k.deals.count { it.vehicleId == vehicleId }.takeIf { it > 0 }?.let { RemontyTransfer.plural(it, "домовленість", "домовленості", "домовленостей") },
+        k.records.count { it.vehicleId == vehicleId }.takeIf { it > 0 }?.let { BuildsTransfer.plural(it, "запис", "записи", "записів") },
+        k.ops.count { it.vehicleId == vehicleId }.takeIf { it > 0 }?.let { BuildsTransfer.plural(it, "операція", "операції", "операцій") },
+        k.deals.count { it.vehicleId == vehicleId }.takeIf { it > 0 }?.let { BuildsTransfer.plural(it, "домовленість", "домовленості", "домовленостей") },
     ).joinToString(" · ")
 }

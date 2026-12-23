@@ -65,22 +65,26 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".RemontyExpensesActivity" android:label="Будови" android:taskAffinity="ua.wristhub.remonty" android:exported="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name=".BuildsExpensesActivity" android:label="Будови" android:taskAffinity="ua.wristhub.remonty" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="ua.wristhub.REMONTY_ADD" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
-        <activity android:name=".RemontyStagesActivity" android:label="Будови" android:exported="false" />
-        <activity android:name=".RemontySettingsActivity" android:label="Будови" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".BuildsStagesActivity" android:label="Будови" android:exported="false" />
+        <activity android:name=".BuildsSettingsActivity" android:label="Будови" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".KolesaActivity" android:label="Колеса" android:icon="@mipmap/ic_kolesa" android:taskAffinity="ua.wristhub.kolesa" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="ua.wristhub.KOLESA" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
         </activity>
         <activity android:name=".KolesaListActivity" android:label="Колеса" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".KolesaSettingsActivity" android:label="Колеса" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".RemontyActivity" android:label="Будови" android:icon="@mipmap/ic_remonty" android:taskAffinity="ua.wristhub.remonty" android:exported="true" android:windowSoftInputMode="adjustResize">
+        <activity android:name=".BuildsActivity" android:label="Будови" android:icon="@mipmap/ic_remonty" android:taskAffinity="ua.wristhub.remonty" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="ua.wristhub.REMONTY" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
         </activity>
+
+        <!-- Before 0.13.1 these were RemontyActivity / RemontyExpensesActivity: desktop shortcuts pinned then name them explicitly (no intent filters here: the actions resolve to the activities themselves). -->
+        <activity-alias android:name=".RemontyActivity" android:targetActivity=".BuildsActivity" android:label="Будови" android:icon="@mipmap/ic_remonty" android:exported="true" />
+        <activity-alias android:name=".RemontyExpensesActivity" android:targetActivity=".BuildsExpensesActivity" android:label="Будови" android:exported="true" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

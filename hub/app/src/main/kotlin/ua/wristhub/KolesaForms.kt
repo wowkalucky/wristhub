@@ -62,7 +62,7 @@ object KForms {
     /** A date button: «<label>: 01.03.2027» (or «—» when [allowNone] and empty); tap opens the calendar, long tap clears. */
     private fun dateButton(a: Activity, ui: Ui, v: LinearLayout, label: String, start: String?, allowNone: Boolean, onSet: (String?) -> Unit): () -> String? {
         var d = start
-        val b = RemontyForms.wide(ui, v)
+        val b = BuildsForms.wide(ui, v)
         fun show() { b.text = "$label: " + (d?.let { KFmt.dmy(it) } ?: "—") }
         b.setOnClickListener {
             val x = LocalDate.parse(d ?: KolesaStore.today().toString())
@@ -146,8 +146,8 @@ object KForms {
         fun places() = place.setAdapter(android.widget.ArrayAdapter(a, android.R.layout.simple_dropdown_item_1line, ua.wristhub.core.kolesa.KPlaces.suggest(k, cat)))
         val note = field(a, box, "Примітка", start?.note)
         // The category is set by the button that opened the form: last, to change only when needed.
-        val catB = RemontyForms.wide(ui, box)
-        val dealB = RemontyForms.wide(ui, box)
+        val catB = BuildsForms.wide(ui, box)
+        val dealB = BuildsForms.wide(ui, box)
         val deals = k.deals.filter { it.vehicleId == vehicleId }
 
         var filling = false
@@ -295,7 +295,7 @@ object KForms {
         val box = box(a, ui)
         val title = field(a, box, "Назва (олива, страховка…)", op?.title)
         var cat = op?.catId ?: "service"
-        val catB = RemontyForms.wide(ui, box)
+        val catB = BuildsForms.wide(ui, box)
         catB.setOnClickListener { pick(a, "Категорія", KDefaults.visible(k, v).map { it.id to it.name }) { cat = it!!; catB.text = "Категорія: " + k.categories.first { c -> c.id == cat }.name } }
         catB.text = "Категорія: " + (k.categories.firstOrNull { it.id == cat }?.name ?: "—")
         caption(ui, box, "Повторювати: кожні … км та/або … місяців (порожньо — разова)")
@@ -362,11 +362,11 @@ object KForms {
         val title = field(a, box, "Що (кредит, лізинг, розстрочка…)", deal?.title)
         val party = field(a, box, "З ким", deal?.party)
         var cat = deal?.catId ?: "credit"
-        val catB = RemontyForms.wide(ui, box)
+        val catB = BuildsForms.wide(ui, box)
         fun showCat() { catB.text = "Категорія: " + (k.categories.firstOrNull { it.id == cat }?.name ?: "—") }
         catB.setOnClickListener { pick(a, "Категорія", listOf("credit", "buy").map { id -> id to k.categories.first { it.id == id }.name }) { cat = it!!; showCat() } }
         showCat()
-        val (uah, usd) = RemontyForms.twin(a, ui, box, "Загальна сума — ₴ або $", deal?.totalKop, deal?.totalUsdCents, usd = ua.wristhub.core.kolesa.KDual.on(k))
+        val (uah, usd) = BuildsForms.twin(a, ui, box, "Загальна сума — ₴ або $", deal?.totalKop, deal?.totalUsdCents, usd = ua.wristhub.core.kolesa.KDual.on(k))
         val b = dlg(a).setTitle(if (deal == null) "Нова домовленість" else "Домовленість").setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
         if (deal != null) b.setNeutralButton("Видалити") { _, _ -> val before = store.load()
@@ -390,7 +390,7 @@ object KForms {
         var date: String? = p?.date ?: KolesaStore.today().toString()
         dateButton(a, ui, box, "Дата", date, true) { date = it }
         val dual = ua.wristhub.core.kolesa.KDual.on(store.load())
-        val (uah, usd) = RemontyForms.twin(a, ui, box, "Сума — ₴ або $", p?.kop, p?.usdCents, focusUsd = deal.totalUsdCents != null, usd = dual)
+        val (uah, usd) = BuildsForms.twin(a, ui, box, "Сума — ₴ або $", p?.kop, p?.usdCents, focusUsd = deal.totalUsdCents != null, usd = dual)
         val b = dlg(a).setTitle("Платіж · ${deal.title}").setView(box).setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
         if (p != null) b.setNeutralButton("Видалити") { _, _ -> val before = store.load(); save(store, deal, p, null); done()
             Undo.offerSnapshot(a, ui, "Платіж видалено", before, { store.load() }, { store.save(it) }) { done() } }
@@ -421,7 +421,7 @@ object KForms {
         caption(ui, box, "Купівля")
         var bought = veh?.boughtOn
         dateButton(a, ui, box, "Дата купівлі", bought, true) { bought = it }
-        val (uah, usd) = RemontyForms.twin(a, ui, box, "Ціна — ₴ або $", veh?.buyKop, veh?.buyUsdCents, usd = ua.wristhub.core.kolesa.KDual.on(store.load()))
+        val (uah, usd) = BuildsForms.twin(a, ui, box, "Ціна — ₴ або $", veh?.buyKop, veh?.buyUsdCents, usd = ua.wristhub.core.kolesa.KDual.on(store.load()))
         caption(ui, box, "Пробіг при купівлі, км")
         val (kmView, kmValue) = ui.odometerWheels(a, veh?.buyKm ?: 0L, null, "км") { v -> if (v == 0L) "не вказано" else KFmt.km(v) }
         box.addView(kmView)
@@ -459,7 +459,7 @@ object KForms {
         val box = box(a, ui)
         var date: String? = veh.soldOn ?: KolesaStore.today().toString()
         dateButton(a, ui, box, "Дата продажу", date, false) { date = it }
-        val (uah, usd) = RemontyForms.twin(a, ui, box, "Ціна — ₴ або $", veh.soldKop, veh.soldUsdCents, usd = ua.wristhub.core.kolesa.KDual.on(store.load()))
+        val (uah, usd) = BuildsForms.twin(a, ui, box, "Ціна — ₴ або $", veh.soldKop, veh.soldUsdCents, usd = ua.wristhub.core.kolesa.KDual.on(store.load()))
         caption(ui, box, "Пробіг, км")
         val start = veh.soldKm ?: Mileage.at(store.load(), veh.id, KolesaStore.today().toString(), KolesaStore.today().toString()) ?: 0L
         val (kmView, kmValue) = ui.odometerWheels(a, start, null, "км") { v -> if (v == 0L) "не вказано" else KFmt.km(v) }
