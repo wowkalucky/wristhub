@@ -81,6 +81,20 @@ class RateFallbackTest {
 class CityRateTest {
     private fun res(name: String) = javaClass.classLoader.getResource(name)!!.readText()
 
+    @Test fun cashQuoteBuySellMid() {
+        val q = MinfinIfRate.quote(res("minfin-usd-if-2026-12-20.html"))!!
+        assertEquals(45.15, q.buy); assertEquals(45.20, q.sell); assertEquals(45.175, q.mid); assertEquals(false, q.banks)
+        assertEquals(45.23, MinfinIfRate.quote(res("minfin-usd-kharkov-2026-12-23.html"))!!.mid)
+    }
+    @Test fun noCashFallsBackToBanks() {
+        val q = MinfinIfRate.quote(res("minfin-usd-poltava-2026-12-20.html"))!!
+        assertEquals(45.02194, q.buy); assertEquals(45.54182, q.sell); assertEquals(45.28188, q.mid); assertEquals(true, q.banks)
+    }
+    @Test fun dayRateFromQuote() {
+        val d = MinfinIfRate.quote(res("minfin-usd-if-2026-12-20.html"))!!.dayRate("2026-12-20", RateSource.IF)
+        assertEquals(DayRate("2026-12-20", RateSource.IF, 45.175, buy = 45.15, sell = 45.20), d)
+    }
+
     @Test fun kharkivParsesLikeFrankivsk() {
         assertEquals(45.26, MinfinIfRate.parse(res("minfin-usd-kharkov-2026-12-23.html")))
         assertEquals("https://minfin.com.ua/ua/currency/kharkov/usd/", MinfinIfRate.urlOf(RateSource.KHARKIV))

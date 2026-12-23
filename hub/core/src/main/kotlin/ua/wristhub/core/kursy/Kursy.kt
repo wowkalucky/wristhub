@@ -8,10 +8,11 @@ import ua.wristhub.core.money.RateSource
 import ua.wristhub.core.money.upsert
 
 /** One source on the «Курси» screen: its latest rate (today's, or [approxFrom] an earlier day), the change against the day before it. */
-data class Card(val source: RateSource, val rate: Double?, val approxFrom: String?, val change: Double?, val manual: Boolean)
+data class Card(val source: RateSource, val rate: Double?, val approxFrom: String?, val change: Double?, val manual: Boolean,
+                val buy: Double? = null, val sell: Double? = null, val banks: Boolean = false)
 
 /** A day in a source's history, with the change against the previous day it has. */
-data class Day(val date: String, val rate: Double, val change: Double?, val manual: Boolean)
+data class Day(val date: String, val rate: Double, val change: Double?, val manual: Boolean, val buy: Double? = null, val sell: Double? = null)
 
 /** «Курси»: every source's day rates kept in one place, read by every app that counts in dollars. */
 object Kursy {
@@ -24,14 +25,14 @@ object Kursy {
         val days = of(rates, s, today)
         val last = days.lastOrNull()
         val prev = days.dropLast(1).lastOrNull()
-        Card(s, last?.rate, last?.date?.takeIf { it != today }, prev?.let { last!!.rate - it.rate }, last?.manual == true)
+        Card(s, last?.rate, last?.date?.takeIf { it != today }, prev?.let { last!!.rate - it.rate }, last?.manual == true, last?.buy, last?.sell, last?.banks == true)
     }
 
     /** The last [days] days of a source, newest first. */
     fun history(rates: List<DayRate>, s: RateSource, today: String, days: Int): List<Day> {
         val from = LocalDate.parse(today).minusDays(days.toLong() - 1).toString()
         val all = of(rates, s, today)
-        return all.mapIndexed { i, d -> Day(d.date, d.rate, all.getOrNull(i - 1)?.let { d.rate - it.rate }, d.manual) }
+        return all.mapIndexed { i, d -> Day(d.date, d.rate, all.getOrNull(i - 1)?.let { d.rate - it.rate }, d.manual, d.buy, d.sell) }
             .filter { it.date >= from }.reversed()
     }
 

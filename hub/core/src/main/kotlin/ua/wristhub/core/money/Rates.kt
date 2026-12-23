@@ -35,18 +35,34 @@ object MinfinIfRate {
     fun urlOf(s: RateSource): String? = slug[s]?.let { "https://$HOST/ua/currency/$it/usd/" }
     private val script = Regex("<script[^>]*application/ld\\+json[^>]*>(.*?)</script>", RegexOption.DOT_MATCHES_ALL)
 
-    /** The cash sell rate; when the city has none today («-»), the banks' average sell rate there. */
-    fun parse(html: String): Double? = listOf("Середній готівковий курс", "Середній курс валюти в банках").firstNotNullOfOrNull { name ->
-        script.findAll(html).firstNotNullOfOrNull { m -> try { find(json.parseToJsonElement(m.groupValues[1]), name) } catch (e: Exception) { null } }
+    /** A city's quote: buy and sell (cash, else the banks' average — [banks]) and the middle the apps count with. */
+    data class Quote(val buy: Double, val sell: Double, val banks: Boolean) {
+        val mid: Double get() = Math.round((buy + sell) / 2 * 100_000) / 100_000.0
+        fun dayRate(date: String, s: RateSource) = DayRate(date, s, mid, buy = buy, sell = sell, banks = banks)
     }
 
-    private fun find(e: JsonElement, name: String): Double? = when (e) {
+    /** Cash buy and sell; when the city has no cash quote today («-»), the banks' average buy and sell there. */
+    fun quote(html: String): Quote? {
+        fun pair(name: String) = find(html, name, "Курс купівлі")?.let { b -> find(html, name, "Курс продажу")?.let { s -> b to s } }
+        pair("Середній готівковий курс")?.let { (b, s) -> return Quote(b, s, false) }
+        return pair("Середній курс валюти в банках")?.let { (b, s) -> Quote(b, s, true) }
+    }
+
+    private fun find(html: String, name: String, side: String): Double? =
+        script.findAll(html).firstNotNullOfOrNull { m -> try { find(json.parseToJsonElement(m.groupValues[1]), name, side) } catch (e: Exception) { null } }
+
+    /** The cash sell rate; when the city has none today («-»), the banks' average sell rate there. */
+    fun parse(html: String): Double? = listOf("Середній готівковий курс", "Середній курс валюти в банках").firstNotNullOfOrNull { name ->
+        script.findAll(html).firstNotNullOfOrNull { m -> try { find(json.parseToJsonElement(m.groupValues[1]), name, "Курс продажу") } catch (e: Exception) { null } }
+    }
+
+    private fun find(e: JsonElement, name: String, side: String): Double? = when (e) {
         is JsonObject -> {
-            val hit = e["name"]?.str() == name && e["description"]?.str() == "Курс продажу"
+            val hit = e["name"]?.str() == name && e["description"]?.str() == side
             if (hit) (e["currentExchangeRate"] as? JsonObject)?.get("price")?.let { p -> (p as? JsonPrimitive)?.let { it.doubleOrNull ?: it.contentOrNull?.toDoubleOrNull() } }
-            else e.values.firstNotNullOfOrNull { find(it, name) }
+            else e.values.firstNotNullOfOrNull { find(it, name, side) }
         }
-        is JsonArray -> e.firstNotNullOfOrNull { find(it, name) }
+        is JsonArray -> e.firstNotNullOfOrNull { find(it, name, side) }
         else -> null
     }
 
@@ -105,6 +121,7 @@ class RatesFetch(private val relay: HttpRelay, private val app: String) {
 
     fun nbu(d: LocalDate): DayRate? = get(NbuRate.url(d))?.let(NbuRate::parse)?.let { DayRate(d.toString(), RateSource.NBU, it) }
     fun ivanoFrankivsk(today: LocalDate): DayRate? = city(RateSource.IF, today)
-    fun city(s: RateSource, today: LocalDate): DayRate? = MinfinIfRate.urlOf(s)?.let(::get)?.let(MinfinIfRate::parse)?.let { DayRate(today.toString(), s, it) }
+    /** A city's day rate: the middle of buy and sell, both kept. */
+    fun city(s: RateSource, today: LocalDate): DayRate? = MinfinIfRate.urlOf(s)?.let(::get)?.let(MinfinIfRate::quote)?.dayRate(today.toString(), s)
 
 }

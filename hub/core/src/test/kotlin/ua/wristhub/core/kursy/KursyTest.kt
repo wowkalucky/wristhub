@@ -61,3 +61,10 @@ class KursyMergeTest {
         assertEquals(listOf(RateSource.KOLOMYIA), Kursy.changed(before, after).map { it.source })
     }
 }
+
+class KursyQuoteTest {
+    @Test fun cardCarriesBuySell() {
+        val c = Kursy.cards(listOf(DayRate("2027-01-10", RateSource.IF, 45.175, buy = 45.15, sell = 45.20)), "2027-01-10", listOf(RateSource.IF)).single()
+        assertEquals(45.15, c.buy); assertEquals(45.20, c.sell); assertEquals(false, c.banks)
+    }
+}
