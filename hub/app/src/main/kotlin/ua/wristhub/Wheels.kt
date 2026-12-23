@@ -13,7 +13,7 @@ import android.widget.NumberPicker
  * and its difference from [previous] ([unit], e.g. «кВт·год», «км»), or [note] when given. Shared by «Бокси» and «Колеса».
  */
 fun Ui.odometerWheels(a: Activity, initial: Long, previous: Long?, unit: String, digits: Int = 6,
-                      note: ((value: Long) -> String?)? = null): Pair<View, () -> Long> {
+                      note: ((value: Long) -> String?)? = null, onChange: ((Long) -> Unit)? = null): Pair<View, () -> Long> {
     val diff = label("", 16f, text, bold = true).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) }
     lateinit var wheels: List<NumberPicker>
     fun value() = wheels.fold(0L) { acc, w -> acc * 10 + w.value }
@@ -42,6 +42,7 @@ fun Ui.odometerWheels(a: Activity, initial: Long, previous: Long?, unit: String,
             setOnValueChangedListener { _, old, new ->
                 if (old == 9 && new == 0) carry(i - 1, 1) else if (old == 0 && new == 9) carry(i - 1, -1)
                 showDiff()
+                onChange?.invoke(value())
             }
         }
     }

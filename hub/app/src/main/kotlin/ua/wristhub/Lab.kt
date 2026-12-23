@@ -17,6 +17,7 @@ object Lab {
         App("remonty", "Будови", "план і контроль витрат на будову чи ремонт", true),
         App("kolesa", "Колеса", "витрати й обслуговування транспорту", true),
         App("kursy", "Курси", "курс долара: НБУ і міста, історія", true),
+        App("oseli", "Оселі", "ціна утримання житла: комуналка, лічильники, доходи", true),
     ).associateBy { it.key }
 
     private fun p(ctx: Context) = ctx.applicationContext.getSharedPreferences("lab", Context.MODE_PRIVATE)

@@ -21,6 +21,7 @@ object PrefsPart {
         "remonty" to setOf("obj"),
         "kolesa" to setOf("vehicle"),
         "kursy" to setOf("shown"),
+        "oseli" to setOf("home"),
     )
 
     fun encode(store: String, all: Map<String, Any?>): JsonObject {

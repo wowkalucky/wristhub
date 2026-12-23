@@ -26,7 +26,7 @@ enum class PartStatus { OK, TOO_NEW, BROKEN }
  */
 object FullBackup {
     const val FORMAT = 1
-    val PARTS = listOf("hub", "svitlo", "tarify", "boxes", "remonty", "kolesa", "kursy")
+    val PARTS = listOf("hub", "svitlo", "tarify", "boxes", "remonty", "kolesa", "kursy", "oseli")
     private val json = Json { ignoreUnknownKeys = true }
 
     fun encode(s: Snapshot): String = buildJsonObject {
