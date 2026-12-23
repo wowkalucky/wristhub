@@ -18,6 +18,7 @@ class MainActivity : Activity() {
     private var boxesLine: TextView? = null
     private var remontyLine: TextView? = null
     private var kolesaLine: TextView? = null
+    private var oseliLine: TextView? = null
     private var kursyLine: TextView? = null
     private lateinit var svitloLine: TextView
     private lateinit var tarifyLine: TextView
@@ -171,6 +172,22 @@ class MainActivity : Activity() {
             addView(ui.label("›", 26f, ui.muted))
             setOnClickListener { startActivity(Intent(this@MainActivity, KolesaActivity::class.java)) }
         }
+        rows["oseli"] = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
+            isClickable = true; isFocusable = true
+            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
+            addView(android.widget.ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_oseli) }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { rightMargin = ui.dp(12) })
+            val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(ui.label("Оселі", 16f, bold = true))
+            oseliLine = ui.label("", 13f, ui.muted); col.addView(oseliLine)
+            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(android.widget.ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_flask); contentDescription = "Експериментальний"
+                imageTintList = android.content.res.ColorStateList.valueOf(ui.muted)
+            }, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(10) })
+            addView(ui.label("›", 26f, ui.muted))
+            setOnClickListener { startActivity(Intent(this@MainActivity, OseliActivity::class.java)) }
+        }
         rows["kursy"] = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
             isClickable = true; isFocusable = true
@@ -226,6 +243,17 @@ class MainActivity : Activity() {
             ua.wristhub.core.kursy.Kursy.cards(st.read(), t, listOf(ua.wristhub.core.money.RateSource.NBU) + st.shown.filter { it != ua.wristhub.core.money.RateSource.NBU }.take(1)).joinToString(" · ") { c ->
                 "${KursyActivity.name(c.source)} " + (c.rate?.let { Fmt.dec(it, 2) } ?: "—") + if (c.approxFrom != null) " ≈" else "" }
         }
+        oseliLine?.text = OseliStore(this).let { st -> st.load().let { o ->
+            val id = st.homeOf(o)
+            val ids = if (id == OseliStore.ALL) o.homes.filter { !it.hidden }.map { it.id }.toSet() else setOf(id)
+            val name = if (id == OseliStore.ALL) "Усі" else o.homes.firstOrNull { it.id == id }?.name
+            val w = ua.wristhub.core.oseli.OAnalysis.window(o, ids)
+            when {
+                o.homes.none { !it.hidden } -> "додай оселю"
+                w.isEmpty() -> "$name · внеси перший місяць"
+                else -> "$name · ≈ " + Fmt.uah(ua.wristhub.core.oseli.OAnalysis.summary(o, ids, w).avgExpense) + "/міс"
+            }
+        } }
         kolesaLine?.text = KolesaStore(this).let { st -> st.load().let { k ->
             val id = st.vehicleOf(k); val t = KolesaStore.today().toString()
             val name = if (id == KolesaStore.ALL) "Усі" else k.vehicles.firstOrNull { it.id == id }?.name
@@ -284,6 +312,7 @@ class MainActivity : Activity() {
         if (Lab.on(this, "boxes")) BoxesLinkService.start(this)
         if (Lab.on(this, "remonty")) BuildLinkService.start(this)
         if (Lab.on(this, "kolesa")) KolesaJob.schedule(this)
+        if (Lab.on(this, "oseli")) OseliJob.schedule(this)
         KursyJob.schedule(this)
         HubLog.listener = { runOnUiThread { refreshStatus() } }
         // Back from «Налаштування»: the apps' order or set may have changed.
