@@ -73,7 +73,7 @@ object TarifyJob {
     fun cancel(ctx: Context) { WorkManager.getInstance(ctx).cancelUniqueWork("tarify-daily") }
 
     /** Prices are needed by «Тарифи» and by «Колеса» (the household price for charging at home). */
-    fun wanted(ctx: Context) = Lab.on(ctx, "tarify") || Lab.on(ctx, "kolesa")
+    fun wanted(ctx: Context) = Lab.on(ctx, "tarify") || Lab.on(ctx, "kolesa") || Lab.on(ctx, "oseli")
 }
 
 class TarifyWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {

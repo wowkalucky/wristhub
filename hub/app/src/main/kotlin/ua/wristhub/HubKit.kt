@@ -71,6 +71,7 @@ object Shortcuts {
         "remonty" to App("Будови", R.mipmap.ic_remonty, BuildsActivity::class.java, "ua.wristhub.REMONTY"),
         "kolesa" to App("Колеса", R.mipmap.ic_kolesa, KolesaActivity::class.java, "ua.wristhub.KOLESA"),
         "kursy" to App("Курси", R.mipmap.ic_kursy, KursyActivity::class.java, "ua.wristhub.KURSY"),
+        "oseli" to App("Оселі", R.mipmap.ic_oseli, OseliActivity::class.java, OseliActivity.ACTION),
     )
 
     private fun manager(ctx: Context) = ctx.getSystemService(ShortcutManager::class.java)
