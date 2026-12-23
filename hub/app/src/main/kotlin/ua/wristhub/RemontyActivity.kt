@@ -25,7 +25,7 @@ object RFmt {
     fun uah(kop: Long) = Fmt.uah(kop)
     fun usd(cents: Long, approx: Boolean = false) = (if (approx) "≈ " else "") + Fmt.usd(cents)
     fun usdOf(kop: Long, rate: Double?, approx: Boolean = false) = rate?.let { usd(RateBook.cents(kop, it), approx) } ?: "$ —"
-    val sourceName = mapOf(RateSource.NBU to "НБУ", RateSource.IF to "Франківськ", RateSource.KOLOMYIA to "Коломия", RateSource.POLTAVA to "Полтава")
+    val sourceName = mapOf(RateSource.NBU to "НБУ", RateSource.IF to "Франківськ", RateSource.KOLOMYIA to "Коломия", RateSource.POLTAVA to "Полтава", RateSource.KHARKIV to "Харків")
 }
 
 /**

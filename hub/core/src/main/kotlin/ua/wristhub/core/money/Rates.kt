@@ -29,7 +29,7 @@ object NbuRate {
 object MinfinIfRate {
     const val HOST = "minfin.com.ua"
     const val URL = "https://$HOST/ua/currency/ivano-frankovsk/usd/"
-    private val slug = mapOf(RateSource.IF to "ivano-frankovsk", RateSource.POLTAVA to "poltava")
+    private val slug = mapOf(RateSource.IF to "ivano-frankovsk", RateSource.POLTAVA to "poltava", RateSource.KHARKIV to "kharkov")
 
     /** The city's cash-rate page; null for a city typed in by hand (Коломия — not on Minfin). */
     fun urlOf(s: RateSource): String? = slug[s]?.let { "https://$HOST/ua/currency/$it/usd/" }

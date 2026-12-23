@@ -8,26 +8,26 @@ import kotlin.test.assertTrue
 /** The main screen's apps: the owner's order and which are on. */
 class HubAppsTest {
     @Test fun defaultOrderAndWhatIsOn() {
-        assertEquals(listOf("svitlo", "tarify", "boxes", "remonty", "kolesa"), HubApps.ordered(emptyList()))
+        assertEquals(listOf("svitlo", "tarify", "boxes", "remonty", "kolesa", "kursy"), HubApps.ordered(emptyList()))
         assertTrue(HubApps.on("svitlo", null)); assertTrue(HubApps.on("tarify", null))
         assertFalse(HubApps.on("boxes", null)); assertFalse(HubApps.on("remonty", null))
         assertFalse(HubApps.on("svitlo", false)); assertTrue(HubApps.on("remonty", true))
     }
 
     @Test fun savedOrderKeptUnknownDroppedNewAppended() {
-        assertEquals(listOf("remonty", "svitlo", "tarify", "boxes", "kolesa"), HubApps.ordered(listOf("remonty", "gone", "svitlo")))
+        assertEquals(listOf("remonty", "svitlo", "tarify", "boxes", "kolesa", "kursy"), HubApps.ordered(listOf("remonty", "gone", "svitlo")))
     }
 
     @Test fun dragToAPlace() {
         val o = HubApps.ordered(emptyList())
-        assertEquals(listOf("remonty", "svitlo", "tarify", "boxes", "kolesa"), HubApps.moveTo(o, "remonty", 0))
-        assertEquals(listOf("tarify", "boxes", "svitlo", "remonty", "kolesa"), HubApps.moveTo(o, "svitlo", 2))
+        assertEquals(listOf("remonty", "svitlo", "tarify", "boxes", "kolesa", "kursy"), HubApps.moveTo(o, "remonty", 0))
+        assertEquals(listOf("tarify", "boxes", "svitlo", "remonty", "kolesa", "kursy"), HubApps.moveTo(o, "svitlo", 2))
         assertEquals(o, HubApps.moveTo(o, "boxes", 2))
     }
 
     @Test fun kolesaKnownAndOffByDefault() {
         assertTrue("kolesa" in HubApps.ALL); assertFalse(HubApps.on("kolesa", null))
-        assertEquals("kolesa", HubApps.ordered(listOf("svitlo")).last())
+        assertEquals("kolesa", HubApps.ordered(listOf("svitlo")).dropLast(1).last())
     }
 }
 
