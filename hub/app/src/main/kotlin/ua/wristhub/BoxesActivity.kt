@@ -50,12 +50,7 @@ class BoxesActivity : Activity() {
         ui = Ui(this); window.statusBarColor = ui.bg
         store = BoxesStore(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
-        // One tap to the garage tab on the month shown here.
-        val garage = ui.pill("Гараж", false, 12f) { commitFields(); BoxActivity.openGarage(this@BoxesActivity, key) }.apply {
-            setCompoundDrawablesRelative(getDrawable(R.mipmap.ic_boxes)!!.apply { setBounds(0, 0, ui.dp(20), ui.dp(20)) }, null, null, null)
-            compoundDrawablePadding = ui.dp(2); layoutParams = LinearLayout.LayoutParams(-2, -2)
-        }
-        root.addView(ui.header(this, R.mipmap.ic_boxes, "Бокси", extras = listOf(garage),
+        root.addView(ui.header(this, R.mipmap.ic_boxes, "Бокси",
             help = { SvitloHelpActivity.open(this, null, SvitloHelpActivity.TOPIC_BOXES) }, settings = { settings() }))
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(body)
@@ -260,7 +255,7 @@ class BoxesActivity : Activity() {
             addView(chart, LinearLayout.LayoutParams(-1, ui.dp(190)))
             garage.onTap = chart.onTap
             addView(garage, LinearLayout.LayoutParams(-1, ui.dp(170)).apply { topMargin = ui.dp(10) })
-            addView(ui.label("", 12f, ui.muted).apply { text = legend(l); setPadding(0, ui.dp(6), 0, 0) })
+            addView(ui.legend(this@BoxesActivity, l.boxes.filter { !it.technical || l.months.any { m -> it.id in m.kop } }.map { LegendItem(colorOf(l, it), it.name) }, columns = 3))
         })
 
         if (!s.closed) body.addView(ui.pill("Закрити місяць", true) { closeMonth() }.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) } })
@@ -276,17 +271,6 @@ class BoxesActivity : Activity() {
     private var chartBox: String? = null // ₴ on year/all: one box's running charges vs payments
 
     private fun colorOf(l: Ledger, b: Box): Int = BoxPalette.of(l, b)
-
-    /** «● Бокс 1  ● Бокс 2 …» with coloured dots. */
-    private fun legend(l: Ledger): CharSequence {
-        val sb = android.text.SpannableStringBuilder()
-        l.boxes.filter { !it.technical || l.months.any { m -> it.id in m.kop } }.forEach { b ->
-            val st = sb.length; sb.append("●\u00A0")
-            sb.setSpan(android.text.style.ForegroundColorSpan(colorOf(l, b)), st, st + 1, 0)
-            sb.append(b.name.replace(' ', '\u00A0')).append("   ")
-        }
-        return sb
-    }
 
     /** Closed months plus this month's preview, as stacked kWh (or ₴ with corrections) per box. */
     private fun monthBars(l: Ledger, money: Boolean = false): List<MonthBarsView.Bar> {
@@ -378,7 +362,7 @@ class BoxesActivity : Activity() {
         renderBill(result)
     }
 
-    /** «Рахунок» (or «Разом» for a restored month) in the first card; tap — the garage tab on this month. */
+    /** «Рахунок» (or «Разом» for a restored month) in the first card, and under it «Увесь гараж ›» — the garage tab on this month. */
     private fun renderBill(r: MonthSheet?) {
         val holder = billRow ?: return
         holder.removeAllViews()
@@ -390,10 +374,13 @@ class BoxesActivity : Activity() {
         }
         holder.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            addView(ui.label("$title ›", 15f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ui.label(title, 15f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
             addView(ui.label(sum, 18f, bold = true).apply { fontFeatureSettings = "tnum" })
-            setOnClickListener { commitFields(); BoxActivity.openGarage(this@BoxesActivity, key) }
         })
+        holder.addView(ui.label("Увесь гараж ›", 17f, ui.accent, bold = true).apply {
+            setPadding(0, ui.dp(10), ui.dp(16), ui.dp(4))
+            setOnClickListener { commitFields(); BoxActivity.openGarage(this@BoxesActivity, key) }
+        }, LinearLayout.LayoutParams(-2, -2))
         renderNotice(r)
     }
 

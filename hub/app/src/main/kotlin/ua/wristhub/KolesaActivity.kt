@@ -209,8 +209,9 @@ class KolesaActivity : Activity() {
                     Color.parseColor("#5C6670") to m.usageKop / 100_000f, Color.parseColor("#5B8DEF") to m.dealsKop / 100_000f)) }
             }, LinearLayout.LayoutParams(-1, ui.dp(170)).apply { topMargin = ui.dp(6) })
             val unknown = ms.sumOf { it.unknownOps }
-            addView(ui.label("зелене — витрачено · помаранчеве — планові операції · сіре — пальне й зарядка (середнє) · синє — платежі за домовленостями" +
-                if (unknown > 0) " · ще $unknown операцій без суми" else "", 11.5f, ui.muted))
+            addView(ui.legend(this@KolesaActivity, listOf(LegendItem(ui.ok, "витрачено"), LegendItem(ui.accent, "планові операції"),
+                LegendItem(Color.parseColor("#5C6670"), "пальне й зарядка (середнє)"), LegendItem(Color.parseColor("#5B8DEF"), "платежі за домовленостями")),
+                notes = if (unknown > 0) listOf("ще $unknown операцій без суми") else emptyList()))
         })
     }
 

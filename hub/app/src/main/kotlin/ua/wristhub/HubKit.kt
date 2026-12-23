@@ -164,3 +164,26 @@ object Fmt {
     /** "2027-03-01" → «01.03.2027». */
     fun dmy(d: String?) = d?.let { "${it.substring(8, 10)}.${it.substring(5, 7)}.${it.substring(0, 4)}" } ?: "без дати"
 }
+
+/** A chart legend item: a bar-colour swatch, or a line sample when [line]. */
+data class LegendItem(val color: Int, val text: String, val line: Boolean = false)
+
+/** Chart legend in columns: a colour sample and its meaning, never colours spelled out in words; [notes] under it. */
+fun Ui.legend(a: Activity, items: List<LegendItem>, columns: Int = 2, notes: List<String> = emptyList()): LinearLayout = LinearLayout(a).apply {
+    orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, 0)
+    items.chunked(columns).forEach { row ->
+        addView(LinearLayout(a).apply {
+            orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false
+            row.forEach { it ->
+                addView(LinearLayout(a).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(2), dp(8), dp(2))
+                    addView(View(a).apply { background = round(it.color, if (it.line) 1 else 3) },
+                        if (it.line) LinearLayout.LayoutParams(dp(14), dp(3)) else LinearLayout.LayoutParams(dp(11), dp(11)))
+                    addView(label(it.text, 12f, muted).apply { setPadding(dp(6), 0, 0, 0) })
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+            repeat(columns - row.size) { addView(View(a), LinearLayout.LayoutParams(0, 0, 1f)) }
+        })
+    }
+    notes.forEach { addView(label(it, 11.5f, muted).apply { setPadding(0, dp(4), 0, 0) }) }
+}
