@@ -30,6 +30,9 @@ import ua.wristhub.core.remonty.Remonty
  * payments). [EXTRA_ADD] opens the expense form straight away — the «+ витрата» shortcut.
  */
 class RemontyExpensesActivity : Activity() {
+    /** «Подвійний облік у USD» on: dollars beside hryvnias in lists and forms. */
+    private fun dual() = ua.wristhub.core.remonty.Dual.on(store.load())
+
     private lateinit var ui: Ui
     private lateinit var store: RemontyStore
     private lateinit var body: LinearLayout
@@ -66,7 +69,8 @@ class RemontyExpensesActivity : Activity() {
 
     private fun today() = RemontyStore.today().toString()
 
-    private fun show() { body.removeAllViews(); val r = RemontyScope.view(store.load(), fObj); if (deals) showDeals(r) else showExpenses(r) }
+    private var dualOn = true
+    private fun show() { body.removeAllViews(); val all = store.load(); dualOn = ua.wristhub.core.remonty.Dual.on(all); val r = RemontyScope.view(all, fObj); if (deals) showDeals(r) else showExpenses(r) }
 
     private fun showExpenses(r: Remonty) {
         // Filters as pills: tap to choose, long-press to clear.
@@ -102,7 +106,7 @@ class RemontyExpensesActivity : Activity() {
                 addView(LinearLayout(this@RemontyExpensesActivity).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.END
                     addView(ui.label(RFmt.uah(list.sumOf { it.kop }), 18f, ui.accent, bold = true))
-                    addView(ui.label(RFmt.usd(usd.sumOf { it?.cents ?: 0L }, usd.any { it == null || it.approxFrom != null }), 12f, ui.muted).apply { gravity = Gravity.END })
+                    if (dualOn) addView(ui.label(RFmt.usd(usd.sumOf { it?.cents ?: 0L }, usd.any { it == null || it.approxFrom != null }), 12f, ui.muted).apply { gravity = Gravity.END })
                 })
             })
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
@@ -124,7 +128,7 @@ class RemontyExpensesActivity : Activity() {
                     addView(LinearLayout(this@RemontyExpensesActivity).apply {
                         orientation = LinearLayout.VERTICAL; gravity = Gravity.END
                         addView(ui.label(RFmt.uah(e.kop), 15f, bold = true).apply { gravity = Gravity.END })
-                        addView(ui.label(usd[i]?.let { RFmt.usd(it.cents, it.approxFrom != null) } ?: "$ —", 12f, ui.muted).apply { gravity = Gravity.END })
+                        if (dualOn) addView(ui.label(usd[i]?.let { RFmt.usd(it.cents, it.approxFrom != null) } ?: "$ —", 12f, ui.muted).apply { gravity = Gravity.END })
                     })
                 })
             }
@@ -149,6 +153,7 @@ class RemontyExpensesActivity : Activity() {
     }
 
     private fun dealRow(into: LinearLayout, d: Deal, r: Remonty, today: String) = into.apply {
+        val todayRate: Double? = ua.wristhub.core.remonty.RateBook(r.rates).today(r.mainRate, today)
             run {
                 val paid = r.expenses.filter { it.dealId == d.id }.sumOf { it.kop }
                 val leftOrNull = Money.dealRemaining(d, r, today)
@@ -159,10 +164,16 @@ class RemontyExpensesActivity : Activity() {
                     addView(LinearLayout(this@RemontyExpensesActivity).apply {
                         orientation = LinearLayout.HORIZONTAL
                         addView(ui.label(d.title + if (d.party.isNotBlank()) " · ${d.party}" else "", 16f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
-                        addView(ui.label(d.totalUsdCents?.let { RFmt.usd(it) } ?: d.totalKop?.let { RFmt.uah(it) } ?: "", 15f))
+                        // Hryvnias only: a dollar deal shows its sum at today's rate.
+                        val totalText: String = when {
+                            d.totalUsdCents != null && dualOn -> RFmt.usd(d.totalUsdCents!!)
+                            d.totalUsdCents != null -> if (todayRate == null) "" else "≈ " + RFmt.uah(ua.wristhub.core.remonty.RateBook.kop(d.totalUsdCents!!, todayRate))
+                            else -> d.totalKop?.let { RFmt.uah(it) } ?: ""
+                        }
+                        addView(ui.label(totalText, 15f))
                     })
                     // A deal in dollars is followed in dollars: paid and left in $, hryvnias beside.
-                    val usdLine = d.totalUsdCents?.let { tot ->
+                    val usdLine = d.totalUsdCents?.takeIf { dualOn }?.let { tot ->
                         val book = ua.wristhub.core.remonty.RateBook(r.rates)
                         val paidUsd = r.expenses.filter { it.dealId == d.id }.sumOf { book.usd(it, r.mainRate)?.cents ?: 0L }
                         "сплачено ${RFmt.usd(paidUsd)} · залишок ${RFmt.usd((tot - paidUsd).coerceAtLeast(0))}" + (leftOrNull?.let { " ≈ ${RFmt.uah(it)}" } ?: "")
@@ -171,7 +182,7 @@ class RemontyExpensesActivity : Activity() {
                     // Each planned payment opens on its own; one due and still unpaid is orange.
                     val late = Money.overdue(d, r, today).map { it.first }
                     d.planned.forEach { p ->
-                        addView(ui.label("  ${RemontyForms.dmy(p.date)} — " + (p.usdCents?.let { RFmt.usd(it) } ?: RFmt.uah(p.kop ?: 0)) +
+                        addView(ui.label("  ${RemontyForms.dmy(p.date)} — " + (p.usdCents?.takeIf { dualOn }?.let { RFmt.usd(it) } ?: RFmt.uah(Money.plannedKop(p, r, today))) +
                             (if (p in late) " · прострочено" else ""), 14f, if (p in late) ui.warn else ui.muted).apply {
                             setPadding(0, ui.dp(6), 0, ui.dp(6)); setOnClickListener { paymentForm(d, p) } })
                     }
@@ -194,7 +205,7 @@ class RemontyExpensesActivity : Activity() {
         val title = field("Що (напр. Двері)", d?.title ?: "")
         val party = field("З ким (необов'язково)", d?.party ?: "")
         // The filled field says the currency: no switch to remember.
-        val (uah, usd) = RemontyForms.twin(this, ui, v, "Загальна сума — у гривнях або в доларах", d?.totalKop, d?.totalUsdCents)
+        val (uah, usd) = RemontyForms.twin(this, ui, v, "Загальна сума — у гривнях або в доларах", d?.totalKop, d?.totalUsdCents, usd = dual())
         var cat = d?.catId ?: r.categories.first { !it.hidden }.id
         var stage = d?.stageId; var obj = d?.objId ?: fObj
         var catPicked = d != null
@@ -245,7 +256,7 @@ class RemontyExpensesActivity : Activity() {
         }
         refresh()
         // A dollar deal suggests dollars: the hint says where the sum usually goes.
-        val (uah, usd) = RemontyForms.twin(this, ui, v, "Сума — у гривнях або в доларах", p?.kop, p?.usdCents, focusUsd = p == null && d.totalUsdCents != null)
+        val (uah, usd) = RemontyForms.twin(this, ui, v, "Сума — у гривнях або в доларах", p?.kop, p?.usdCents, focusUsd = p == null && d.totalUsdCents != null, usd = dual())
         val b = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle((if (p == null) "Новий платіж · " else "Платіж · ") + d.title)
             .setView(v)
@@ -255,7 +266,7 @@ class RemontyExpensesActivity : Activity() {
             val before = store.load(); savePayment(d, p, null)
             Undo.offerSnapshot(this, ui, "Платіж видалено", before, { store.load() }, { store.save(it) }) { show() }
         }
-        val dlg = b.showStyled().let { if (p == null) it.keyboard(if (d.totalUsdCents != null) usd else uah) else it }
+        val dlg = b.showStyled().let { if (p == null) it.keyboard(if (d.totalUsdCents != null && dual()) usd else uah) else it }
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val sum = Input.oneCurrency(uah.text.toString(), usd.text.toString())
                 ?: run { usd.error = "сума в одній валюті — ₴ або $"; usd.requestFocus(); return@setOnClickListener }
@@ -296,17 +307,18 @@ object RemontyForms {
         .also { into.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) }) }
 
     /** ₴ and $ fields side by side, equal width, each with its sign always in sight; [caption] above. */
-    fun twin(a: Activity, ui: Ui, into: LinearLayout, caption: String, kop: Long?, usdCents: Long?, focusUsd: Boolean = false): Pair<EditText, EditText> {
+    /** [usd] false («Подвійний облік у USD» off): the ₴ field alone; a dollar sum already there stays in the hidden one and is saved back. */
+    fun twin(a: Activity, ui: Ui, into: LinearLayout, caption: String, kop: Long?, usdCents: Long?, focusUsd: Boolean = false, usd: Boolean = true): Pair<EditText, EditText> {
         val money = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        into.addView(ui.label(caption, 12f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) })
+        into.addView(ui.label(if (usd) caption else caption.substringBefore(" — ") + ", ₴", 12f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) })
         fun f(v: Long?) = EditText(a).apply { hint = "0"; inputType = money; textSize = 20f; v?.let { setText(Input.plain(it)) } }
         val u = f(kop); val d = f(usdCents)
         into.addView(LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             addView(u, LinearLayout.LayoutParams(0, -2, 1f)); addView(ui.label("₴", 20f, ui.muted).apply { setPadding(ui.dp(6), 0, ui.dp(16), 0) })
-            addView(d, LinearLayout.LayoutParams(0, -2, 1f)); addView(ui.label("$", 20f, ui.muted).apply { setPadding(ui.dp(6), 0, 0, 0) })
+            if (usd) { addView(d, LinearLayout.LayoutParams(0, -2, 1f)); addView(ui.label("$", 20f, ui.muted).apply { setPadding(ui.dp(6), 0, 0, 0) }) }
         })
-        (if (focusUsd) d else u).requestFocus()
+        (if (focusUsd && usd) d else u).requestFocus()
         return u to d
     }
 
@@ -324,7 +336,7 @@ object RemontyForms {
         val v = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }
         val money = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         // ₴ and $ side by side: either one, or both when paid in dollars at a known course.
-        val (uah, usd) = twin(a, ui, v, "Сума — ₴ або $ (обидві, якщо платив доларами)", e?.kop, e?.usdCents)
+        val (uah, usd) = twin(a, ui, v, "Сума — ₴ або $ (обидві, якщо платив доларами)", e?.kop, e?.usdCents, usd = ua.wristhub.core.remonty.Dual.on(all))
         var date = e?.date ?: RemontyStore.today().toString()
         var cat = e?.catId ?: r.categories.firstOrNull { !it.hidden }?.id ?: "mat"
         var stage = e?.stageId; var obj = e?.objId ?: scope ?: r.objects.firstOrNull()?.id

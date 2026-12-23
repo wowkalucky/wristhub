@@ -49,6 +49,11 @@ class KolesaActivity : Activity() {
 
     private fun today() = KolesaStore.today().toString()
 
+    /** «Подвійний облік у USD»: dollars under the sums only when on. */
+    private var dual = false
+    private fun usdOf(k: Kolesa, kop: Long, t: String) = if (dual) KFmt.usdOf(k, kop, t) else ""
+    private fun small(s: String) = s.trim().removePrefix("·").trim().ifEmpty { null }
+
     /** A «+ заправка / + зарядка» desktop shortcut: the vehicle's record form at once (once per launch). */
     private fun quickAdd() {
         val id = intent?.getStringExtra(EXTRA_ADD) ?: return
@@ -63,6 +68,7 @@ class KolesaActivity : Activity() {
         body.removeAllViews()
         if (store.broken) { body.addView(ui.label("Файл даних «Коліс» пошкоджено — він збережений окремо. Віднови з експорту в ⚙.", 15f, ui.warn).apply { setPadding(0, ui.dp(16), 0, 0) }); return }
         val k = store.load()
+        dual = ua.wristhub.core.kolesa.KDual.on(k)
         val shown = k.vehicles.filter { !it.hidden }
         if (shown.isEmpty()) {
             body.addView(ui.cardBox().apply {
@@ -104,8 +110,8 @@ class KolesaActivity : Activity() {
         body.addView(ui.cardBox().apply {
             val n30 = KForecast.window(k, id, t, 30); val y = KForecast.window(k, id, t, 365)
             fun more(days: Int) = KForecast.unknownIn(k, id, t, days).takeIf { it > 0 }?.let { " · ще $it без суми" } ?: ""
-            addView(row({ tile(it, "Наступні 30 днів", "≈ " + KFmt.uah(n30), KFmt.usdOf(k, n30, t) + more(30), ui.accent) }, { tile(it, "Рік уперед", "≈ " + KFmt.uah(y), KFmt.usdOf(k, y, t) + more(365)) }))
-            addView(row({ tile(it, "Цей місяць витрачено", KFmt.uah(month.kop), if (month.noRate > 0) "$ —" else KFmt.usd(month.usdCents)) }))
+            addView(row({ tile(it, "Наступні 30 днів", "≈ " + KFmt.uah(n30), small(usdOf(k, n30, t) + more(30)), ui.accent) }, { tile(it, "Рік уперед", "≈ " + KFmt.uah(y), small(usdOf(k, y, t) + more(365))) }))
+            addView(row({ tile(it, "Цей місяць витрачено", KFmt.uah(month.kop), if (!dual) null else if (month.noRate > 0) "$ —" else KFmt.usd(month.usdCents)) }))
         })
     }
 
@@ -145,9 +151,14 @@ class KolesaActivity : Activity() {
             addView(ui.label("Продано ${KFmt.dmy(v.soldOn)} — історія закрита", 14f, ui.muted))
             if (o != null) {
                 addView(ui.label("Володіння коштувало", 13f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) })
-                addView(ui.label(KFmt.usd(o.total.usdCents) + if (o.total.noRate > 0) " (без частини курсів)" else "", 26f, ui.accent, bold = true))
-                addView(ui.label(KFmt.uah(o.total.kop) + " · купівля + усі витрати − продаж", 13f, ui.muted))
-                addView(row({ tile(it, "За ${o.months} міс.", KFmt.usd(o.perMonth.usdCents) + "/міс", KFmt.uah(o.perMonth.kop) + "/міс") },
+                if (dual) {
+                    addView(ui.label(KFmt.usd(o.total.usdCents) + if (o.total.noRate > 0) " (без частини курсів)" else "", 26f, ui.accent, bold = true))
+                    addView(ui.label(KFmt.uah(o.total.kop) + " · купівля + усі витрати − продаж", 13f, ui.muted))
+                } else {
+                    addView(ui.label(KFmt.uah(o.total.kop), 26f, ui.accent, bold = true))
+                    addView(ui.label("купівля + усі витрати − продаж", 13f, ui.muted))
+                }
+                addView(row({ tile(it, "За ${o.months} міс.", if (dual) KFmt.usd(o.perMonth.usdCents) + "/міс" else KFmt.uah(o.perMonth.kop) + "/міс", if (dual) KFmt.uah(o.perMonth.kop) + "/міс" else null) },
                     { tile(it, o.km?.let { km -> "За ${KFmt.km(km)}" } ?: "Пробіг невідомий", o.perKmKop?.let { KFmt.dec(it / 100.0, 2) + " ₴/км" } ?: "—", null) }))
             }
         })
@@ -183,7 +194,7 @@ class KolesaActivity : Activity() {
                     addView(LinearLayout(this@KolesaActivity).apply {
                         orientation = LinearLayout.VERTICAL; gravity = Gravity.END
                         addView(ui.label(sum?.let { KFmt.uah(it) } ?: "сума ?", 14f, if (sum == null) ui.muted else ui.text))
-                        sum?.let { addView(ui.label(KFmt.usdOf(k, it, t), 12f, ui.muted)) }
+                        sum?.takeIf { dual }?.let { addView(ui.label(KFmt.usdOf(k, it, t), 12f, ui.muted)) }
                     })
                     addView(ui.label("›", 22f, ui.muted).apply { setPadding(ui.dp(8), 0, 0, 0) })
                     setOnClickListener {

@@ -74,8 +74,10 @@ class KursyStore(ctx: Context) {
 object KursyJob {
     private val lock = Any()
 
-    /** Rates are needed while «Курси», «Будови» or «Колеса» are on. */
-    fun wanted(ctx: Context) = Lab.on(ctx, "kursy") || Lab.on(ctx, "remonty") || Lab.on(ctx, "kolesa")
+    /** Rates are needed while «Курси» are on, or «Будови» / «Колеса» count in dollars too. */
+    fun wanted(ctx: Context) = Lab.on(ctx, "kursy") ||
+        (Lab.on(ctx, "remonty") && ua.wristhub.core.remonty.Dual.on(RemontyStore(ctx, readOnly = true).load())) ||
+        (Lab.on(ctx, "kolesa") && ua.wristhub.core.kolesa.KDual.on(KolesaStore(ctx).load()))
 
     fun run(ctx: Context): Boolean = synchronized(lock) {
         if (!wanted(ctx)) return false

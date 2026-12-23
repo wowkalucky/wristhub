@@ -72,7 +72,9 @@ class KolesaSettingsActivity : Activity() {
             }
         }
 
-        section("Курс долара").apply {
+        val dual = ua.wristhub.core.kolesa.KDual.on(k)
+        body.addView(ui.dualUsdCard(this, dual, { v -> store.update { it.copy(usd = v) } }) { show() })
+        if (dual) section("Курс долара").apply {
             addView(ui.label("Яким курсом рахувати долари: записи — за курсом свого дня, прогноз — за сьогоднішнім.", 12.5f, ui.muted))
             if (Lab.on(this@KolesaSettingsActivity, "kursy")) addView(ui.label("Усі курси ›", 14f, ui.accent, bold = true).apply { setPadding(0, ui.dp(8), 0, 0); setOnClickListener { KursyActivity.open(this@KolesaSettingsActivity) } })
             addView(LinearLayout(this@KolesaSettingsActivity).apply {

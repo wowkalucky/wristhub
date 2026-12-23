@@ -145,7 +145,9 @@ class RemontySettingsActivity : Activity() {
                 setPadding(0, ui.dp(6), 0, ui.dp(6)); setOnClickListener { categoryForm(c) } }) }
             addView(ui.pill("+ категорія", false, 13f) { categoryForm(null) })
         }
-        card("Основний курс для доларів") {
+        val dual = ua.wristhub.core.remonty.Dual.on(r)
+        body.addView(ui.dualUsdCard(this, dual, { v -> store.update { it.copy(usd = v) } }) { show() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+        if (dual) card("Основний курс для доларів") {
             // НБУ or «Локальний» — each object's own local reference (its dialog above).
             listOf(RateSource.NBU to "НБУ", RateSource.IF to "Локальний").forEach { (s, n) -> addView(ui.pill(n, (r.mainRate == RateSource.NBU) == (s == RateSource.NBU), 13f) { store.update { it.copy(mainRate = s) }; show() },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) }) }
@@ -239,7 +241,7 @@ class RemontySettingsActivity : Activity() {
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Орієнтир локального курсу")
                 .setItems(opts.map { RFmt.sourceName.getValue(it) + if (auto(it)) " — автоматично (Мінфін)" else " — вручну" }.toTypedArray()) { _, i -> local = opts[i]; localText() }.showStyled()
         }
-        v.addView(localB, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
+        if (ua.wristhub.core.remonty.Dual.on(store.load())) v.addView(localB, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
         // Hidden, not dropped: the values stay in the fields and are saved back unchanged.
         if (store.load().hideBudget) { budget.visibility = android.view.View.GONE; reserve.visibility = android.view.View.GONE }
         v.addView(ui.label("Приміщення: по рядку «назва площа» (напр. «Кухня 15,2»)", 12f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })

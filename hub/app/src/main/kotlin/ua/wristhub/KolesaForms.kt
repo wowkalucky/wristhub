@@ -121,7 +121,8 @@ object KForms {
         val sign = ui.label("", 20f, ui.muted).apply { setPadding(ui.dp(6), 0, ui.dp(10), 0) }
         val curUah = ui.pill("₴", !usdMode, 14f) {}; val curUsd = ui.pill("$", usdMode, 14f) {}
         sumRow.addView(sum, LinearLayout.LayoutParams(0, -2, 1f)); sumRow.addView(sign.apply { text = ""; setPadding(0, 0, ui.dp(8), 0) })
-        sumRow.addView(curUah, LinearLayout.LayoutParams(ui.dp(48), -2).apply { rightMargin = ui.dp(4) }); sumRow.addView(curUsd, LinearLayout.LayoutParams(ui.dp(48), -2))
+        // Hryvnias only («Подвійний облік у USD» off): no ₴/$ switch — unless the record was typed in dollars.
+        if (ua.wristhub.core.kolesa.KDual.on(k) || usdMode) { sumRow.addView(curUah, LinearLayout.LayoutParams(ui.dp(48), -2).apply { rightMargin = ui.dp(4) }); sumRow.addView(curUsd, LinearLayout.LayoutParams(ui.dp(48), -2)) }
         box.addView(sumRow)
 
         // Price per unit and quantity (fuel, charging): any two of sum / price / quantity give the third.
@@ -365,7 +366,7 @@ object KForms {
         fun showCat() { catB.text = "Категорія: " + (k.categories.firstOrNull { it.id == cat }?.name ?: "—") }
         catB.setOnClickListener { pick(a, "Категорія", listOf("credit", "buy").map { id -> id to k.categories.first { it.id == id }.name }) { cat = it!!; showCat() } }
         showCat()
-        val (uah, usd) = RemontyForms.twin(a, ui, box, "Загальна сума — ₴ або $", deal?.totalKop, deal?.totalUsdCents)
+        val (uah, usd) = RemontyForms.twin(a, ui, box, "Загальна сума — ₴ або $", deal?.totalKop, deal?.totalUsdCents, usd = ua.wristhub.core.kolesa.KDual.on(k))
         val b = dlg(a).setTitle(if (deal == null) "Нова домовленість" else "Домовленість").setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
         if (deal != null) b.setNeutralButton("Видалити") { _, _ -> val before = store.load()
@@ -388,11 +389,12 @@ object KForms {
         val box = box(a, ui)
         var date: String? = p?.date ?: KolesaStore.today().toString()
         dateButton(a, ui, box, "Дата", date, true) { date = it }
-        val (uah, usd) = RemontyForms.twin(a, ui, box, "Сума — ₴ або $", p?.kop, p?.usdCents, focusUsd = deal.totalUsdCents != null)
+        val dual = ua.wristhub.core.kolesa.KDual.on(store.load())
+        val (uah, usd) = RemontyForms.twin(a, ui, box, "Сума — ₴ або $", p?.kop, p?.usdCents, focusUsd = deal.totalUsdCents != null, usd = dual)
         val b = dlg(a).setTitle("Платіж · ${deal.title}").setView(box).setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
         if (p != null) b.setNeutralButton("Видалити") { _, _ -> val before = store.load(); save(store, deal, p, null); done()
             Undo.offerSnapshot(a, ui, "Платіж видалено", before, { store.load() }, { store.save(it) }) { done() } }
-        val d = b.showStyled().let { if (p == null) it.keyboard(if (deal.totalUsdCents != null) usd else uah) else it }
+        val d = b.showStyled().let { if (p == null) it.keyboard(if (deal.totalUsdCents != null && dual) usd else uah) else it }
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val s = MoneyInput.oneCurrency(uah.text.toString(), usd.text.toString())
             if (s == null || (s.kop == null && s.usdCents == null)) { uah.apply { error = "сума в гривнях або в доларах"; requestFocus() }; return@setOnClickListener }
@@ -419,7 +421,7 @@ object KForms {
         caption(ui, box, "Купівля")
         var bought = veh?.boughtOn
         dateButton(a, ui, box, "Дата купівлі", bought, true) { bought = it }
-        val (uah, usd) = RemontyForms.twin(a, ui, box, "Ціна — ₴ або $", veh?.buyKop, veh?.buyUsdCents)
+        val (uah, usd) = RemontyForms.twin(a, ui, box, "Ціна — ₴ або $", veh?.buyKop, veh?.buyUsdCents, usd = ua.wristhub.core.kolesa.KDual.on(store.load()))
         caption(ui, box, "Пробіг при купівлі, км")
         val (kmView, kmValue) = ui.odometerWheels(a, veh?.buyKm ?: 0L, null, "км") { v -> if (v == 0L) "не вказано" else KFmt.km(v) }
         box.addView(kmView)
@@ -457,7 +459,7 @@ object KForms {
         val box = box(a, ui)
         var date: String? = veh.soldOn ?: KolesaStore.today().toString()
         dateButton(a, ui, box, "Дата продажу", date, false) { date = it }
-        val (uah, usd) = RemontyForms.twin(a, ui, box, "Ціна — ₴ або $", veh.soldKop, veh.soldUsdCents)
+        val (uah, usd) = RemontyForms.twin(a, ui, box, "Ціна — ₴ або $", veh.soldKop, veh.soldUsdCents, usd = ua.wristhub.core.kolesa.KDual.on(store.load()))
         caption(ui, box, "Пробіг, км")
         val start = veh.soldKm ?: Mileage.at(store.load(), veh.id, KolesaStore.today().toString(), KolesaStore.today().toString()) ?: 0L
         val (kmView, kmValue) = ui.odometerWheels(a, start, null, "км") { v -> if (v == 0L) "не вказано" else KFmt.km(v) }

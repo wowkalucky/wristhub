@@ -30,7 +30,8 @@ class WatchSummaryTest {
         expenses = listOf(Expense("e1", "2026-11-05", 1_000_00, catId = "work", objId = "a", stageId = "s1"),
             Expense("e2", "2026-12-01", 400_00, catId = "furn", objId = "a", dealId = "d")),
         deals = listOf(Deal("d", "Меблі", objId = "a", catId = "furn", totalKop = 1_200_00,
-            planned = listOf(Planned("2026-12-01", 400_00), Planned("2027-01-15", 800_00))))))
+            planned = listOf(Planned("2026-12-01", 400_00), Planned("2027-01-15", 800_00)))),
+        usd = true)) // these cases read the dollars too («Подвійний облік у USD» on)
 
     private fun sum(): JsonObject = RemontyWatch.summary(r, "a", today)
 
@@ -38,6 +39,12 @@ class WatchSummaryTest {
         val s = sum()
         assertEquals("Квартира", s["o"]!!.jsonPrimitive.content)
         assertEquals(listOf(2, 1, 0, 0), s["st"]!!.jsonArray.map { it.jsonPrimitive.int }, "Придбання and other objects left out")
+    }
+
+    @Test fun noDollarsWhenDualOff() {
+        val j = RemontyWatch.summary(r.copy(usd = false), "a", today)
+        kotlin.test.assertFalse("usd" in j || "fcu" in j || "m2u" in j, j.toString())
+        kotlin.test.assertTrue("usd" in RemontyWatch.summary(r.copy(usd = true), "a", today))
     }
 
     @Test fun moneyInWholeHryvnias() {

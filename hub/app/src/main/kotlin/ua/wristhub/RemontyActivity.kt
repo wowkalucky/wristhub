@@ -36,7 +36,9 @@ class RemontyActivity : Activity() {
     private lateinit var ui: Ui
     private lateinit var store: RemontyStore
     private lateinit var body: LinearLayout
-    private var objId: String? = null // the one object it works on (no «Усі»)
+    private var objId: String? = null
+    /** «Подвійний облік у USD» of the data shown. */
+    private var dual = false // the one object it works on (no «Усі»)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,6 +80,9 @@ class RemontyActivity : Activity() {
         val todayRate = RateBook(r.rates).todayWithNote(r.mainRate, today)
         val rate = todayRate?.first
         val approx = todayRate?.second != null
+        // «Подвійний облік у USD» off: hryvnias only — no dollars under the sums, no ₴/$ switch, no rate card.
+        dual = ua.wristhub.core.remonty.Dual.on(r)
+        if (!dual) chartUsd = false
 
         // Objects: always one of them (remembered for the other screens).
         if (!report && Objects.tabs(r).size > 1) into.addView(android.widget.HorizontalScrollView(this).apply {
@@ -139,7 +144,7 @@ class RemontyActivity : Activity() {
                 addView(LinearLayout(this@RemontyActivity).apply {
                     orientation = LinearLayout.VERTICAL; gravity = Gravity.END
                     addView(ui.label(RFmt.uah(kop), if (bold) 18f else 16f, color, bold = true).apply { gravity = Gravity.END })
-                    addView(ui.label(usd, 12f, ui.muted).apply { gravity = Gravity.END })
+                    if (dual) addView(ui.label(usd, 12f, ui.muted).apply { gravity = Gravity.END })
                 })
             })
             if (withCapital && t.capitalKop > 0) Forecast.capitalUsd(r, objId, today).let { c ->
@@ -184,7 +189,7 @@ class RemontyActivity : Activity() {
             addView(LinearLayout(this@RemontyActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 addView(ui.label("По місяцях, тис. " + if (chartUsd) "$" else "₴", 15f, ui.muted), LinearLayout.LayoutParams(0, -2, 1f))
-                if (!report) listOf(false to "₴", true to "$").forEach { (usd, t) ->
+                if (!report && dual) listOf(false to "₴", true to "$").forEach { (usd, t) ->
                     addView(ui.pill(t, chartUsd == usd, 13f) { chartUsd = usd; show() }.apply { setPadding(ui.dp(14), paddingTop, ui.dp(14), paddingBottom) },
                         LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ui.dp(4) })
                 }
@@ -225,7 +230,7 @@ class RemontyActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
         // Today's rates; the main one marked, tap to make another main, «ввести» for a manual one.
-        into.addView(ui.cardBox().apply {
+        if (dual) into.addView(ui.cardBox().apply {
             addView(ui.label("Курс $ сьогодні", 15f, ui.muted))
             val book = RateBook(r.rates)
             val local = r.objects.firstOrNull { it.id == objId }?.localRate ?: RateSource.IF
@@ -306,7 +311,7 @@ class RemontyActivity : Activity() {
                         orientation = LinearLayout.VERTICAL; gravity = Gravity.END
                         addView(ui.label(RFmt.uah(kop), 15f, bold = true).apply { gravity = Gravity.END })
                         val usd = if (p.usdCents != null && p.kop == null && rate != null) RFmt.usd(ua.wristhub.core.remonty.RateBook.cents(kop, rate)) else RFmt.usdOf(kop, rate, approx)
-                        addView(ui.label(usd, 12f, ui.muted).apply { gravity = Gravity.END })
+                        if (dual) addView(ui.label(usd, 12f, ui.muted).apply { gravity = Gravity.END })
                     })
                 })
             }
@@ -354,7 +359,7 @@ class RemontyActivity : Activity() {
                         addView(ui.label(RFmt.uah(total), 14f, bold = true).apply { gravity = Gravity.END })
                         // Paid at each payment's own day rate, only the rest at today's.
                         val rest = s.committedKop + s.expectedKop
-                        addView(ui.label(if (rest > 0 && rate == null) "$ —" else RFmt.usd(s.paidUsd.cents + (rate?.let { RateBook.cents(rest, it) } ?: 0L),
+                        if (dual) addView(ui.label(if (rest > 0 && rate == null) "$ —" else RFmt.usd(s.paidUsd.cents + (rate?.let { RateBook.cents(rest, it) } ?: 0L),
                             s.paidUsd.approx || (rest > 0 && todayApprox)), 11.5f, ui.muted).apply { gravity = Gravity.END })
                     })
                 })
@@ -390,7 +395,7 @@ class RemontyActivity : Activity() {
         orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(6), 0, 0)
         addView(ui.label(caption, 12f, ui.muted))
         addView(ui.label(RFmt.uah(kop), 24f, color, bold = true))
-        addView(ui.label(usd, 12f, ui.muted))
+        if (dual) addView(ui.label(usd, 12f, ui.muted))
     }
 
     private fun typeRate(s: RateSource) {

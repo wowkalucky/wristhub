@@ -46,7 +46,9 @@ class RemontyStore(ctx: Context, private val readOnly: Boolean = false) {
      * the file's own rates, so dollars never vanish.
      */
     fun load(): Remonty {
-        val r = ua.wristhub.core.remonty.Acquisition.ensure(RemontyCodec.decode(file.read()) ?: Defaults.empty())
+        var r = ua.wristhub.core.remonty.Acquisition.ensure(RemontyCodec.decode(file.read()) ?: Defaults.empty())
+        // «Подвійний облік у USD» decided once: on where dollars were already entered, off for new data.
+        if (r.usd == null) { val on = ua.wristhub.core.remonty.Dual.has(r); r = r.copy(usd = on); if (!readOnly && file.read() != null) update { it.copy(usd = it.usd ?: on) } }
         val shared = kursy.readOrNull() ?: return r
         val missing = ua.wristhub.core.kursy.Kursy.missing(r.rates, shared)
         if (!readOnly && missing.isNotEmpty()) kursy.add(missing)

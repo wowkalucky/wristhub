@@ -37,7 +37,9 @@ class KolesaStore(ctx: Context) {
 
     /** Rates from «Курси»; the file's own (from before 0.11.0) fill only days «Курси» lack and move there; a broken «Курси» — the file's own. */
     fun load(): Kolesa {
-        val k = KolesaCodec.decode(file.read()) ?: Kolesa()
+        var k = KolesaCodec.decode(file.read()) ?: Kolesa()
+        // «Подвійний облік у USD» decided once: on where dollars were already entered, off for new data.
+        if (k.usd == null) { val on = ua.wristhub.core.kolesa.KDual.has(k); k = k.copy(usd = on); if (file.read() != null) update { it.copy(usd = it.usd ?: on) } }
         val shared = kursy.readOrNull() ?: return k
         val missing = ua.wristhub.core.kursy.Kursy.missing(k.rates, shared)
         if (missing.isNotEmpty()) kursy.add(missing)
