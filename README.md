@@ -1,6 +1,8 @@
+<img src="media/wristhub-icon-512.png" width="96" align="right" alt="WristHub icon">
+
 # WristHub
 
-**A tiny Android hub that feeds micro-apps on Huawei lite wearables — «Світло» (Svitlo), a power-outage schedule for Ukraine, and «Тарифи», current electricity prices.**
+**A small Android hub of micro-apps for everyday Ukrainian life, with companion apps on Huawei lite wearables: «Світло» (power-outage schedule), «Тарифи» (electricity and gas prices), «Бокси» (a shared garage's electricity bill), «Будови» (building and renovation spending), «Колеса» (vehicle costs and maintenance) and «Курси» (the dollar rate) — with a daily backup to your own Google Drive.**
 
 [Українською →](README.uk.md)
 
@@ -36,6 +38,7 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 - Household: the fixed price (КМУ № 483) and, for a two-zone meter, night/day prices and which zone is on now.
 - Small non-household (voltage class I/II): this month's universal-service price and — once published (~10th) — next month's with the change in %. No zones for non-household since 2019.
 - Prices with or without VAT; source: pret.com.ua (Prykarpatenergotrade), refreshed daily; a partial or failed fetch keeps the last good prices.
+- Gas: a «Газ» metering point with its supplier (Naftogaz of Ukraine or Prykarpatenergotrade) — the price per m³ with VAT as gas + delivery, next month's change once published, and the price history since November 2020 (index.minfin.com.ua).
 
 **Налаштування** (⚙ on the hub screen) — switch each micro-app on or off and set their order on the hub screen (long press and drag); the hub log lives there. Experimental apps carry a flask.
 
@@ -68,6 +71,7 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 | Курси: rates → phone | daily in the background and on opening if today's is missing: НБУ (missed days and dates records lack backfilled), every automatic city (Minfin cash sell, else banks' average); Kolomyia typed in — shared by «Будови» and «Колеса» |
 | Колеса: phone → calendar | after every change and daily: the local calendar «Колеса»: an event moves with its forecast; one done ahead of time leaves the calendar |
 | Будови: phone → watch | every time the watch app is opened, from its own phone process (`:build`) while «Будови» is on |
+| Резервні копії: phone → Google Drive | daily in the background when switched on, and on «Зробити копію зараз»; skipped when nothing changed |
 
 A watch app receives only while it is open (sends to a closed app return 206). The watch shows its last data with «немає зв'язку» when the phone does not answer.
 
@@ -83,6 +87,8 @@ A watch app receives only while it is open (sends to a closed app return 206). T
 | Бокси: phone, widget, watch app | ✅ working (experimental) |
 | Будови: phone, watch app | ✅ working (experimental) |
 | Колеса: phone, calendar | ✅ working (experimental) |
+| Курси: phone, shared rate store | ✅ working (experimental) |
+| Резервні копії on Google Drive | 🧪 in testing (0.13.0) |
 
 Huawei grants Wear Engine per app ID after a manual review (screenshots / UX diagram and a usage period are required for apps not on AppGallery). Until then the watch shows «немає зв’язку» and the calendar path is the way outages reach the wrist.
 
@@ -109,14 +115,36 @@ Huawei grants Wear Engine per app ID after a manual review (screenshots / UX dia
 ## Repository layout
 
 ```
-watch/            HarmonyOS lite-wearable JS app (bundle ua.wristhub.svitlo), built with DevEco Studio / hvigor
-  entry/src/main/js/MainAbility/common/   schedule, state, ring, view, cache, envelope, hub link
-watch-boxes/      «Бокси» watch app (bundle ua.wristhub.boxes): ring view + the same envelope / hub link
-test/             Node tests for the watch logic (node --test)
-hub/              Android app (Gradle, Kotlin)
-  core/           pure Kotlin: envelope, router, HTTP relay, Svitlo parsing/state/screen model, calendar diff (+ tests)
-  app/            Android glue: HubService, WearLink, SvitloActivity, RingView, SvitloWidget, CalendarSync, SvitloJob
-docs/             design spec & plans, design canvas, Wear Engine application material, operational notes
+hub/                    Android app (Gradle, Kotlin) — the phone side
+  core/                 pure Kotlin, no Android: everything that can be unit-tested (JUnit)
+    src/main/kotlin/ua/wristhub/core/
+      Envelope, Router, HttpRelay, SafeJsonFile, Backup, HubApps, UpdateCheck, Changelog   hub plumbing
+      svitlo/           schedule parsing (Prykarpattia, Poltava), power state, day plan, ring/screen model, calendar diff
+      tarify/           metering points, electricity tariffs (pret.com.ua), gas (Minfin)
+      boxes/            garage ledger, bill split, the utility customer cabinet client
+      remonty/          «Будови»: objects, stages, expenses, deals, forecast, timing, watch summary, export/import
+      kolesa/           «Колеса»: vehicles, records, mileage, planned operations, calendar events, forecast, metrics
+      kursy/ money/     «Курси» and the shared money layer: day rates (НБУ, cities), rate book, deals, money input
+      backup/           Google Drive backup: file format, rotation, Drive REST client, one backup run, restore rules
+    src/test/…          the tests, same packages, with fixtures from the real sites
+  app/                  Android glue, one flat package ua.wristhub:
+                        *Activity (screens), *Store (storage), *Job/*Worker (WorkManager), *Widget, *LinkService
+                        (Wear Engine per watch app), HubKit/Ui (shared UI), HubState/BackupActivity/DriveBackupJob (backup)
+watch/                  «Світло» watch app (ua.wristhub.svitlo), HarmonyOS lite-wearable JS, DevEco Studio / hvigor
+watch-boxes/            «Бокси» watch app (ua.wristhub.boxes)
+watch-build/            «Будови» watch app (ua.wristhub.build)
+  */entry/src/main/js/MainAbility/common/   per-app view + the shared envelope / hub link / cache code
+test/                   Node tests for the watch JS (`npm test`), with fixtures
+docs/
+  superpowers/specs/    design of every feature (why, goals, decisions) — start here for any micro-app
+  superpowers/plans/    the implementation plans that followed
+  design/               design canvas and SVG mock-ups
+  wear-engine/          Huawei Wear Engine application material
+  screenshots/          README pictures
+  wristhub-notes.md     operational notes: signing, watch builds, gotchas
+media/                  WristHub logo and app icon (SVG, PNG)
+release.sh              tests → signed APK → tag → GitHub Release (notes from CHANGELOG.md)
+PRIVACY.md              privacy policy (also for the Google Drive backup consent screen)
 ```
 
 ## Build & test
@@ -127,7 +155,7 @@ Requirements: JDK 17, Android SDK (API 35), Node 22+, DevEco Studio (for the wat
 # watch logic tests
 npm test
 
-# hub: core tests + debug APK
+# hub: core tests + debug APK (add --no-watch-fs if Gradle's file watching misbehaves on macOS)
 cd hub && ./gradlew :core:test :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
