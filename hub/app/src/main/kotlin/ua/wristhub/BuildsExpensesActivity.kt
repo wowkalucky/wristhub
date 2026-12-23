@@ -113,7 +113,16 @@ class BuildsExpensesActivity : Activity() {
 
         body.addView(ui.cardBox().apply {
             if (list.isEmpty()) addView(ui.label("Ще немає витрат — «+ витрата» угорі.", 14f, ui.muted))
+            // Expenses over several years (a garage built for years): the year as a header where it changes.
+            val years = list.map { it.date.take(4) }.distinct()
+            val thisYear = BuildsStore.today().year.toString()
+            val headers = years.size > 1 || years.firstOrNull()?.let { it != thisYear } == true
             list.forEachIndexed { i, e ->
+                if (headers && (i == 0 || list[i - 1].date.take(4) != e.date.take(4))) {
+                    val y = e.date.take(4)
+                    val inYear = list.filter { it.date.startsWith(y) }
+                    addView(ui.label("$y · ${RFmt.uah(inYear.sumOf { it.kop })} · ${inYear.size} витрат", 14f, ui.muted, bold = true).apply { setPadding(0, ui.dp(if (i == 0) 0 else 14), 0, ui.dp(2)) })
+                }
                 val cat = r.categories.firstOrNull { it.id == e.catId }?.name ?: e.catId
                 val where = listOfNotNull(e.stageId?.let { id -> r.stages.firstOrNull { it.id == id }?.let { BuildsForms.stageName(r, it) } },
                     e.dealId?.let { id -> r.deals.firstOrNull { it.id == id }?.let { "за «${it.title}»" } }, e.note.takeIf { it.isNotBlank() })
