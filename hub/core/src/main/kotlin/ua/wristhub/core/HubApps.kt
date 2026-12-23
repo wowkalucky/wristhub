@@ -2,7 +2,7 @@ package ua.wristhub.core
 
 /** The main screen's micro-apps: in the owner's order, each on or off («Світло» and «Тарифи» are on until switched off). */
 object HubApps {
-    val ALL = listOf("svitlo", "tarify", "boxes", "remonty", "kolesa")
+    val ALL = listOf("svitlo", "tarify", "boxes", "remonty", "kolesa", "kursy")
     private val ON_BY_DEFAULT = setOf("svitlo", "tarify")
 
     fun on(key: String, stored: Boolean?): Boolean = stored ?: (key in ON_BY_DEFAULT)

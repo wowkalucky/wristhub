@@ -26,7 +26,8 @@ import ua.wristhub.core.svitlo.OutageCalendar
  * «Будови» data: one JSON file, written atomically under a process-wide lock. A file that no longer decodes is kept
  * aside and never overwritten ([broken]) — the screens say so instead of starting from empty.
  */
-class RemontyStore(ctx: Context) {
+/** [readOnly]: the watch process (`:build`) reads, never writes «Курси». */
+class RemontyStore(ctx: Context, private val readOnly: Boolean = false) {
     private val app = ctx.applicationContext
     private val file = ua.wristhub.core.SafeJsonFile(File(app.filesDir, "remonty.json")) { RemontyCodec.decode(it) != null }
     private val p = app.getSharedPreferences("remonty", Context.MODE_PRIVATE)
@@ -37,14 +38,44 @@ class RemontyStore(ctx: Context) {
     fun objOf(r: Remonty): String? = ua.wristhub.core.remonty.RemontyScope.current(r, p.getString("obj", null))
     fun setObj(id: String) = p.edit().putString("obj", id).apply()
 
-    /** Every object comes with its «Придбання» stage (added on the fly for data saved before it existed). */
-    fun load(): Remonty = ua.wristhub.core.remonty.Acquisition.ensure(RemontyCodec.decode(file.read()) ?: Defaults.empty())
+    private val kursy = KursyStore(app)
 
-    fun save(r: Remonty): Boolean = file.write(RemontyCodec.encode(r))
+    /**
+     * Every object comes with its «Придбання» stage (added on the fly for data saved before it existed). Rates come from
+     * «Курси» (the file's own, from before 0.11.0, fill only days «Курси» lack, and move there); a broken «Курси» file —
+     * the file's own rates, so dollars never vanish.
+     */
+    fun load(): Remonty {
+        val r = ua.wristhub.core.remonty.Acquisition.ensure(RemontyCodec.decode(file.read()) ?: Defaults.empty())
+        val shared = kursy.readOrNull() ?: return r
+        val missing = ua.wristhub.core.kursy.Kursy.missing(r.rates, shared)
+        if (!readOnly && missing.isNotEmpty()) kursy.add(missing)
+        return r.copy(rates = ua.wristhub.core.kursy.Kursy.model(shared, r.rates))
+    }
 
-    /** Read-modify-write under one lock: a rate fetched meanwhile is never lost. */
-    fun update(change: (Remonty) -> Remonty): Boolean =
-        file.update { text -> RemontyCodec.encode(change(ua.wristhub.core.remonty.Acquisition.ensure(RemontyCodec.decode(text) ?: Defaults.empty()))) }
+    /** [after] made from [before]: rates the edit changed go to «Курси»; the file keeps its old ones (and these, if «Курси» refused). */
+    private fun encode(before: List<ua.wristhub.core.money.DayRate>, after: Remonty, fileRates: List<ua.wristhub.core.money.DayRate>): String {
+        val ch = ua.wristhub.core.kursy.Kursy.changed(before, after.rates)
+        val ok = kursy.add(ch)
+        return RemontyCodec.encode(after.copy(rates = if (ok) fileRates else ua.wristhub.core.kursy.Kursy.absorb(fileRates, ch)))
+    }
+
+    fun save(r: Remonty): Boolean {
+        val fileRates = RemontyCodec.decode(file.read())?.rates ?: emptyList()
+        val shared = kursy.readOrNull() ?: return file.write(RemontyCodec.encode(r))
+        return file.write(encode(ua.wristhub.core.kursy.Kursy.model(shared, fileRates), r, fileRates))
+    }
+
+    /** Read-modify-write under one lock, with the rates as [load] gives them while [change] runs. */
+    fun update(change: (Remonty) -> Remonty): Boolean = file.update { text ->
+        val raw = ua.wristhub.core.remonty.Acquisition.ensure(RemontyCodec.decode(text) ?: Defaults.empty())
+        val shared = kursy.readOrNull()
+        if (shared == null) RemontyCodec.encode(change(raw))
+        else {
+            val before = ua.wristhub.core.kursy.Kursy.model(shared, raw.rates)
+            encode(before, change(raw.copy(rates = before)), raw.rates)
+        }
+    }
 
     /** The day an automatic fetch last failed, per source ("2026-12-20"), for the small «не вдалося» line. */
     fun failedOn(s: RateSource): String? = p.getString("failed.${s.name}", null)
@@ -55,49 +86,12 @@ class RemontyStore(ctx: Context) {
     }
 }
 
-/** Daily rates: НБУ for today and any missed days (up to a month back), Франківськ for today. A miss keeps what is stored. */
+/** Before 0.11.0 «Будови» fetched rates on their own; «Курси» do it now for every app. */
 object RatesJob {
-    private val lock = Any()
-
-    fun run(ctx: Context): Boolean = synchronized(lock) {
-        val store = RemontyStore(ctx)
-        val today = RemontyStore.today()
-        val fetch = RatesFetch(HttpRelay(UrlConnectionTransport(), InMemoryResponseCache()) { System.currentTimeMillis() }, "remonty")
-        var r = store.load()
-        val lastNbu = r.rates.filter { it.source == RateSource.NBU }.maxOfOrNull { it.date }?.let(LocalDate::parse)
-        val from = listOfNotNull(lastNbu?.plusDays(1), today.minusDays(31)).maxOrNull() ?: today
-        val got = mutableListOf<DayRate>()
-        var nbuOk = true
-        // Recent days, plus older expense dates that have no rate of their own (at most 60 per run).
-        val days = (generateSequence(from) { it.plusDays(1) }.takeWhile { it <= today }.toList() +
-            ua.wristhub.core.remonty.RatesNeeded.nbuDates(r).take(60).map(LocalDate::parse)).distinct()
-        days.forEach { d ->
-            try { fetch.nbu(d)?.let { got += it } ?: run { if (d == today) nbuOk = false } } catch (e: Exception) { if (d == today) nbuOk = false }
-        }
-        // Every automatic city an object goes by («Локальний»): Франківськ, Полтава…
-        val cities = ua.wristhub.core.remonty.RatesNeeded.cities(r).associateWith { s -> try { fetch.city(s, today) } catch (e: Exception) { null } }
-        cities.values.filterNotNull().forEach { got += it }
-        store.update { cur -> got.fold(cur) { acc, x -> acc.copy(rates = upsert(acc.rates, x)) } } // the owner may have typed something meanwhile
-        store.setFailed(RateSource.NBU, if (nbuOk) null else today.toString())
-        cities.forEach { (s, v) -> store.setFailed(s, if (v != null) null else today.toString()) }
-        HubLog.add("курси: НБУ ${if (nbuOk) "ok" else "не вдалося"}, " + cities.entries.joinToString(", ") { (s, v) -> "${RFmt.sourceName.getValue(s)} ${v?.rate ?: "не вдалося"}" })
-        nbuOk
-    }
-
-    fun needed(ctx: Context): Boolean {
-        val t = RemontyStore.today().toString()
-        val st = RemontyStore(ctx); val r = st.load()
-        // НБУ and every automatic city an object goes by (a city just chosen gets its rate the same day).
-        return (setOf(RateSource.NBU) + ua.wristhub.core.remonty.RatesNeeded.cities(r)).any { s -> r.rates.none { it.date == t && it.source == s } && st.failedOn(s) != t } // a failed one waits for tomorrow
-    }
-
-    fun schedule(ctx: Context) {
-        val req = PeriodicWorkRequestBuilder<RatesWorker>(1, TimeUnit.DAYS)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
-        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork("remonty-rates", ExistingPeriodicWorkPolicy.KEEP, req)
-    }
-
-    fun cancel(ctx: Context) { WorkManager.getInstance(ctx).cancelUniqueWork("remonty-rates") }
+    fun run(ctx: Context): Boolean = KursyJob.run(ctx)
+    fun needed(ctx: Context): Boolean = KursyJob.needed(ctx)
+    fun schedule(ctx: Context) = KursyJob.schedule(ctx)
+    fun cancel(ctx: Context) = KursyJob.schedule(ctx)
 }
 
 class RatesWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {

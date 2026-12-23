@@ -37,14 +37,14 @@ class KolesaActivity : Activity() {
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(body)
         setContentView(ui.page(root))
-        KolesaJob.schedule(this)
+        KolesaJob.schedule(this); KursyJob.schedule(this)
     }
 
     override fun onResume() {
         super.onResume()
         show()
         quickAdd()
-        if (KolesaJob.needed(this)) Thread { KolesaJob.run(this); runOnUiThread { if (!isDestroyed) show() } }.start()
+        if (KursyJob.needed(this)) Thread { KursyJob.run(this); runOnUiThread { if (!isDestroyed) show() } }.start()
     }
 
     private fun today() = KolesaStore.today().toString()

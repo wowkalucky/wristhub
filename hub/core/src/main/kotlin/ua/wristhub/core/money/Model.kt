@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
  */
 
 @Serializable
-enum class RateSource { NBU, IF, KOLOMYIA, POLTAVA }
+enum class RateSource { NBU, IF, KOLOMYIA, POLTAVA, KHARKIV }
 
 @Serializable
 data class DayRate(val date: String, val source: RateSource, val rate: Double, val manual: Boolean = false)

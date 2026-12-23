@@ -25,7 +25,7 @@ object RFmt {
     fun uah(kop: Long) = Fmt.uah(kop)
     fun usd(cents: Long, approx: Boolean = false) = (if (approx) "≈ " else "") + Fmt.usd(cents)
     fun usdOf(kop: Long, rate: Double?, approx: Boolean = false) = rate?.let { usd(RateBook.cents(kop, it), approx) } ?: "$ —"
-    val sourceName = mapOf(RateSource.NBU to "НБУ", RateSource.IF to "Франківськ", RateSource.KOLOMYIA to "Коломия", RateSource.POLTAVA to "Полтава")
+    val sourceName = mapOf(RateSource.NBU to "НБУ", RateSource.IF to "Франківськ", RateSource.KOLOMYIA to "Коломия", RateSource.POLTAVA to "Полтава", RateSource.KHARKIV to "Харків")
 }
 
 /**
@@ -231,7 +231,7 @@ class RemontyActivity : Activity() {
             val local = r.objects.firstOrNull { it.id == objId }?.localRate ?: RateSource.IF
             listOf(RateSource.NBU, local).forEach { s ->
                 val on = book.on(today, s)
-                val failed = store.failedOn(s)
+                val failed = KursyStore(this@RemontyActivity).failedOn(s)
                 val text = when {
                     on != null && on.second == null -> "%.2f".format(on.first).replace('.', ',')
                     on != null -> "%.2f".format(on.first).replace('.', ',') + " · " + on.second + if (failed == today) " · не вдалося оновити" else ""
@@ -248,6 +248,7 @@ class RemontyActivity : Activity() {
                 })
             }
             if (!report) addView(ui.label("● — основний курс для доларів; тап по назві — зробити основним. Орієнтир локального — в ⚙ об'єкта.", 11.5f, ui.muted).apply { setPadding(0, ui.dp(4), 0, 0) })
+            if (!report) if (Lab.on(this@RemontyActivity, "kursy")) addView(ui.label("Усі курси ›", 14f, ui.accent, bold = true).apply { setPadding(0, ui.dp(8), 0, 0); setOnClickListener { KursyActivity.open(this@RemontyActivity) } })
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
         // Time: the renovation's span (fact, plan, deviation) and each stage's dates, duration and deviation.

@@ -33,18 +33,40 @@ class KolesaStore(ctx: Context) {
 
     val broken: Boolean get() { file.read(); return file.broken }
 
-    fun load(): Kolesa = KolesaCodec.decode(file.read()) ?: Kolesa()
+    private val kursy = KursyStore(app)
+
+    /** Rates from «Курси»; the file's own (from before 0.11.0) fill only days «Курси» lack and move there; a broken «Курси» — the file's own. */
+    fun load(): Kolesa {
+        val k = KolesaCodec.decode(file.read()) ?: Kolesa()
+        val shared = kursy.readOrNull() ?: return k
+        val missing = ua.wristhub.core.kursy.Kursy.missing(k.rates, shared)
+        if (missing.isNotEmpty()) kursy.add(missing)
+        return k.copy(rates = ua.wristhub.core.kursy.Kursy.model(shared, k.rates))
+    }
+
+    private fun encode(before: List<DayRate>, after: Kolesa, fileRates: List<DayRate>): String {
+        val ch = ua.wristhub.core.kursy.Kursy.changed(before, after.rates)
+        val ok = kursy.add(ch)
+        return KolesaCodec.encode(after.copy(rates = if (ok) fileRates else ua.wristhub.core.kursy.Kursy.absorb(fileRates, ch)))
+    }
 
     /** Replaces everything (import, undo); a broken file is set aside for good. */
     fun save(k: Kolesa): Boolean {
+        val fileRates = KolesaCodec.decode(file.read())?.rates ?: emptyList()
         if (broken) File(app.filesDir, "kolesa.json").delete()
-        val ok = file.write(KolesaCodec.encode(k))
+        val shared = kursy.readOrNull()
+        val ok = file.write(if (shared == null) KolesaCodec.encode(k) else encode(ua.wristhub.core.kursy.Kursy.model(shared, fileRates), k, fileRates))
         if (ok) Thread { KolesaCalendar(app).sync() }.start()
         return ok
     }
 
     fun update(change: (Kolesa) -> Kolesa): Boolean {
-        val ok = file.update { text -> KolesaCodec.encode(change(KolesaCodec.decode(text) ?: Kolesa())) }
+        val ok = file.update { text ->
+            val raw = KolesaCodec.decode(text) ?: Kolesa()
+            val shared = kursy.readOrNull()
+            if (shared == null) KolesaCodec.encode(change(raw))
+            else { val before = ua.wristhub.core.kursy.Kursy.model(shared, raw.rates); encode(before, change(raw.copy(rates = before)), raw.rates) }
+        }
         if (ok) Thread { KolesaCalendar(app).sync() }.start()
         return ok
     }
@@ -70,40 +92,9 @@ class KolesaStore(ctx: Context) {
     }
 }
 
-/** Daily: НБУ for today, missed days and ₴-only record dates; the chosen city's rate; then the calendar (forecasts move with time). */
+/** Daily: the «Колеса» calendar (forecasts by km move with time). Rates are «Курси»' job now. */
 object KolesaJob {
-    private val lock = Any()
-
-    fun run(ctx: Context): Boolean = synchronized(lock) {
-        val store = KolesaStore(ctx)
-        val today = KolesaStore.today()
-        val k = store.load()
-        if (k.vehicles.isEmpty()) { KolesaCalendar(ctx).sync(); return true }
-        val fetch = RatesFetch(HttpRelay(UrlConnectionTransport(), InMemoryResponseCache()) { System.currentTimeMillis() }, "kolesa")
-        val lastNbu = k.rates.filter { it.source == RateSource.NBU }.maxOfOrNull { it.date }?.let(LocalDate::parse)
-        val from = listOfNotNull(lastNbu?.plusDays(1), today.minusDays(31)).maxOrNull() ?: today
-        val days = (generateSequence(from) { it.plusDays(1) }.takeWhile { it <= today }.toList() +
-            KRatesNeeded.nbuDates(k).take(60).map(LocalDate::parse)).distinct()
-        val got = mutableListOf<DayRate>()
-        var nbuOk = true
-        days.forEach { d -> try { fetch.nbu(d)?.let { got += it } ?: run { if (d == today) nbuOk = false } } catch (e: Exception) { if (d == today) nbuOk = false } }
-        val city = k.mainRate.takeIf { it != RateSource.NBU }
-        val cityRate = city?.let { try { fetch.city(it, today) } catch (e: Exception) { null } }
-        cityRate?.let { got += it }
-        // update() also re-syncs the calendar: forecasts by km move with time.
-        store.update { cur -> got.fold(cur) { acc, x -> acc.copy(rates = upsert(acc.rates, x)) } }
-        store.setFailed(RateSource.NBU, if (nbuOk) null else today.toString())
-        city?.let { store.setFailed(it, if (cityRate != null) null else today.toString()) }
-        HubLog.add("Колеса: курси НБУ ${if (nbuOk) "ok" else "не вдалося"}" + (city?.let { ", ${RFmt.sourceName.getValue(it)} ${cityRate?.rate ?: "не вдалося"}" } ?: ""))
-        nbuOk
-    }
-
-    fun needed(ctx: Context): Boolean {
-        val t = KolesaStore.today().toString()
-        val st = KolesaStore(ctx); val k = st.load()
-        if (k.vehicles.isEmpty()) return false
-        return (setOf(RateSource.NBU) + setOf(k.mainRate)).any { s -> k.rates.none { it.date == t && it.source == s } && st.failedOn(s) != t }
-    }
+    fun run(ctx: Context): Boolean { KolesaCalendar(ctx).sync(); return true }
 
     fun schedule(ctx: Context) {
         val req = PeriodicWorkRequestBuilder<KolesaWorker>(1, TimeUnit.DAYS)

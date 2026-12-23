@@ -235,7 +235,7 @@ class RemontySettingsActivity : Activity() {
         fun localText() { localB.text = "Локальний курс: " + RFmt.sourceName.getValue(local) + if (auto(local)) " (автоматично)" else " (вручну)" }
         localText()
         localB.setOnClickListener {
-            val opts = listOf(RateSource.IF, RateSource.POLTAVA, RateSource.KOLOMYIA)
+            val opts = listOf(RateSource.IF, RateSource.POLTAVA, RateSource.KHARKIV, RateSource.KOLOMYIA)
             AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Орієнтир локального курсу")
                 .setItems(opts.map { RFmt.sourceName.getValue(it) + if (auto(it)) " — автоматично (Мінфін)" else " — вручну" }.toTypedArray()) { _, i -> local = opts[i]; localText() }.showStyled()
         }

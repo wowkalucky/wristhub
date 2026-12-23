@@ -43,6 +43,11 @@
         </activity>
 
         <activity android:name=".SvitloSettingsActivity" android:label="@string/svitlo_label" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".KursyActivity" android:label="Курси" android:icon="@mipmap/ic_kursy" android:taskAffinity="ua.wristhub.kursy" android:exported="true">
+            <intent-filter><action android:name="ua.wristhub.KURSY" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
+        <activity android:name=".KursyHistoryActivity" android:label="Курси" android:exported="false" />
+        <activity android:name=".KursySettingsActivity" android:label="Курси" android:exported="false" />
         <activity android:name=".TarifySettingsActivity" android:label="Тарифи" android:exported="false" />
         <activity android:name=".HubSettingsActivity" android:label="Налаштування" android:exported="false" />
         <activity android:name=".SvitloHelpActivity" android:label="Як користуватися" android:exported="false" />

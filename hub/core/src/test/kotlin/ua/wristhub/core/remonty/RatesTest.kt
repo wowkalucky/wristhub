@@ -81,6 +81,11 @@ class RateFallbackTest {
 class CityRateTest {
     private fun res(name: String) = javaClass.classLoader.getResource(name)!!.readText()
 
+    @Test fun kharkivParsesLikeFrankivsk() {
+        assertEquals(45.26, MinfinIfRate.parse(res("minfin-usd-kharkov-2026-12-23.html")))
+        assertEquals("https://minfin.com.ua/ua/currency/kharkov/usd/", MinfinIfRate.urlOf(RateSource.KHARKIV))
+    }
+
     @Test fun poltavaParsesLikeFrankivsk() {
         assertEquals(45.54182, MinfinIfRate.parse(res("minfin-usd-poltava-2026-12-20.html")))
         assertEquals("https://minfin.com.ua/ua/currency/poltava/usd/", MinfinIfRate.urlOf(RateSource.POLTAVA))
