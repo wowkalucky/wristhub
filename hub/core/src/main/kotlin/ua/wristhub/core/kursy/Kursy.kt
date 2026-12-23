@@ -38,10 +38,10 @@ object Kursy {
     /** [incoming] joined into [shared]; a typed-in rate is never replaced by a fetched one. */
     fun absorb(shared: List<DayRate>, incoming: List<DayRate>): List<DayRate> = incoming.fold(shared) { acc, r -> upsert(acc, r) }
 
-    /** Rates of [model] that [shared] does not hold as they are — what an app's write adds to «Курси». */
+    /** Rates of [model] new to [shared]: a day and source it lacks, or a typed-in rate that differs — what a write adds to «Курси». */
     fun fresh(model: List<DayRate>, shared: List<DayRate>): List<DayRate> {
-        val have = shared.toSet()
-        return model.filter { it !in have }
+        val byKey = shared.associateBy { it.date to it.source }
+        return model.filter { r -> val s = byKey[r.date to r.source]; s == null || (r.manual && s != r) }
     }
 }
 

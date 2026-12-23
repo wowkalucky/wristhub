@@ -74,11 +74,12 @@ class KolesaSettingsActivity : Activity() {
 
         section("Курс долара").apply {
             addView(ui.label("Яким курсом рахувати долари: записи — за курсом свого дня, прогноз — за сьогоднішнім.", 12.5f, ui.muted))
+            if (Lab.on(this@KolesaSettingsActivity, "kursy")) addView(ui.label("Усі курси ›", 14f, ui.accent, bold = true).apply { setPadding(0, ui.dp(8), 0, 0); setOnClickListener { KursyActivity.open(this@KolesaSettingsActivity) } })
             addView(LinearLayout(this@KolesaSettingsActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(8), 0, 0); isBaselineAligned = false
                 listOf(RateSource.NBU, RateSource.IF, RateSource.POLTAVA, RateSource.KHARKIV).forEach { s ->
                     addView(ui.pill(RFmt.sourceName.getValue(s), k.mainRate == s, 13f) { store.update { it.copy(mainRate = s) }; show()
-                        Thread { KolesaJob.run(this@KolesaSettingsActivity); runOnUiThread { if (!isDestroyed) show() } }.start() }.fit(13f),
+                        Thread { KursyJob.run(this@KolesaSettingsActivity); runOnUiThread { if (!isDestroyed) show() } }.start() }.fit(13f),
                         LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) })
                 }
             })

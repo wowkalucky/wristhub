@@ -109,10 +109,11 @@ class HubSettingsActivity : Activity() {
                 if (Lab.on(this, "svitlo")) SvitloJob.schedule(this) else SvitloJob.cancel(this)
             }
         }
+        KursyJob.schedule(this) // rates are needed while «Курси», «Будови» or «Колеса» are on
         Shortcuts.refreshLauncher(this)
     }
 
     private fun icon(key: String) = when (key) {
-        "svitlo" -> R.mipmap.ic_svitlo; "tarify" -> R.mipmap.ic_tarify; "boxes" -> R.mipmap.ic_boxes; "kolesa" -> R.mipmap.ic_kolesa; else -> R.mipmap.ic_remonty
+        "svitlo" -> R.mipmap.ic_svitlo; "tarify" -> R.mipmap.ic_tarify; "boxes" -> R.mipmap.ic_boxes; "kolesa" -> R.mipmap.ic_kolesa; "kursy" -> R.mipmap.ic_kursy; else -> R.mipmap.ic_remonty
     }
 }

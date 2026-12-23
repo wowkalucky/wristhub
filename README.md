@@ -49,6 +49,8 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 
 **Колеса** (experimental) — money and maintenance of vehicles (car, van, motorcycle) from purchase to sale: records (fuel, charging, service, insurance, fines) in ₴ or $ at the day's rate, odometer readings, credit/leasing deals with planned payments; planned operations every N km and/or M months with the due date forecast from the owner's mileage, typical sets for ICE / EV / hybrid / motorcycle; a local calendar «Колеса» (09:00 on the due day, reminders days ahead — Huawei Health carries it to the watch); the next 30 days and year ahead, cost per km, consumption per 100 km, the cost of ownership after the sale; export/import by vehicle.
 
+**Курси** (experimental) — the dollar today at a glance: the official НБУ rate and the cash rate in cities (Ivano-Frankivsk, Poltava, Kharkiv — from Minfin, automatic; Kolomyia typed in), the change since the previous day, and each source's history (30 days / 90 days / a year). One shared store of day rates that «Будови» and «Колеса» read from; one daily job.
+
 **Бокси on the watch** — the widget's ring; swipe between open months; «оновлено HH:mm».
 
 ### How fresh the data is
@@ -61,8 +63,7 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 | Бокси: utility cabinet → phone | on opening «Бокси»; in the background only while an open month still has no kWh (from the 1st of the next month), at most every 6 h; none after a wrong password, a 3 h pause after a lock or an error |
 | Бокси: phone → widget | on leaving «Бокси», when cabinet kWh arrive, after reboot, every 30 min |
 | Бокси: phone → watch | every time the watch app is opened (answered from what the phone already knows — the watch never waits for the cabinet) |
-| Будови: rates → phone | daily in the background and on opening if today's is missing: НБУ (missed days backfilled), each object's automatic city (Minfin cash sell, else banks' average); Kolomyia typed in |
-| Колеса: rates → phone | daily in the background: НБУ (missed days and ₴-only record dates backfilled), the chosen city (Minfin) |
+| Курси: rates → phone | daily in the background and on opening if today's is missing: НБУ (missed days and dates records lack backfilled), every automatic city (Minfin cash sell, else banks' average); Kolomyia typed in — shared by «Будови» and «Колеса» |
 | Колеса: phone → calendar | after every change and daily: the local calendar «Колеса»: an event moves with its forecast; one done ahead of time leaves the calendar |
 | Будови: phone → watch | every time the watch app is opened, from its own phone process (`:build`) while «Будови» is on |
 
