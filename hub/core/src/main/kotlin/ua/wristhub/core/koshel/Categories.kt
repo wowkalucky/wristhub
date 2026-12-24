@@ -19,11 +19,11 @@ object KCats {
         c("transport.fuel", "Пальне й зарядка"), c("transport.use", "Паркування, мийка, дороги"), c("transport.service", "Обслуговування"),
         c("transport.mandatory", "Страхування, податки, штрафи"), c("transport.credit", "Кредит"), c("transport.public", "Таксі й громадський"),
         c("food.groceries", "Продукти"), c("food.household", "Побут і доставка"),
-        c("health.pharmacy", "Аптека"), c("health.doctors", "Лікарі"), c("health.sport", "Спорт"),
+        c("health.pharmacy", "Аптека"), c("health.doctors", "Лікарі"), c("health.sport", "Спорт"), c("health.beauty", "Краса"),
         c("kids.all", "Діти"), c("clothes.all", "Одяг і взуття"),
         c("comm.mobile", "Мобільний"), c("comm.internet", "Інтернет"), c("comm.subs", "Підписки"),
         c("fun.cafe", "Кафе й ресторани"), c("fun.leisure", "Розваги"),
-        c("travel.all", "Подорожі"), c("gifts.all", "Подарунки"), c("tax.all", "Податки й збори"),
+        c("travel.all", "Подорожі"), c("gifts.all", "Подарунки"), c("gifts.charity", "Благодійність"), c("tax.all", "Податки й збори"),
         c("renovation.all", "Ремонт і облаштування"),
         c("transfer.own", "Між своїми"), c("cash.withdraw", "Зняття готівки"), c("people.transfer", "Перекази людям"),
         c("income.salary", "Зарплата"), c("income.rent", "Оренда (дохід)"), c("income.other", "Інші доходи"),
@@ -67,6 +67,19 @@ object KCats {
         listOf("епіцентр", "нова лінія", "leroy") to "renovation.all",
         listOf("mcdonald", "kfc", "пузата хата", "кафе", "coffee", "кава") to "fun.cafe",
     )
+
+    /** PrivatBank's statement categories → ours (their transfer-like ones are handled as transfers). */
+    private val BANK = mapOf(
+        "супермаркети та продукти" to "food.groceries", "комуналка та інтернет" to "home.utilities", "дім та ремонт" to "renovation.all",
+        "побутова техніка" to "renovation.all", "ресторани, кафе, бари" to "fun.cafe", "одяг та взуття" to "clothes.all", "аптеки" to "health.pharmacy",
+        "медичні послуги" to "health.doctors", "краса" to "health.beauty", "інтернет-магазини" to "food.household", "зняття готівки" to "cash.withdraw",
+        "книги та канцтовари" to "fun.leisure", "цифрові товари" to "comm.subs", "розваги" to "fun.leisure", "кіно" to "fun.leisure", "азс" to "transport.fuel",
+        "авто" to "transport.service", "транспорт" to "transport.public", "поповнення мобільного" to "comm.mobile", "платежі до бюджету" to "tax.all",
+        "фонди та організації" to "gifts.charity", "перекази" to "people.transfer", "зарахування переказу" to "income.other", "зарахування" to "income.other",
+        "подорожі" to "travel.all", "спорт" to "health.sport", "діти" to "kids.all", "тварини" to "food.household",
+    )
+
+    fun fromBank(category: String?): String? = category?.trim()?.lowercase()?.let { BANK[it] }
 
     fun fromText(s: String): String? {
         val t = s.lowercase()

@@ -15,7 +15,7 @@ import kotlin.math.roundToLong
 object PrivatParse {
     data class Result(val ops: List<BankOp>, val accounts: List<Account>, val errors: Int)
 
-    private class Cols(val date: Int, val card: Int, val desc: Int, val sum: Int, val cur: Int, val tsum: Int, val tcur: Int, val time: Int)
+    private class Cols(val date: Int, val card: Int, val desc: Int, val sum: Int, val cur: Int, val tsum: Int, val tcur: Int, val time: Int, val cat: Int)
 
     private fun header(row: List<String>): Cols? {
         val h = row.map { it.lowercase().trim() }
@@ -24,7 +24,8 @@ object PrivatParse {
         val sumAny = if (sum >= 0) sum else find("сума", not = listOf("транзак"))
         if (date < 0 || sumAny < 0) return null
         return Cols(date, find("картк", not = listOf("сума", "валют")), find("опис").takeIf { it >= 0 } ?: find("признач"),
-            sumAny, find("валют", "картк", not = listOf("сума")), find("сума", "транзак"), find("валют", "транзак", not = listOf("сума")), find("час", not = listOf("дата")))
+            sumAny, find("валют", "картк", not = listOf("сума")), find("сума", "транзак"), find("валют", "транзак", not = listOf("сума")), find("час", not = listOf("дата")),
+            find("категор"))
     }
 
     private fun money(s: String): Long? = s.replace("\u00a0", "").replace(" ", "").replace("−", "-").replace(',', '.').toDoubleOrNull()?.let { (it * 100).roundToLong() }
@@ -76,7 +77,7 @@ object PrivatParse {
             val uah = if (ccur == 980) kop else if (tcur == 980 && tsum != null) tsum else 0L
             val orig = when { ccur != 980 && tcur != 980 -> kop to ccur; tcur != null && tcur != 980 && tsum != null -> tsum to tcur; else -> null }
             ops += BankOp("p:" + sha(key) + "#$n", accId, dt.atZone(OutageCalendar.KYIV).toEpochSecond(), dt.toLocalDate().toString(), uah,
-                980, orig?.first, orig?.second, desc, null, null, null, false, Bank.PRIVAT)
+                980, orig?.first, orig?.second, desc, null, null, null, false, Bank.PRIVAT, cell(c.cat).ifEmpty { null })
         }
         return Result(ops, accounts.values.toList(), errors)
     }

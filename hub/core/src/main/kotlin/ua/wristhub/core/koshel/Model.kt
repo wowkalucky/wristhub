@@ -35,6 +35,8 @@ data class BankOp(
     val origAmount: Long? = null, val origCurrency: Int? = null, val description: String,
     val counter: String? = null, val counterIban: String? = null, val mcc: Int? = null, val hold: Boolean = false,
     val source: Bank,
+    /** The bank's own category (PrivatBank's statement has one) — a hint after the merchant code. */
+    val bankCategory: String? = null,
 )
 
 @Serializable

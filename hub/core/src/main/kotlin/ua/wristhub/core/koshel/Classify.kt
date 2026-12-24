@@ -21,6 +21,7 @@ object KClassify {
         k.rules.firstOrNull { it.match == key }?.let { return it.category }
         linked?.let { return it.category }
         op.mcc?.let { KCats.fromMcc(it) }?.let { return it }
+        KCats.fromBank(op.bankCategory)?.let { return it }
         KCats.fromText(op.description + " " + (op.counter ?: ""))?.let { return it }
         return if (op.kop > 0) "income.other" else "other.other"
     }

@@ -25,7 +25,10 @@ object KTransfers {
             if (b != null) { used += a.id; used += b.id; out += a.id; out += b.id }
         }
         val names = k.settings.myNames.map { KClassify.norm(it) }.filter { it.isNotEmpty() }
+        // PrivatBank says so itself: between own cards, and into one's savings.
+        val ownCats = setOf("переказ на свою картку", "зарахування зі своєї картки", "заощадження")
         for (o in ops) {
+            if (o.bankCategory?.trim()?.lowercase() in ownCats) out += o.id
             val d = o.description.lowercase()
             if (HINTS.any { it.containsMatchIn(d) }) out += o.id
             if (o.counterIban != null && o.counterIban in k.settings.myIbans) out += o.id

@@ -111,4 +111,6 @@ class PrivatTest {
         }
         assertTrue(Xlsx.rows(evil).isEmpty())
     }
+
+    @Test fun bankCategoryKept() = assertEquals("Тест-категорія", parse(listOf(header, row("01.11.2026 10:00", "А", -1.0))).ops.single().bankCategory)
 }

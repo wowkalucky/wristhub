@@ -39,4 +39,10 @@ class TransfersTest {
         KTransfers.ids(Koshel(ops = ops))
         kotlin.test.assertTrue(System.currentTimeMillis() - started < 3000)
     }
+
+    @Test fun privatOwnCategories() {
+        fun p(id: String, cat: String, kop: Long) = BankOp(id, "p", t0, "2026-11-01", kop, description = "Тест", bankCategory = cat, source = Bank.PRIVAT)
+        val k = Koshel(ops = listOf(p("a", "Переказ на свою картку", -1000), p("b", "Зарахування зі своєї картки", 1000), p("c", "Заощадження", -5000), p("d", "Перекази", -700)))
+        assertEquals(setOf("a", "b", "c"), KTransfers.ids(k))
+    }
 }

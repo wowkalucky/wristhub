@@ -10,7 +10,10 @@ import javax.xml.parsers.DocumentBuilderFactory
 object Xlsx {
     fun rows(bytes: ByteArray): List<List<String>> {
         val files = mutableMapOf<String, ByteArray>()
-        try {
+        // Through the archive's central directory first: some exports (PrivatBank's big ones among them) are written so
+        // that a streaming reader sees no entries at all. The stream is the fallback.
+        try { files += central(bytes) ?: return emptyList() } catch (e: Exception) {}
+        if (files.isEmpty()) try {
             ZipInputStream(ByteArrayInputStream(bytes)).use { z ->
                 generateSequence { z.nextEntry }.forEach { e -> if (!e.isDirectory && e.name.startsWith("xl/")) files[e.name] = capped(z) ?: return emptyList() }
             }
@@ -25,7 +28,24 @@ object Xlsx {
 
     private const val MAX = 20 * 1024 * 1024 // a statement is kilobytes; anything bigger is not one
 
-    private fun capped(z: ZipInputStream): ByteArray? {
+    /** null when a part is too big; entries under xl/ only. */
+    private fun central(bytes: ByteArray): Map<String, ByteArray>? {
+        val tmp = java.io.File.createTempFile("xlsx", ".zip")
+        try {
+            tmp.writeBytes(bytes)
+            java.util.zip.ZipFile(tmp).use { zf ->
+                val out = mutableMapOf<String, ByteArray>()
+                for (e in zf.entries()) {
+                    if (e.isDirectory || !e.name.startsWith("xl/")) continue
+                    if (e.size > MAX) return null
+                    out[e.name] = zf.getInputStream(e).use { ins -> capped(ins) } ?: return null
+                }
+                return out
+            }
+        } finally { tmp.delete() }
+    }
+
+    private fun capped(z: java.io.InputStream): ByteArray? {
         val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(8192)
         while (true) { val n = z.read(buf); if (n < 0) break; out.write(buf, 0, n); if (out.size() > MAX) return null }
         return out.toByteArray()

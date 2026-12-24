@@ -36,4 +36,12 @@ class ClassifyTest {
     }
 
     @Test fun normIgnoresCaseDigitsAndSpaces() = assertEquals(KClassify.norm("Сільпо #123  Київ"), KClassify.norm("сільпо київ"))
+
+    @Test fun bankCategoryAfterMcc() {
+        val o = BankOp("p", "a", 0, "2026-11-01", -10000, description = "ТОВ Тест", bankCategory = "Супермаркети та продукти", source = Bank.PRIVAT)
+        assertEquals("food.groceries", KClassify.category(Koshel(), o, null))
+        assertEquals("home.utilities", KClassify.category(Koshel(), o.copy(bankCategory = "Комуналка та Інтернет"), null))
+        assertEquals("cash.withdraw", KClassify.category(Koshel(), o.copy(bankCategory = "Зняття готівки"), null))
+        assertEquals("other.other", KClassify.category(Koshel(), o.copy(bankCategory = "Щось нове"), null))
+    }
 }
