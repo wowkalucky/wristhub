@@ -35,6 +35,16 @@ class MetricsTest {
         val k2 = k.copy(records = k.records + fill(2, "2025-03-01", 11_000))
         assertEquals(400L, Metrics.costPerKmKop(k2, "v", "2025-03-05")) // 4 000 ₴ / 1 000 km = 4 ₴
     }
+    @Test fun cleanCostPerKmLeavesOutAccessoriesAndCredit() {
+        val base = Kolesa(vehicles = listOf(car), rates = rates)
+        val k = base.copy(categories = base.categories + KCategory("acc", "Аксесуари", Group.OWNERSHIP), records = listOf(
+            fill(1, "2025-02-01", 10_000), fill(2, "2025-03-01", 11_000),                  // 4 000 ₴ of fuel over 1 000 km
+            Rec("i", "v", "2025-02-10", 1_000_00, catId = "insurance"), Rec("s", "v", "2025-02-11", 1_000_00, catId = "service"),
+            Rec("a", "v", "2025-02-12", 3_000_00, catId = "acc"), Rec("c", "v", "2025-02-13", 1_000_00, catId = "credit")))
+        assertEquals(600L, Metrics.cleanCostPerKmKop(k, "v", "2025-03-05"))   // fuel + insurance + service = 6 000 ₴
+        assertEquals(1000L, Metrics.costPerKmKop(k, "v", "2025-03-05"))       // full: + accessories + credit = 10 000 ₴
+        assertNull(Metrics.cleanCostPerKmKop(k.copy(records = listOf(fill(1, "2025-02-01", 10_400))), "v", "2025-03-05"))
+    }
     @Test fun per100FromQtyOver90Days() {
         val k = Kolesa(vehicles = listOf(car), rates = rates, records = listOf(fill(1, "2025-02-01", 10_000), fill(2, "2025-02-15", 10_400), fill(3, "2025-03-01", 10_800)))
         val p = Metrics.per100(k, "v", "2025-03-05")
