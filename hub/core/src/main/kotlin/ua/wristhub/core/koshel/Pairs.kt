@@ -32,7 +32,9 @@ object KPairs {
         val byOp = mutableMapOf<String, AppRecord>()
         k.links.filter { it.confirmed }.forEach { l -> byRef[l.ref]?.let { r -> if (k.ops.any { it.id == l.opId }) byOp[l.opId] = r } }
         val usedRefs = byOp.values.map { it.ref }.toMutableSet()
-        val freeOps = k.ops.filter { it.id !in byOp }
+        // Money between one's own accounts is never an app record (a person can still link one by hand).
+        val own = KTransfers.ids(k)
+        val freeOps = k.ops.filter { it.id !in byOp && it.id !in own }
         val freeRecs = records.filter { it.ref !in usedRefs }
         val cand = freeRecs.associateWith { r -> freeOps.filter { op -> (op.id to r.ref) !in rejected && close(op, r) } }
         val opCand = freeOps.associateWith { op -> freeRecs.filter { r -> (op.id to r.ref) !in rejected && close(op, r) } }

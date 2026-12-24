@@ -104,4 +104,10 @@ class PairsTest {
         val ops = listOf(opD("x", "2026-11-05", -25000, "АЗС"), opD("y", "2026-11-05", -25000, "АЗС"))
         assertTrue(KPairs.pair(Koshel(ops = ops), listOf(rec("kolesa:r", "2026-11-05", 50000)), today).byOp.isEmpty())
     }
+
+    @Test fun ownTransferNeverPairsWithARecord() {
+        val own = BankOp("o", "a", 0, "2026-11-05", -100000, description = "На свою картку *1234", bankCategory = "Переказ на свою картку", source = Bank.PRIVAT)
+        val p = KPairs.pair(Koshel(ops = listOf(own)), listOf(rec("kolesa:r", "2026-11-04", 100000)), today)
+        assertTrue(p.byOp.isEmpty()); assertEquals(listOf("kolesa:r"), p.unpaired.map { it.ref })
+    }
 }
