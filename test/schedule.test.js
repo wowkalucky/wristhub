@@ -69,8 +69,13 @@ test('queue key missing from response → nodata', () => {
   assert.deepEqual(s.days, []);
 });
 
-test('empty array → nodata', () => {
-  assert.equal(parseSchedule([], '6.2').status, 'nodata');
+test('empty array → ok, nothing published', () => {
+  const s = parseSchedule([], '6.2');
+  assert.equal(s.status, 'ok'); assert.equal(s.unpublished, true); assert.deepEqual(s.days, []);
+  assert.equal(parseSchedule({ schedule: [] }, '6.2').unpublished, true);
+});
+
+test('null or no schedule → nodata', () => {
   assert.equal(parseSchedule(null, '6.2').status, 'nodata');
   assert.equal(parseSchedule({ current: {} }, '6.2').status, 'nodata');
 });

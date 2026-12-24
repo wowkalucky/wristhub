@@ -68,4 +68,16 @@ class PowerStateTest {
         assertEquals("Черга 6.2 · увімкнуть: 00:00", PowerState.statusLine("6.2", s))
         assertEquals("увімкнуть 00:00", ScreenModel.build(true, "6.2", late, ms(23, 1), ZonedDateTime.of(2026, 12, 2, 23, 1, 0, 0, OutageCalendar.KYIV), false, null).short)
     }
+
+    @Test fun nothingPublishedFresh() {
+        val now = java.time.LocalDate.of(2026, 12, 24)
+        val st = PowerState.compute(emptyList(), now, 720, 1_000_000L, 1_000_000L - 60_000)
+        assertEquals("none", st.kind); assertEquals("unpublished", st.reason)
+        assertEquals("Графіків відключень не публікують", PowerState.statusLine("6.2", st))
+    }
+
+    @Test fun nothingPublishedStale() {
+        val st = PowerState.compute(emptyList(), java.time.LocalDate.of(2026, 12, 24), 720, 100_000_000L, 1L)
+        assertEquals("stale", st.reason)
+    }
 }

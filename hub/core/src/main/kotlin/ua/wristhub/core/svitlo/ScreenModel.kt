@@ -47,6 +47,7 @@ object ScreenModel {
         val st = PowerState.compute(days, now.toLocalDate(), nowMin, now.toInstant().toEpochMilli(), fetchedAt)
         val updated = PowerState.updatedLine(fetchedAt, now) + if (refreshing) " · оновлюю…" else ""
         val line1 = PowerState.statusLine(queue, st)
+        if (st.kind == "none") return Screen("none", "без відключень", ON, FREE, emptyList(), nowMin, line1, updated, false, "без відключень", null)
         if (st.kind == "unknown") {
             val stale = st.reason == "stale"
             return Screen("unknown", "стан невідомий", NEUTRAL, TRACK_DIM,
@@ -93,6 +94,7 @@ object ScreenModel {
         if (stale) return Screen("none", "завтра", NEUTRAL, TRACK_DIM, arcs(GREY), null, line1,
             PowerState.updatedLine(fetchedAt, now) + " · дані застарілі", true, "дані застарілі", null)
         val line2 = when {
+            days != null && days.isEmpty() -> "графіків не публікують"
             day == null -> "розкладу ще немає"
             day.outages.isEmpty() -> "відключень не заплановано"
             else -> "перше: " + PowerState.hhmm(day.outages[0].from) + "–" + PowerState.hhmm(day.outages[0].to)
