@@ -16,6 +16,8 @@ data class Koshel(
     val rules: List<Rule> = emptyList(),
     val links: List<Link> = emptyList(),
     val marks: List<OpMark> = emptyList(),
+    /** Parts of a cash withdrawal or a transfer to someone put on what they were really for. */
+    val splits: List<Split> = emptyList(),
     val accounts: List<Account> = emptyList(),
     val settings: KSettings = KSettings(),
     val usd: Boolean? = null,
@@ -54,6 +56,13 @@ data class Rule(val match: String, val category: String)
 /** A person's decision on a pair: true — this operation is that app record; false — never offer it again. */
 @Serializable
 data class Link(val opId: String, val ref: String, val confirmed: Boolean)
+
+/** «From this fund»: [parts] of operation [opId] go to their categories; the rest stays where the operation is. */
+@Serializable
+data class Split(val opId: String, val parts: List<SplitPart>)
+
+@Serializable
+data class SplitPart(val category: String, val kop: Long /* > 0 */, val note: String = "")
 
 /** A person's corrections of one operation. */
 @Serializable

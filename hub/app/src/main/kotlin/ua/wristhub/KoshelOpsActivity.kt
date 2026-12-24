@@ -93,10 +93,10 @@ class KoshelOpsActivity : Activity() {
                     addView(ui.label(if (hidden) "•••" else (if (e.kop > 0) "+" else "") + Fmt.uah(Math.abs(e.kop)), 14.5f,
                         when { e.transfer || e.capital || e.ignored -> ui.muted; e.kop > 0 -> ui.ok; else -> ui.text }))
                     setOnClickListener {
-                        val op = k.ops.firstOrNull { it.id == e.id }
+                        val op = k.ops.firstOrNull { it.id == e.id.substringBefore('~') }
                         val m = k.manual.firstOrNull { "manual:${it.id}" == e.id }
                         when {
-                            op != null -> KoshForms.op(this@KoshelOpsActivity, ui, store, op, pairs[op.id]) { show() }
+                            op != null -> KoshForms.op(this@KoshelOpsActivity, ui, store, op, pairs[op.id]) { cache = null; show() }
                             m != null -> KoshForms.manual(this@KoshelOpsActivity, ui, store, m) { show() }
                             else -> android.widget.Toast.makeText(this@KoshelOpsActivity, "Запис застосунку — змінюй у ньому самому", android.widget.Toast.LENGTH_SHORT).show()
                         }

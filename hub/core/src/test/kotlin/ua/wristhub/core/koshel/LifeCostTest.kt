@@ -104,4 +104,22 @@ class LifeCostTest {
         val g = KLife.byGroup(e(k), KLife.window(today))
         assertEquals(100000L, g["cash"]); assertEquals(110000L, KLife.summary(e(k), KLife.window(today), today).avg)
     }
+
+    @Test fun fundSplitMovesPartsOutOfTheFund() {
+        val cash = op("2026-11-05", -100000, mcc = 4829, desc = "Переказ дружині")
+        val k = Koshel(ops = listOf(cash), splits = listOf(Split(cash.id, listOf(SplitPart("kids.all", 20000, "гурток"), SplitPart("food.groceries", 30000)))))
+        val en = e(k)
+        assertEquals(setOf(-50000L, -20000L, -30000L), en.map { it.kop }.toSet())
+        val g = KLife.byGroup(en, KLife.window(today))
+        assertEquals(50000L, g["people"]); assertEquals(20000L, g["kids"]); assertEquals(30000L, g["food"])
+        assertEquals(100000L, KLife.summary(en, KLife.window(today), today).avg)
+        assertTrue(en.any { it.title.contains("гурток") })
+    }
+
+    @Test fun splitNeverExceedsTheOperation() {
+        val o = op("2026-11-05", -10000, mcc = 6011)
+        val k = Koshel(ops = listOf(o), splits = listOf(Split(o.id, listOf(SplitPart("kids.all", 25000)))))
+        assertEquals(10000L, KLife.summary(e(k), KLife.window(today), today).avg)
+        assertTrue(e(k).none { it.kop > 0 })
+    }
 }

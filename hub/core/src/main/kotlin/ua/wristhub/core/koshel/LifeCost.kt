@@ -26,11 +26,25 @@ object KLife {
                 marks[op.id]?.capital ?: (linked?.capital ?: false), transfer, linked?.title ?: (op.counter?.takeIf { it.isNotBlank() } ?: op.description),
                 marks[op.id]?.ignored == true)
         }
+        // A fund split: parts become entries of their own (capped at the operation), the operation keeps the rest.
+        val splits = k.splits.associateBy { it.opId }
+        val split = bank.flatMap { e ->
+            val s = splits[e.id] ?: return@flatMap listOf(e)
+            if (e.kop >= 0) return@flatMap listOf(e)
+            var left = -e.kop
+            val parts = s.parts.mapIndexedNotNull { i, p ->
+                val kop = minOf(p.kop, left).takeIf { it > 0 } ?: return@mapIndexedNotNull null
+                left -= kop
+                e.copy(id = "${e.id}~$i", kop = -kop, category = p.category, group = p.category.substringBefore('.'),
+                    title = e.title + (p.note.takeIf { it.isNotBlank() }?.let { " · $it" } ?: " · частина"))
+            }
+            listOfNotNull(e.copy(kop = -left).takeIf { left > 0 }) + parts
+        }
         val apps = pairing.unpaired.map { r ->
             Entry(r.ref, r.date.take(7), r.date, -r.kop, r.category, r.category.substringBefore('.'), r.app, r.capital, false, r.title)
         }
         val manual = k.manual.map { m -> Entry("manual:${m.id}", m.date.take(7), m.date, m.kop, m.category, m.category.substringBefore('.'), "manual", m.capital, false, m.note.ifEmpty { KCats.byId(m.category)?.name ?: m.category }) }
-        return bank + apps + manual
+        return split + apps + manual
     }
 
     fun window(today: String): List<String> { val cur = YearMonth.from(LocalDate.parse(today)); return (12L downTo 1L).map { cur.minusMonths(it).toString() } }

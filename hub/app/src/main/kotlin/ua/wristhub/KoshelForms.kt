@@ -29,7 +29,7 @@ object KoshForms {
     private fun field(a: Activity, v: LinearLayout, hint: String, value: String?, type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) =
         EditText(a).apply { this.hint = hint; inputType = type; value?.let { setText(it) } }.also { v.addView(it) }
 
-    fun catName(id: String) = KCats.byId(id)?.let { "${KCats.groupName(it.group)} · ${it.name}" } ?: id
+    fun catName(id: String) = KCats.byId(id)?.let { c -> KCats.groupName(c.group).let { g -> if (g == c.name) g else "$g · ${c.name}" } } ?: id
 
     /** Group first, then its category. */
     fun pickCategory(a: Activity, onPick: (String) -> Unit) {
@@ -58,6 +58,16 @@ object KoshForms {
         val transfer = CheckBox(a).apply { text = "переказ між своїми (не витрата)"; isChecked = mark.transfer ?: auto; setTextColor(ui.text) }.also { box.addView(it) }
         val capital = CheckBox(a).apply { text = "капітальне (окремо від ціни життя)"; isChecked = mark.capital ?: (linked?.capital ?: false); setTextColor(ui.text) }.also { box.addView(it) }
         val ignore = CheckBox(a).apply { text = "не враховувати"; isChecked = mark.ignored; setTextColor(ui.text) }.also { box.addView(it) }
+        // A fund (cash taken out, money sent to someone): parts of it put on what they were really for.
+        var parts = k.splits.firstOrNull { it.opId == op.id }?.parts ?: emptyList()
+        val splitB = BuildsForms.wide(ui, box)
+        fun showSplit() {
+            val used = parts.sumOf { it.kop }
+            splitB.text = if (parts.isEmpty()) "Розподілити на категорії…" else "Розподілено ${Fmt.uah(used)} з ${Fmt.uah(-op.kop)} · ${parts.size} част."
+        }
+        splitB.visibility = if (op.kop < 0) View.VISIBLE else View.GONE
+        splitB.setOnClickListener { split(a, ui, -op.kop, parts) { p -> parts = p; showSplit() } }
+        showSplit()
         fun show() { catB.text = "Категорія: " + catName(cat) }
         catB.setOnClickListener { pickCategory(a) { c -> cat = c; show() } }
         show()
@@ -70,7 +80,8 @@ object KoshForms {
                         // Stored only when it differs from what the pair says.
                         capital = if (capital.isChecked || mark.capital != null || linked?.capital == true) capital.isChecked else null,
                         ignored = ignore.isChecked)
-                    x.copy(marks = x.marks.filter { it.opId != op.id } + m)
+                    x.copy(marks = x.marks.filter { it.opId != op.id } + m,
+                        splits = x.splits.filter { it.opId != op.id } + listOfNotNull(ua.wristhub.core.koshel.Split(op.id, parts).takeIf { parts.isNotEmpty() }))
                 }
                 done()
             }.setNegativeButton("Скасувати", null)
@@ -78,6 +89,33 @@ object KoshForms {
             store.update { it.copy(links = it.links.filter { l -> !(l.opId == op.id && l.ref == linked.ref) } + Link(op.id, linked.ref, false)) }; done()
         }
         b.showStyled()
+    }
+
+    /** The parts of a fund of [total]: list (tap — remove), «+ частина» — category, sum, note. */
+    private fun split(a: Activity, ui: Ui, total: Long, start: List<ua.wristhub.core.koshel.SplitPart>, done: (List<ua.wristhub.core.koshel.SplitPart>) -> Unit) {
+        var parts = start
+        fun open() {
+            val left = total - parts.sumOf { it.kop }
+            val items = parts.mapIndexed { i, p -> "$i" to "${catName(p.category)} · ${Fmt.uah(p.kop)}" + (p.note.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") + " — прибрати" } +
+                (if (left > 0) listOf("+" to "+ частина (лишилось ${Fmt.uah(left)})") else emptyList()) + ("ok" to "Готово")
+            OForms.pick(a, "Розподіл ${Fmt.uah(total)}", items) { k ->
+                when (k) {
+                    "ok" -> done(parts)
+                    "+" -> pickCategory(a) { cat ->
+                        val box = box(a, ui)
+                        val sum = field(a, box, "Сума, ₴ (до ${Fmt.uah(left)})", null, money)
+                        val note = field(a, box, "На що (гурток, обід…)", null)
+                        val d = dlg(a).setTitle(catName(cat)).setView(box).setPositiveButton("Додати", null).setNegativeButton("Скасувати") { _, _ -> open() }.showStyled().keyboard(sum)
+                        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                            val v = MoneyInput.money(sum.text.toString())?.takeIf { it <= left } ?: run { sum.error = "до ${Fmt.uah(left)}"; return@setOnClickListener }
+                            parts = parts + ua.wristhub.core.koshel.SplitPart(cat, v, note.text.toString().trim()); d.dismiss(); open()
+                        }
+                    }
+                    else -> { parts = parts.filterIndexed { i, _ -> "$i" != k }; open() }
+                }
+            }
+        }
+        open()
     }
 
     /** A record of an app that looks like several operations: which one it is. */
