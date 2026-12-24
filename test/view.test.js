@@ -103,3 +103,12 @@ test('day without outages: whole ring in the main green', () => {
   assert.equal(buildView(cache(at(11, 5).getTime()), at(11, 20), 0, null).track, COLORS.track);
   assert.equal(buildView({ ...free, fetchedAt: at(6, 0).getTime() }, at(10, 0), 1, null).track, COLORS.trackDim);
 });
+
+test('nothing published: no bulb, calm green ring, says so', () => {
+  const now = new Date(2026, 11, 24, 12, 0);
+  const v = buildView({ settings: { mode: 'queue', queue: '6.2' }, schedule: parseSchedule([], '6.2'), fetchedAt: now.getTime() - 60000 }, now, 0, null);
+  assert.equal(v.bulb, 'none'); assert.equal(v.stateText, 'без відключень');
+  assert.equal(v.line1, 'Графіків відключень не публікують'); assert.equal(v.track, COLORS.free);
+  const t = buildView({ settings: { mode: 'queue', queue: '6.2' }, schedule: parseSchedule([], '6.2'), fetchedAt: now.getTime() - 60000 }, now, 1, null);
+  assert.equal(t.line2, 'графіків не публікують');
+});

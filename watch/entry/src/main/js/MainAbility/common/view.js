@@ -81,7 +81,7 @@ export function buildView(cache, now, dayOffset, lastError) {
       return v1;
     }
     if (!day) {
-      v1.line2 = 'розкладу ще немає';
+      v1.line2 = cache.schedule.unpublished ? 'графіків не публікують' : 'розкладу ще немає';
       return v1;
     }
     v1.track = trackFor(day);
@@ -97,6 +97,9 @@ export function buildView(cache, now, dayOffset, lastError) {
   var line2 = updatedLine(cache.fetchedAt, now);
   var v;
 
+  if (state.kind === 'none') {
+    return base('none', 'без відключень', COLORS.on, statusLine(queue, state), line2, COLORS.free);
+  }
   if (state.kind === 'unknown') {
     v = base('unknown', 'стан невідомий', COLORS.neutral, statusLine(queue, state), line2, COLORS.trackDim);
     if (state.today) {

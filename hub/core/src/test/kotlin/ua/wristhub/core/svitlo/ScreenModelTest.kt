@@ -106,4 +106,12 @@ class ScreenModelTest {
         assertEquals(ScreenModel.TRACK_DIM, tomorrow(free, fetched = ms(8, 0)).track)
         assertEquals(ScreenModel.TRACK_DIM, build(15, 0, fetched = ms(12, 0), d = free).track)
     }
+
+    @Test fun nothingPublishedIsCalm() {
+        val s = build(12, 0, d = emptyList())
+        assertEquals("none", s.bulb); assertEquals("без відключень", s.stateText); assertEquals(ScreenModel.FREE, s.track)
+        assertEquals("Графіків відключень не публікують", s.line1); assertEquals("без відключень", s.short)
+    }
+
+    @Test fun tomorrowNothingPublished() = assertEquals("графіків не публікують", tomorrow(emptyList()).line2)
 }

@@ -66,7 +66,9 @@ function nodata(queue) {
 
 export function parseSchedule(json, queue) {
   var list = json && !Array.isArray(json) ? json.schedule : json;
-  if (!Array.isArray(list) || list.length === 0) return nodata(queue);
+  if (!Array.isArray(list)) return nodata(queue);
+  // The operator answered and published nothing: no outage schedule is in force.
+  if (list.length === 0) return { status: 'ok', queue: queue, updatedAt: null, days: [], unpublished: true };
 
   var byDate = {};
   var order = [];

@@ -61,10 +61,10 @@ object Schedule {
         return out
     }
 
-    /** null = no usable data (empty, malformed); a day without the queue is skipped, a queue with [] is an empty day. */
+    /** null = no usable data (malformed); [] = nothing published; a day without the queue is skipped, a queue with [] is an empty day. */
     fun parse(json: JsonElement, queue: String): List<Day>? {
         val list = (if (json is JsonObject) json["schedule"] else json) as? JsonArray ?: return null
-        if (list.isEmpty()) return null
+        if (list.isEmpty()) return emptyList() // the operator answered and published nothing: no schedule in force
         val byDate = linkedMapOf<String, MutableList<Outage>>()
         for (entry in list) {
             val e = entry as? JsonObject ?: return null

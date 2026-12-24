@@ -24,6 +24,7 @@ object PowerState {
 
     fun compute(days: List<Day>?, nowDate: LocalDate, nowMin: Int, nowMs: Long, fetchedAt: Long?): State {
         if (days == null) return State("unknown", "nodata", null, null)
+        if (days.isEmpty()) return if (fetchedAt == null || nowMs - fetchedAt > STALE_MS) State("unknown", "stale", null, null) else State("none", "unpublished", null, null)
         val today = find(days, nowDate)
         if (fetchedAt == null || nowMs - fetchedAt > STALE_MS) return State("unknown", "stale", null, today)
         if (today == null) return State("unknown", "no-today", null, null)
@@ -43,6 +44,7 @@ object PowerState {
 
     fun statusLine(queue: String, s: State): String {
         if (s.reason == "nodata" || s.reason == "no-today") return "немає даних"
+        if (s.reason == "unpublished") return "Графіків відключень не публікують"
         if (s.reason == "empty") return "відключень не заплановано"
         val n = s.next ?: return "Черга $queue"
         if (s.kind == "maybe") return "Черга $queue · світло з'явиться до " + hhmm(n.atMin % DAY_MIN)

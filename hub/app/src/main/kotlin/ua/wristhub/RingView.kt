@@ -61,7 +61,12 @@ object RingPainter {
             }
         }
         p.style = Paint.Style.FILL; p.color = color(s.stateColor); p.textSize = 21f; p.isFakeBoldText = true
-        if (s.bulb == "none") { p.textSize = 30f; c.drawText(s.stateText, 180f, 190f, p) } else c.drawText(s.stateText, 180f, 268f, p)
+        if (s.bulb == "none") {
+            // Centre text without a bulb: as big as fits inside the ring, clear of the hour marks.
+            p.textSize = 30f
+            while (p.textSize > 16f && p.measureText(s.stateText) > 190f) p.textSize -= 1f
+            c.drawText(s.stateText, 180f, 190f, p)
+        } else c.drawText(s.stateText, 180f, 268f, p)
         c.restore()
     }
 
