@@ -20,10 +20,25 @@ object KClassify {
         val key = key(op)
         k.rules.firstOrNull { it.match == key }?.let { return it.category }
         linked?.let { return it.category }
+        KCats.market(op.description)?.let { return it }
+        jar(op.description)?.let { if (it !in ownJars(k)) return "gifts.charity" }
         op.mcc?.let { KCats.fromMcc(it) }?.let { return it }
         KCats.fromBank(op.bankCategory)?.let { return it }
         KCats.fromText(op.description + " " + (op.counter ?: ""))?.let { return it }
         return if (op.kop > 0) "income.other" else "other.other"
+    }
+
+    private val TOP_UP = Regex("^поповнення «(.+)»", RegexOption.IGNORE_CASE)
+    private val PAYOUT = Regex("^виплата банки «(.+)»", RegexOption.IGNORE_CASE)
+    private fun jar(d: String) = TOP_UP.find(d.trim())?.groupValues?.get(1)?.lowercase()
+
+    // Own Monobank jars are the ones paid out to the owner; topping up anyone else's is a donation. Cached per data set.
+    @Volatile private var jarsOf: Pair<List<BankOp>, Set<String>>? = null
+    private fun ownJars(k: Koshel): Set<String> {
+        jarsOf?.let { if (it.first === k.ops) return it.second }
+        val s = k.ops.mapNotNull { PAYOUT.find(it.description.trim())?.groupValues?.get(1)?.lowercase() }.toSet()
+        jarsOf = k.ops to s
+        return s
     }
 
     /** A person put [op] into [category]; [forAll] — every operation of the same counterparty/description too. */

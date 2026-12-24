@@ -8,7 +8,7 @@ object KCats {
         "home" to "Житло", "transport" to "Транспорт", "food" to "Їжа й побут", "health" to "Здоров'я", "kids" to "Діти",
         "clothes" to "Одяг", "comm" to "Зв'язок і підписки", "fun" to "Розваги й кафе", "travel" to "Подорожі",
         "gifts" to "Подарунки", "tax" to "Податки й збори", "renovation" to "Ремонт і облаштування",
-        "cash" to "Готівка", "people" to "Перекази людям",
+        "cash" to "Готівка", "people" to "Перекази людям", "tech" to "Техніка й гаджети", "shopping" to "Покупки",
         "transfer" to "Перекази", "income" to "Доходи", "other" to "Інше",
     )
 
@@ -25,7 +25,8 @@ object KCats {
         c("fun.cafe", "Кафе й ресторани"), c("fun.leisure", "Розваги"),
         c("travel.all", "Подорожі"), c("gifts.all", "Подарунки"), c("gifts.charity", "Благодійність"), c("tax.all", "Податки й збори"),
         c("renovation.all", "Ремонт і облаштування"),
-        c("transfer.own", "Між своїми"), c("cash.withdraw", "Зняття готівки"), c("people.transfer", "Перекази людям"),
+        c("transfer.own", "Між своїми"), c("cash.withdraw", "Зняття готівки"), c("people.wife", "Дружині"), c("people.parents", "Батькам"), c("people.transfer", "Іншим людям"),
+        c("tech.all", "Техніка й гаджети"), c("shopping.all", "Покупки"),
         c("income.salary", "Зарплата"), c("income.rent", "Оренда (дохід)"), c("income.other", "Інші доходи"),
         c("other.other", "Інше"),
     )
@@ -71,13 +72,17 @@ object KCats {
     /** PrivatBank's statement categories → ours (their transfer-like ones are handled as transfers). */
     private val BANK = mapOf(
         "супермаркети та продукти" to "food.groceries", "комуналка та інтернет" to "home.utilities", "дім та ремонт" to "renovation.all",
-        "побутова техніка" to "renovation.all", "ресторани, кафе, бари" to "fun.cafe", "одяг та взуття" to "clothes.all", "аптеки" to "health.pharmacy",
+        "побутова техніка" to "tech.all", "ресторани, кафе, бари" to "fun.cafe", "одяг та взуття" to "clothes.all", "аптеки" to "health.pharmacy",
         "медичні послуги" to "health.doctors", "краса" to "health.beauty", "інтернет-магазини" to "food.household", "зняття готівки" to "cash.withdraw",
         "книги та канцтовари" to "fun.leisure", "цифрові товари" to "comm.subs", "розваги" to "fun.leisure", "кіно" to "fun.leisure", "азс" to "transport.fuel",
         "авто" to "transport.service", "транспорт" to "transport.public", "поповнення мобільного" to "comm.mobile", "платежі до бюджету" to "tax.all",
         "фонди та організації" to "gifts.charity", "перекази" to "people.transfer", "зарахування переказу" to "income.other", "зарахування" to "income.other",
         "подорожі" to "travel.all", "спорт" to "health.sport", "діти" to "kids.all", "тварини" to "food.household",
     )
+
+    /** Marketplaces: a purchase even when paid as a card-to-card transfer. */
+    private val MARKETS = listOf("olx", "monoбазар", "мonoбазар")
+    fun market(s: String): String? = s.lowercase().let { t -> if (MARKETS.any { it in t }) "shopping.all" else null }
 
     fun fromBank(category: String?): String? = category?.trim()?.lowercase()?.let { BANK[it] }
 

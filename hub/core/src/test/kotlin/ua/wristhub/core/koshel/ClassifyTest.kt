@@ -44,4 +44,27 @@ class ClassifyTest {
         assertEquals("cash.withdraw", KClassify.category(Koshel(), o.copy(bankCategory = "Зняття готівки"), null))
         assertEquals("other.other", KClassify.category(Koshel(), o.copy(bankCategory = "Щось нове"), null))
     }
+
+    private fun bop(id: String, desc: String, mcc: Int? = null, bank: String? = null) =
+        BankOp(id, "a", 0, "2026-11-01", -10000, description = desc, mcc = mcc, bankCategory = bank, source = Bank.MONO)
+
+    @Test fun marketplacesAreShoppingEvenWhenPaidAsTransfer() {
+        assertEquals("shopping.all", KClassify.category(Koshel(), bop("a", "OLX", bank = "Перекази"), null))
+        assertEquals("shopping.all", KClassify.category(Koshel(), bop("b", "Платіж monoбазар", mcc = 4829), null))
+    }
+
+    @Test fun someoneElsesJarIsCharityOwnJarIsNot() {
+        val mine = bop("m", "Поповнення «Моя банка»", mcc = 4829)
+        val k = Koshel(ops = listOf(mine, BankOp("p", "a", 0, "2026-11-02", 500000, description = "Виплата банки «Моя банка»", source = Bank.MONO)))
+        assertEquals("gifts.charity", KClassify.category(k, bop("f", "Поповнення «На FPV»", mcc = 4829), null))
+        assertEquals("people.transfer", KClassify.category(k, mine, null))
+    }
+
+    @Test fun peopleSplitAndTechnology() {
+        assertEquals("Дружині", KCats.byId("people.wife")?.name); assertEquals("Батькам", KCats.byId("people.parents")?.name)
+        assertEquals("Іншим людям", KCats.byId("people.transfer")?.name); assertEquals("people", KCats.byId("people.wife")?.group)
+        assertEquals("Техніка й гаджети", KCats.groupName("tech")); assertEquals("tech", KCats.byId("tech.all")?.group)
+        assertEquals("Покупки", KCats.groupName("shopping"))
+        assertEquals("tech.all", KClassify.category(Koshel(), bop("t", "Фокстрот", bank = "Побутова техніка"), null))
+    }
 }
