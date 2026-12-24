@@ -91,6 +91,13 @@
         <activity android:name=".OseliTypeActivity" android:label="Оселі" android:exported="false" />
         <activity android:name=".OseliListActivity" android:label="Оселі" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".OseliSettingsActivity" android:label="Оселі" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".KoshelActivity" android:label="Кошелі" android:icon="@mipmap/ic_koshel" android:taskAffinity="ua.wristhub.koshel" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter><action android:name="ua.wristhub.KOSHEL" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
+        <activity android:name=".KoshelOpsActivity" android:label="Кошелі" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".KoshelGroupActivity" android:label="Кошелі" android:exported="false" />
+        <activity android:name=".KoshelPlansActivity" android:label="Кошелі" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".KoshelSettingsActivity" android:label="Кошелі" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <!-- Before 0.13.1 these were RemontyActivity / RemontyExpensesActivity: desktop shortcuts pinned then name them explicitly (no intent filters here: the actions resolve to the activities themselves). -->
         <activity-alias android:name=".RemontyActivity" android:targetActivity=".BuildsActivity" android:label="Будови" android:icon="@mipmap/ic_remonty" android:exported="true" />
         <activity-alias android:name=".RemontyExpensesActivity" android:targetActivity=".BuildsExpensesActivity" android:label="Будови" android:exported="true" />

@@ -13,15 +13,16 @@ class RestorePlanTest {
     @Test fun hubWithoutFlagsTurnsRestoredOn() = assertEquals(mapOf("boxes" to true), RestorePlan.enable(setOf("hub", "boxes"), null))
 
     @Test fun empty() {
-        assertTrue(RestorePlan.localEmpty(0, 0, 0, 0, 0))
-        assertFalse(RestorePlan.localEmpty(1, 0, 0, 0, 0)); assertFalse(RestorePlan.localEmpty(0, 1, 0, 0, 0))
-        assertFalse(RestorePlan.localEmpty(0, 0, 1, 0, 0)); assertFalse(RestorePlan.localEmpty(0, 0, 0, 1, 0))
-        assertFalse(RestorePlan.localEmpty(0, 0, 0, 0, 1))
+        assertTrue(RestorePlan.localEmpty(0, 0, 0, 0, 0, 0))
+        assertFalse(RestorePlan.localEmpty(1, 0, 0, 0, 0, 0)); assertFalse(RestorePlan.localEmpty(0, 1, 0, 0, 0, 0))
+        assertFalse(RestorePlan.localEmpty(0, 0, 1, 0, 0, 0)); assertFalse(RestorePlan.localEmpty(0, 0, 0, 1, 0, 0))
+        assertFalse(RestorePlan.localEmpty(0, 0, 0, 0, 1, 0)); assertFalse(RestorePlan.localEmpty(0, 0, 0, 0, 0, 1))
     }
 
     @Test fun oseliIsAPart() {
         assertTrue("oseli" in FullBackup.PARTS)
         assertEquals(setOf("home"), PrefsPart.ALLOW["oseli"])
+        assertTrue("koshel" in FullBackup.PARTS); assertEquals(setOf("tab"), PrefsPart.ALLOW["koshel"])
         assertEquals(listOf("kursy", "oseli", "hub"), RestorePlan.order(setOf("hub", "oseli", "kursy")))
     }
 

@@ -8,27 +8,27 @@ import kotlin.test.assertTrue
 /** The main screen's apps: the owner's order and which are on. */
 class HubAppsTest {
     @Test fun defaultOrderAndWhatIsOn() {
-        assertEquals(listOf("svitlo", "tarify", "boxes", "remonty", "kolesa", "kursy", "oseli"), HubApps.ordered(emptyList()))
+        assertEquals(listOf("svitlo", "tarify", "boxes", "remonty", "kolesa", "kursy", "oseli", "koshel"), HubApps.ordered(emptyList()))
         assertTrue(HubApps.on("svitlo", null)); assertTrue(HubApps.on("tarify", null))
         assertFalse(HubApps.on("boxes", null)); assertFalse(HubApps.on("remonty", null))
         assertFalse(HubApps.on("svitlo", false)); assertTrue(HubApps.on("remonty", true))
     }
 
     @Test fun savedOrderKeptUnknownDroppedNewAppended() {
-        assertEquals(listOf("remonty", "svitlo", "tarify", "boxes", "kolesa", "kursy", "oseli"), HubApps.ordered(listOf("remonty", "gone", "svitlo")))
+        assertEquals(listOf("remonty", "svitlo", "tarify", "boxes", "kolesa", "kursy", "oseli", "koshel"), HubApps.ordered(listOf("remonty", "gone", "svitlo")))
     }
 
     @Test fun dragToAPlace() {
         val o = HubApps.ordered(emptyList())
-        assertEquals(listOf("remonty", "svitlo", "tarify", "boxes", "kolesa", "kursy", "oseli"), HubApps.moveTo(o, "remonty", 0))
-        assertEquals(listOf("tarify", "boxes", "svitlo", "remonty", "kolesa", "kursy", "oseli"), HubApps.moveTo(o, "svitlo", 2))
+        assertEquals(listOf("remonty", "svitlo", "tarify", "boxes", "kolesa", "kursy", "oseli", "koshel"), HubApps.moveTo(o, "remonty", 0))
+        assertEquals(listOf("tarify", "boxes", "svitlo", "remonty", "kolesa", "kursy", "oseli", "koshel"), HubApps.moveTo(o, "svitlo", 2))
         assertEquals(o, HubApps.moveTo(o, "boxes", 2))
     }
 
     @Test fun kolesaKnownAndOffByDefault() {
         assertTrue("kolesa" in HubApps.ALL); assertFalse(HubApps.on("kolesa", null))
-        assertEquals("oseli", HubApps.ALL.last()); assertFalse(HubApps.on("oseli", null))
-        assertEquals("kolesa", HubApps.ordered(listOf("svitlo")).dropLast(2).last())
+        assertEquals("koshel", HubApps.ALL.last()); assertFalse(HubApps.on("koshel", null)); assertFalse(HubApps.on("oseli", null))
+        assertEquals("kolesa", HubApps.ordered(listOf("svitlo")).dropLast(3).last())
     }
 }
 

@@ -2,7 +2,7 @@
 
 # WristHub
 
-**A small Android hub of micro-apps for everyday Ukrainian life, with companion apps on Huawei lite wearables: «Світло» (power-outage schedule), «Тарифи» (electricity and gas prices), «Бокси» (a shared garage's electricity bill), «Будови» (building and renovation spending), «Колеса» (vehicle costs and maintenance), «Курси» (the dollar rate) and «Оселі» (what keeping a home costs) — with a daily backup to your own Google Drive.**
+**A small Android hub of micro-apps for everyday Ukrainian life, with companion apps on Huawei lite wearables: «Світло» (power-outage schedule), «Тарифи» (electricity and gas prices), «Бокси» (a shared garage's electricity bill), «Будови» (building and renovation spending), «Колеса» (vehicle costs and maintenance), «Курси» (the dollar rate), «Оселі» (what keeping a home costs) and «Кошелі» (the cost of living) — with a daily backup to your own Google Drive.**
 
 [Українською →](README.uk.md)
 
@@ -56,6 +56,8 @@ The first micro-app, **Svitlo** («світло» = “electricity/light”), an
 
 **Оселі** (experimental) — what keeping each home costs: flats, houses, rented places. Charges by the month they arose in (from a bill or from memory), by type — a fixed sum, per resident (rubbish) or by meter (a reading gives the quantity; the unit price comes from «Тарифи» when linked; two-zone electricity), incomes as plus entries (rent, solar). The average per month over the last 12 months (each type only over its own months, so a missing bill never drags it down), the year, net of income, months as bars by type, «incomplete» months flagged; per type — quantity and price in time, a year ago split into «used more» and «price changed», seasons, the next 3 months expected. Optional capital (purchase, renovation): upkeep as % of it a year and the total cost of ownership. «Внести місяць» walks every type of a home for one month; a local calendar «Оселі» reminds to send readings and to pay.
 
+**Кошелі** (experimental) — the cost of living, where the money goes: bank operations are the base (Monobank by a personal read-only token kept encrypted on the phone, synced in parts within the API's one-call-a-minute limit; PrivatBank by importing a Приват24 Excel statement), categorised by itself (your correction → a learned rule per counterparty → the paired app record → merchant code → words). Records of «Колеса», «Будови», «Оселі» find their pair in the statement and refine it, counted once; transfers between your own accounts are not spending; capital (a car, a home, a big renovation) apart. The average month over 12 full months, this month against it, months as bars by group, groups and categories, biggest and what grew; incomes with a hide switch; regular and planned payments with «expected», auto-«paid» and suggestions of repeating ones; a local calendar «Кошелі».
+
 **Резервні копії** (⚙ → «Резервні копії») — a daily backup of every micro-app's data and the hub settings to the user's own Google Drive: one file `wristhub-YYYY-MM-DD.json` in a «WristHub» folder (scope `drive.file` — the app sees only what it created), 7 daily / 4 weekly / 6 monthly copies kept, a copy is skipped when nothing changed. Restore from any date with a choice of apps and «Повернути як було»; on a new phone, after sign-in, WristHub offers the newest copy. Passwords (the «Бокси» cabinet login) never go into a copy. Each app's own export/import («Поділитися») stays as well.
 
 **Бокси on the watch** — the widget's ring; swipe between open months; «оновлено HH:mm».
@@ -91,7 +93,8 @@ A watch app receives only while it is open (sends to a closed app return 206). T
 | Будови: phone, watch app | ✅ working (experimental) |
 | Колеса: phone, calendar | ✅ working (experimental) |
 | Курси: phone, shared rate store | ✅ working (experimental) |
-| Оселі: phone, calendar | 🧪 new (0.14.0) |
+| Оселі: phone, calendar | ✅ working (experimental) |
+| Кошелі: banks, apps, plans | 🧪 new (0.15.0) |
 | Резервні копії on Google Drive | 🧪 in testing (0.13.0) |
 
 Huawei grants Wear Engine per app ID after a manual review (screenshots / UX diagram and a usage period are required for apps not on AppGallery). Until then the watch shows «немає зв’язку» and the calendar path is the way outages reach the wrist.
@@ -130,6 +133,7 @@ hub/                    Android app (Gradle, Kotlin) — the phone side
       kolesa/           «Колеса»: vehicles, records, mileage, planned operations, calendar events, forecast, metrics
       kursy/ money/     «Курси» and the shared money layer: day rates (НБУ, cities), rate book, deals, money input
       oseli/            «Оселі»: homes, types, charges with meter readings, analysis, expected costs, calendar events
+      koshel/           «Кошелі»: categories and MCC, rules, own transfers, pairs with apps, life cost, plans, Monobank client, xlsx/PrivatBank
       backup/           Google Drive backup: file format, rotation, Drive REST client, one backup run, restore rules
     src/test/…          the tests, same packages, with fixtures from the real sites
   app/                  Android glue, one flat package ua.wristhub:

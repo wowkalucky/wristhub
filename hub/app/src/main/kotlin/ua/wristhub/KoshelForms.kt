@@ -1,0 +1,203 @@
+package ua.wristhub
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.text.InputType
+import android.view.View
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.LinearLayout
+import java.time.LocalDate
+import java.util.UUID
+import ua.wristhub.core.koshel.AppRecord
+import ua.wristhub.core.koshel.BankOp
+import ua.wristhub.core.koshel.KCats
+import ua.wristhub.core.koshel.KClassify
+import ua.wristhub.core.koshel.Link
+import ua.wristhub.core.koshel.Manual
+import ua.wristhub.core.koshel.OpMark
+import ua.wristhub.core.koshel.Plan
+import ua.wristhub.core.koshel.PlanKind
+import ua.wristhub.core.money.MoneyInput
+
+/** «Кошелі» dialogs: a category picker, an operation's corrections, a manual record, a plan, choosing a pair. */
+object KoshForms {
+    private val money = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+    fun id() = UUID.randomUUID().toString().take(8)
+    private fun dlg(a: Activity) = AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+    private fun box(a: Activity, ui: Ui) = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }
+    private fun field(a: Activity, v: LinearLayout, hint: String, value: String?, type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) =
+        EditText(a).apply { this.hint = hint; inputType = type; value?.let { setText(it) } }.also { v.addView(it) }
+
+    fun catName(id: String) = KCats.byId(id)?.let { c -> KCats.groupName(c.group).let { g -> if (g == c.name) g else "$g · ${c.name}" } } ?: id
+
+    /** Group first, then its category. */
+    fun pickCategory(a: Activity, onPick: (String) -> Unit) {
+        val groups = KCats.GROUPS
+        dlg(a).setTitle("Група").setItems(groups.map { it.second }.toTypedArray()) { _, gi ->
+            val cats = KCats.ALL.filter { it.group == groups[gi].first }
+            if (cats.size == 1) onPick(cats[0].id)
+            else dlg(a).setTitle(groups[gi].second).setItems(cats.map { it.name }.toTypedArray()) { _, ci -> onPick(cats[ci].id) }.showStyled()
+        }.showStyled()
+    }
+
+    /** One bank operation: its category (also for all of its counterparty), transfer, capital, ignore, its pair. */
+    fun op(a: Activity, ui: Ui, store: KoshelStore, op: BankOp, linked: AppRecord?, done: () -> Unit) {
+        val k = store.load()
+        val mark = k.marks.firstOrNull { it.opId == op.id } ?: OpMark(op.id)
+        // What the rules say without this person's mark — the box starts from the result, a change is stored as a mark.
+        val auto = op.id in ua.wristhub.core.koshel.KTransfers.ids(k.copy(marks = k.marks.filter { it.opId != op.id }))
+        var cat = KClassify.category(k, op, linked)
+        val box = box(a, ui)
+        box.addView(ui.label((op.counter?.takeIf { it.isNotBlank() } ?: op.description), 16f))
+        box.addView(ui.label("${Fmt.dmy(op.date)} · ${Fmt.uah(Math.abs(op.kop))}" + (if (op.kop > 0) " · надходження" else "") +
+            (op.origAmount?.let { " · ${MoneyInput.plain(Math.abs(it))} ${op.origCurrency}" } ?: "") + (if (op.hold) " · утримання" else ""), 13f, ui.muted))
+        linked?.let { box.addView(ui.label("Пара: ${it.title}", 13f, ui.ok).apply { setPadding(0, ui.dp(4), 0, 0) }) }
+        val catB = BuildsForms.wide(ui, box)
+        val forAll = CheckBox(a).apply { text = "і всі операції від цього отримувача"; isChecked = true; setTextColor(ui.text) }.also { box.addView(it) }
+        val transfer = CheckBox(a).apply { text = "переказ між своїми (не витрата)"; isChecked = mark.transfer ?: auto; setTextColor(ui.text) }.also { box.addView(it) }
+        val capital = CheckBox(a).apply { text = "капітальне (окремо від ціни життя)"; isChecked = mark.capital ?: (linked?.capital ?: false); setTextColor(ui.text) }.also { box.addView(it) }
+        val ignore = CheckBox(a).apply { text = "не враховувати"; isChecked = mark.ignored; setTextColor(ui.text) }.also { box.addView(it) }
+        // A fund (cash taken out, money sent to someone): parts of it put on what they were really for.
+        var parts = k.splits.firstOrNull { it.opId == op.id }?.parts ?: emptyList()
+        val splitB = BuildsForms.wide(ui, box)
+        fun showSplit() {
+            val used = parts.sumOf { it.kop }
+            splitB.text = if (parts.isEmpty()) "Розподілити на категорії…" else "Розподілено ${Fmt.uah(used)} з ${Fmt.uah(-op.kop)} · ${parts.size} част."
+        }
+        splitB.visibility = if (op.kop < 0) View.VISIBLE else View.GONE
+        splitB.setOnClickListener { split(a, ui, -op.kop, parts) { p -> parts = p; showSplit() } }
+        showSplit()
+        fun show() { catB.text = "Категорія: " + catName(cat) }
+        catB.setOnClickListener { pickCategory(a) { c -> cat = c; show() } }
+        show()
+        val b = dlg(a).setView(android.widget.ScrollView(a).apply { addView(box) })
+            .setPositiveButton("Зберегти") { _, _ ->
+                store.update { kk ->
+                    var x = if (cat != KClassify.category(kk, op, linked)) KClassify.learn(kk, op, cat, forAll.isChecked) else kk
+                    val m = (x.marks.firstOrNull { it.opId == op.id } ?: OpMark(op.id)).copy(
+                        transfer = if (transfer.isChecked != auto) transfer.isChecked else null,
+                        // Stored only when it differs from what the pair says.
+                        capital = if (capital.isChecked || mark.capital != null || linked?.capital == true) capital.isChecked else null,
+                        ignored = ignore.isChecked)
+                    x.copy(marks = x.marks.filter { it.opId != op.id } + m,
+                        splits = x.splits.filter { it.opId != op.id } + listOfNotNull(ua.wristhub.core.koshel.Split(op.id, parts).takeIf { parts.isNotEmpty() }))
+                }
+                done()
+            }.setNegativeButton("Скасувати", null)
+        if (linked != null) b.setNeutralButton("Це не пара") { _, _ ->
+            store.update { it.copy(links = it.links.filter { l -> !(l.opId == op.id && l.ref == linked.ref) } + Link(op.id, linked.ref, false)) }; done()
+        }
+        b.showStyled()
+    }
+
+    /** The parts of a fund of [total]: list (tap — remove), «+ частина» — category, sum, note. */
+    private fun split(a: Activity, ui: Ui, total: Long, start: List<ua.wristhub.core.koshel.SplitPart>, done: (List<ua.wristhub.core.koshel.SplitPart>) -> Unit) {
+        var parts = start
+        fun open() {
+            val left = total - parts.sumOf { it.kop }
+            val items = parts.mapIndexed { i, p -> "$i" to "${catName(p.category)} · ${Fmt.uah(p.kop)}" + (p.note.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") + " — прибрати" } +
+                (if (left > 0) listOf("+" to "+ частина (лишилось ${Fmt.uah(left)})") else emptyList()) + ("ok" to "Готово")
+            OForms.pick(a, "Розподіл ${Fmt.uah(total)}", items) { k ->
+                when (k) {
+                    "ok" -> done(parts)
+                    "+" -> pickCategory(a) { cat ->
+                        val box = box(a, ui)
+                        val sum = field(a, box, "Сума, ₴ (до ${Fmt.uah(left)})", null, money)
+                        val note = field(a, box, "На що (гурток, обід…)", null)
+                        val d = dlg(a).setTitle(catName(cat)).setView(box).setPositiveButton("Додати", null).setNegativeButton("Скасувати") { _, _ -> open() }.showStyled().keyboard(sum)
+                        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                            val v = MoneyInput.money(sum.text.toString())?.takeIf { it <= left } ?: run { sum.error = "до ${Fmt.uah(left)}"; return@setOnClickListener }
+                            parts = parts + ua.wristhub.core.koshel.SplitPart(cat, v, note.text.toString().trim()); d.dismiss(); open()
+                        }
+                    }
+                    else -> { parts = parts.filterIndexed { i, _ -> "$i" != k }; open() }
+                }
+            }
+        }
+        open()
+    }
+
+    /** A record of an app that looks like several operations: which one it is. */
+    fun pickPair(a: Activity, ui: Ui, store: KoshelStore, rec: AppRecord, ops: List<BankOp>, done: () -> Unit) {
+        val items = ops.map { "${Fmt.dmy(it.date)} · ${Fmt.uah(-it.kop)} · ${it.counter?.takeIf { c -> c.isNotBlank() } ?: it.description}" } + "жодна з цих"
+        dlg(a).setTitle(rec.title).setItems(items.toTypedArray()) { _, i ->
+            store.update { k ->
+                if (i < ops.size) k.copy(links = k.links.filter { it.ref != rec.ref } + Link(ops[i].id, rec.ref, true))
+                else k.copy(links = k.links + ops.map { Link(it.id, rec.ref, false) })
+            }
+            done()
+        }.showStyled()
+    }
+
+    /** Cash or another card: sum, category, date (today), note; spending by default, «надходження» for income. */
+    fun manual(a: Activity, ui: Ui, store: KoshelStore, m: Manual?, done: () -> Unit) {
+        val box = box(a, ui)
+        val sum = field(a, box, "Сума, ₴", m?.kop?.let { MoneyInput.plain(Math.abs(it)) }, money).apply { textSize = 22f }
+        var income = (m?.kop ?: -1) > 0
+        var cat = m?.category ?: "food.groceries"
+        var date = m?.date ?: KoshelStore.today().toString()
+        val kindB = BuildsForms.wide(ui, box); val catB = BuildsForms.wide(ui, box); val dateB = BuildsForms.wide(ui, box)
+        val capital = CheckBox(a).apply { text = "капітальне"; isChecked = m?.capital == true; setTextColor(ui.text) }.also { box.addView(it) }
+        val note = field(a, box, "Примітка", m?.note)
+        fun show() {
+            kindB.text = if (income) "Надходження (дохід)" else "Витрата"
+            catB.text = "Категорія: " + catName(cat); dateB.text = "Дата: " + Fmt.dmy(date)
+        }
+        kindB.setOnClickListener { income = !income; if (income && !cat.startsWith("income.")) cat = "income.other"; if (!income && cat.startsWith("income.")) cat = "other.other"; show() }
+        catB.setOnClickListener { pickCategory(a) { c -> cat = c; show() } }
+        dateB.setOnClickListener { val x = LocalDate.parse(date); android.app.DatePickerDialog(a, { _, y, mo, d -> date = LocalDate.of(y, mo + 1, d).toString(); show() }, x.year, x.monthValue - 1, x.dayOfMonth).show() }
+        show()
+        val b = dlg(a).setTitle(if (m == null) "Вручну" else "Запис").setView(android.widget.ScrollView(a).apply { addView(box) })
+            .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
+        if (m != null) b.setNeutralButton("Видалити") { _, _ ->
+            val before = store.load(); store.update { it.copy(manual = it.manual.filter { x -> x.id != m.id }) }; done()
+            Undo.offerSnapshot(a, ui, "Запис видалено", before, { store.load() }, { store.save(it) }) { done() }
+        }
+        val d = b.showStyled().let { if (m == null) it.keyboard(sum) else it }
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val k = MoneyInput.money(sum.text.toString()) ?: run { sum.error = "сума"; return@setOnClickListener }
+            val rec = Manual(m?.id ?: id(), date, if (income) k else -k, cat, note.text.toString().trim(), capital.isChecked)
+            store.update { it.copy(manual = it.manual.filter { x -> x.id != rec.id } + rec) }
+            d.dismiss(); done()
+        }
+    }
+
+    /** A regular or planned payment. */
+    fun plan(a: Activity, ui: Ui, store: KoshelStore, p: Plan?, prefill: Pair<String, Long>? = null, done: () -> Unit) {
+        val box = box(a, ui)
+        val title = field(a, box, "Назва (інтернет, страховка, відпустка…)", p?.title ?: prefill?.first)
+        val sum = field(a, box, "Сума ≈, ₴", (p?.kop?.let { Math.abs(it) } ?: prefill?.second)?.let { MoneyInput.plain(it) }, money)
+        var kind = p?.kind ?: PlanKind.MONTHLY
+        var cat = p?.category ?: "comm.subs"
+        var date = p?.date ?: KoshelStore.today().plusMonths(1).toString()
+        val kindB = BuildsForms.wide(ui, box); val catB = BuildsForms.wide(ui, box)
+        val day = field(a, box, "Число місяця", (p?.day ?: LocalDate.parse(date).dayOfMonth).toString(), InputType.TYPE_CLASS_NUMBER)
+        val every = field(a, box, "Кожні N місяців", (p?.everyMonths ?: 12).toString(), InputType.TYPE_CLASS_NUMBER)
+        val dateB = BuildsForms.wide(ui, box)
+        val match = field(a, box, "Слово з опису операції банку — необов'язково", p?.match ?: prefill?.first?.lowercase())
+        fun show() {
+            kindB.text = "Як часто: " + when (kind) { PlanKind.MONTHLY -> "щомісяця"; PlanKind.EVERY_N -> "кожні N місяців"; PlanKind.ONCE -> "разово" }
+            catB.text = "Категорія: " + catName(cat); dateB.text = (if (kind == PlanKind.ONCE) "Дата: " else "Від: ") + Fmt.dmy(date)
+            day.visibility = if (kind == PlanKind.MONTHLY) View.VISIBLE else View.GONE
+            every.visibility = if (kind == PlanKind.EVERY_N) View.VISIBLE else View.GONE
+            dateB.visibility = if (kind == PlanKind.MONTHLY) View.GONE else View.VISIBLE
+        }
+        kindB.setOnClickListener { kind = PlanKind.values()[(kind.ordinal + 1) % 3]; show() }
+        catB.setOnClickListener { pickCategory(a) { c -> cat = c; show() } }
+        dateB.setOnClickListener { val x = LocalDate.parse(date); android.app.DatePickerDialog(a, { _, y, mo, d -> date = LocalDate.of(y, mo + 1, d).toString(); show() }, x.year, x.monthValue - 1, x.dayOfMonth).show() }
+        show()
+        val b = dlg(a).setTitle(if (p == null) "Новий план" else "План").setView(android.widget.ScrollView(a).apply { addView(box) })
+            .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
+        if (p != null) b.setNeutralButton("Видалити") { _, _ -> store.update { it.copy(plans = it.plans.filter { x -> x.id != p.id }) }; done() }
+        val d = b.showStyled().let { if (p == null && prefill == null) it.keyboard(title) else it }
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val n = title.text.toString().trim().ifEmpty { title.error = "назва"; return@setOnClickListener }
+            val k = MoneyInput.money(sum.text.toString()) ?: run { sum.error = "сума"; return@setOnClickListener }
+            val plan = Plan(p?.id ?: id(), n, cat, -k, kind, day.text.toString().toIntOrNull()?.coerceIn(1, 31),
+                every.text.toString().toIntOrNull()?.coerceAtLeast(1), date.takeIf { kind != PlanKind.MONTHLY }, p?.until, match.text.toString().trim().ifEmpty { null })
+            store.update { it.copy(plans = it.plans.filter { x -> x.id != plan.id } + plan) }
+            d.dismiss(); done()
+        }
+    }
+}

@@ -1,0 +1,51 @@
+package ua.wristhub.core.koshel
+
+/** A spending record of «Колеса», «Будови» or «Оселі» as «Кошелі» see it; [kop] > 0; [monthOnly] — only its month is known. */
+data class AppRecord(val ref: String, val app: String, val date: String, val monthOnly: Boolean, val kop: Long,
+                     val category: String, val title: String, val capital: Boolean,
+                     /** «Оселі»: the ref of the month-together record this charge belongs to. */ val group: String? = null)
+
+/**
+ * The category of a bank operation: a person's correction → a learned rule for its counterparty/description → the
+ * paired app record → the merchant code → words of the description → «Інше» (an income — «Інші доходи»).
+ */
+object KClassify {
+    /** Lower case, no digits or punctuation, single spaces: «Сільпо #123  Київ» → «сільпо київ». */
+    fun norm(s: String): String = s.lowercase().replace(Regex("[^\\p{L}\\s'’-]"), " ").replace(Regex("\\s+"), " ").trim()
+
+    private fun key(op: BankOp) = norm(op.counter?.takeIf { it.isNotBlank() } ?: op.description)
+
+    fun category(k: Koshel, op: BankOp, linked: AppRecord?): String {
+        k.marks.firstOrNull { it.opId == op.id }?.category?.let { return it }
+        val key = key(op)
+        k.rules.firstOrNull { it.match == key }?.let { return it.category }
+        linked?.let { return it.category }
+        KCats.market(op.description)?.let { return it }
+        jar(op.description)?.let { if (it !in ownJars(k)) return "gifts.charity" }
+        op.mcc?.let { KCats.fromMcc(it) }?.let { return it }
+        KCats.fromBank(op.bankCategory)?.let { return it }
+        KCats.fromText(op.description + " " + (op.counter ?: ""))?.let { return it }
+        return if (op.kop > 0) "income.other" else "other.other"
+    }
+
+    private val TOP_UP = Regex("^поповнення «(.+)»", RegexOption.IGNORE_CASE)
+    private val PAYOUT = Regex("^виплата банки «(.+)»", RegexOption.IGNORE_CASE)
+    private fun jar(d: String) = TOP_UP.find(d.trim())?.groupValues?.get(1)?.lowercase()
+
+    // Own Monobank jars are the ones paid out to the owner; topping up anyone else's is a donation. Cached per data set.
+    @Volatile private var jarsOf: Pair<List<BankOp>, Set<String>>? = null
+    private fun ownJars(k: Koshel): Set<String> {
+        jarsOf?.let { if (it.first === k.ops) return it.second }
+        val s = k.ops.mapNotNull { PAYOUT.find(it.description.trim())?.groupValues?.get(1)?.lowercase() }.toSet()
+        jarsOf = k.ops to s
+        return s
+    }
+
+    /** A person put [op] into [category]; [forAll] — every operation of the same counterparty/description too. */
+    fun learn(k: Koshel, op: BankOp, category: String, forAll: Boolean): Koshel {
+        val mark = (k.marks.firstOrNull { it.opId == op.id } ?: OpMark(op.id)).copy(category = category)
+        val marks = k.marks.filter { it.opId != op.id } + mark
+        val rules = if (forAll) k.rules.filter { it.match != key(op) } + Rule(key(op), category) else k.rules
+        return k.copy(marks = marks, rules = rules)
+    }
+}

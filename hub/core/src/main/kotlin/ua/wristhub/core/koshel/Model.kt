@@ -1,0 +1,88 @@
+package ua.wristhub.core.koshel
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * «Кошелі»: the cost of living. Bank operations are the base (Monobank by API, PrivatBank by statement file); records of
+ * «Колеса», «Будови», «Оселі» refine their pair; manual records for cash. The Monobank token never lives here.
+ */
+@Serializable
+data class Koshel(
+    val version: Int = KoshelCodec.VERSION,
+    val ops: List<BankOp> = emptyList(),
+    val manual: List<Manual> = emptyList(),
+    val plans: List<Plan> = emptyList(),
+    val rules: List<Rule> = emptyList(),
+    val links: List<Link> = emptyList(),
+    val marks: List<OpMark> = emptyList(),
+    /** Parts of a cash withdrawal or a transfer to someone put on what they were really for. */
+    val splits: List<Split> = emptyList(),
+    val accounts: List<Account> = emptyList(),
+    val settings: KSettings = KSettings(),
+    val usd: Boolean? = null,
+)
+
+enum class Bank { MONO, PRIVAT, CASH }
+enum class PlanKind { MONTHLY, EVERY_N, ONCE }
+
+@Serializable
+data class Account(val id: String, val bank: Bank, val name: String, val currency: Int = 980, val own: Boolean = true,
+                   val mask: String? = null, val sync: Boolean = true, val syncedTo: Long? = null)
+
+/** A bank operation; [kop] in hryvnias with a sign (spending < 0); [origAmount] in [origCurrency] when not UAH. */
+@Serializable
+data class BankOp(
+    val id: String, val accountId: String, val time: Long, val date: String, val kop: Long, val currency: Int = 980,
+    val origAmount: Long? = null, val origCurrency: Int? = null, val description: String,
+    val counter: String? = null, val counterIban: String? = null, val mcc: Int? = null, val hold: Boolean = false,
+    val source: Bank,
+    /** The bank's own category (PrivatBank's statement has one) — a hint after the merchant code. */
+    val bankCategory: String? = null,
+)
+
+@Serializable
+data class Manual(val id: String, val date: String, val kop: Long, val category: String, val note: String = "", val capital: Boolean = false)
+
+/** A regular or planned payment; [match] — text in a bank operation's description that pays it. */
+@Serializable
+data class Plan(val id: String, val title: String, val category: String, val kop: Long, val kind: PlanKind,
+                val day: Int? = null, val everyMonths: Int? = null, val date: String? = null, val until: String? = null, val match: String? = null)
+
+/** Learned: operations of this counterparty/description go to [category]. */
+@Serializable
+data class Rule(val match: String, val category: String)
+
+/** A person's decision on a pair: true — this operation is that app record; false — never offer it again. */
+@Serializable
+data class Link(val opId: String, val ref: String, val confirmed: Boolean)
+
+/** «From this fund»: [parts] of operation [opId] go to their categories; the rest stays where the operation is. */
+@Serializable
+data class Split(val opId: String, val parts: List<SplitPart>)
+
+@Serializable
+data class SplitPart(val category: String, val kop: Long /* > 0 */, val note: String = "")
+
+/** A person's corrections of one operation. */
+@Serializable
+data class OpMark(val opId: String, val category: String? = null, val transfer: Boolean? = null, val capital: Boolean? = null, val ignored: Boolean = false)
+
+@Serializable
+data class KSettings(
+    val sources: Map<String, Boolean> = mapOf("kolesa" to true, "builds" to true, "oseli" to true),
+    val hideIncome: Boolean = false, val calendar: Boolean = true, val remindDays: Int = 3,
+    val myNames: List<String> = emptyList(), val myIbans: List<String> = emptyList(),
+)
+
+object KoshelCodec {
+    const val VERSION = 1
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    fun encode(k: Koshel): String = json.encodeToString(Koshel.serializer(), k)
+    fun decode(s: String?): Koshel? = try { if (s == null) null else json.decodeFromString(Koshel.serializer(), s) } catch (e: Exception) { null }
+}
+
+object KDualK {
+    fun on(k: Koshel): Boolean = k.usd ?: has(k)
+    fun has(k: Koshel): Boolean = k.ops.any { it.origCurrency == 840 }
+}

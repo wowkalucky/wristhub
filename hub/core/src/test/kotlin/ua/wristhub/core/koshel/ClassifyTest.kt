@@ -1,0 +1,78 @@
+package ua.wristhub.core.koshel
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class ClassifyTest {
+    private fun op(id: String = "o", desc: String = "Тест-крамниця", mcc: Int? = null, kop: Long = -10000, counter: String? = null) =
+        BankOp(id, "a", 0, "2026-11-01", kop, description = desc, mcc = mcc, counter = counter, source = Bank.MONO)
+    private val rec = AppRecord("kolesa:r", "kolesa", "2026-11-01", false, 10000, "transport.fuel", "Колеса · зарядка", false)
+
+    @Test fun markWins() = assertEquals("gifts.all", KClassify.category(Koshel(marks = listOf(OpMark("o", category = "gifts.all"))), op(mcc = 5411), rec))
+    @Test fun ruleBeatsLinkAndMcc() = assertEquals("fun.leisure", KClassify.category(Koshel(rules = listOf(Rule("тест-крамниця", "fun.leisure"))), op(mcc = 5411), rec))
+    @Test fun linkedBeatsMcc() = assertEquals("transport.fuel", KClassify.category(Koshel(), op(mcc = 5411), rec))
+    @Test fun mccThenText() {
+        assertEquals("food.groceries", KClassify.category(Koshel(), op(mcc = 5411), null))
+        assertEquals("transport.fuel", KClassify.category(Koshel(), op(desc = "WOG 15"), null))
+        assertEquals("other.other", KClassify.category(Koshel(), op(desc = "незрозуміле"), null))
+    }
+    @Test fun incomeDefault() = assertEquals("income.other", KClassify.category(Koshel(), op(desc = "незрозуміле", kop = 500000), null))
+
+    @Test fun learnForAllCreatesRule() {
+        val k = KClassify.learn(Koshel(), op("o1", desc = "Кав'ярня Тест 42"), "fun.cafe", forAll = true)
+        assertEquals("fun.cafe", KClassify.category(k, op("o2", desc = "Кав'ярня Тест 7"), null))
+        val k2 = KClassify.learn(k, op("o3", desc = "Кав'ярня Тест 1"), "food.groceries", forAll = true)
+        assertEquals(1, k2.rules.size); assertEquals("food.groceries", k2.rules.single().category)
+    }
+
+    @Test fun learnOnlyThisOne() {
+        val k = KClassify.learn(Koshel(), op("o1"), "gifts.all", forAll = false)
+        assertEquals(0, k.rules.size); assertEquals("gifts.all", KClassify.category(k, op("o1"), null))
+    }
+
+    @Test fun counterPreferredForRule() {
+        val k = KClassify.learn(Koshel(), op("o1", desc = "Переказ", counter = "Іван Тест"), "transfer.people", forAll = true)
+        assertEquals("transfer.people", KClassify.category(k, op("o2", desc = "Інший опис", counter = "Іван Тест"), null))
+    }
+
+    @Test fun normIgnoresCaseDigitsAndSpaces() = assertEquals(KClassify.norm("Сільпо #123  Київ"), KClassify.norm("сільпо київ"))
+
+    @Test fun bankCategoryAfterMcc() {
+        val o = BankOp("p", "a", 0, "2026-11-01", -10000, description = "ТОВ Тест", bankCategory = "Супермаркети та продукти", source = Bank.PRIVAT)
+        assertEquals("food.groceries", KClassify.category(Koshel(), o, null))
+        assertEquals("home.utilities", KClassify.category(Koshel(), o.copy(bankCategory = "Комуналка та Інтернет"), null))
+        assertEquals("cash.withdraw", KClassify.category(Koshel(), o.copy(bankCategory = "Зняття готівки"), null))
+        assertEquals("other.other", KClassify.category(Koshel(), o.copy(bankCategory = "Щось нове"), null))
+    }
+
+    private fun bop(id: String, desc: String, mcc: Int? = null, bank: String? = null) =
+        BankOp(id, "a", 0, "2026-11-01", -10000, description = desc, mcc = mcc, bankCategory = bank, source = Bank.MONO)
+
+    @Test fun marketplacesAreShoppingEvenWhenPaidAsTransfer() {
+        assertEquals("shopping.all", KClassify.category(Koshel(), bop("a", "OLX", bank = "Перекази"), null))
+        assertEquals("shopping.all", KClassify.category(Koshel(), bop("b", "Платіж monoбазар", mcc = 4829), null))
+    }
+
+    @Test fun someoneElsesJarIsCharityOwnJarIsNot() {
+        val mine = bop("m", "Поповнення «Моя банка»", mcc = 4829)
+        val k = Koshel(ops = listOf(mine, BankOp("p", "a", 0, "2026-11-02", 500000, description = "Виплата банки «Моя банка»", source = Bank.MONO)))
+        assertEquals("gifts.charity", KClassify.category(k, bop("f", "Поповнення «На FPV»", mcc = 4829), null))
+        assertEquals("people.transfer", KClassify.category(k, mine, null))
+    }
+
+    @Test fun peopleSplitAndTechnology() {
+        assertEquals("Дружині", KCats.byId("people.wife")?.name); assertEquals("Батькам", KCats.byId("people.parents")?.name)
+        assertEquals("Іншим людям", KCats.byId("people.transfer")?.name); assertEquals("people", KCats.byId("people.wife")?.group)
+        assertEquals("Техніка й гаджети", KCats.groupName("tech")); assertEquals("tech", KCats.byId("tech.all")?.group)
+        assertEquals("Покупки", KCats.groupName("shopping"))
+        assertEquals("tech.all", KClassify.category(Koshel(), bop("t", "Фокстрот", bank = "Побутова техніка"), null))
+    }
+
+    @Test fun insuranceElectronicsShopsAndDelivery() {
+        assertEquals("transport.mandatory", KClassify.category(Koshel(), bop("i", "EASYPAY*PZU", bank = "Страхування"), null))
+        assertEquals("tech.all", KClassify.category(Koshel(), bop("e", "Техно-крамниця", mcc = 5732), null))
+        assertEquals("shopping.all", KClassify.category(Koshel(), bop("a", "AliExpress", bank = "Інтернет-магазини"), null))
+        assertEquals("shopping.all", KClassify.category(Koshel(), bop("t", "TEMU.COM", mcc = 5964), null))
+        assertEquals("food.household", KClassify.category(Koshel(), bop("n", "NovaPay", bank = "Послуги"), null))
+    }
+}

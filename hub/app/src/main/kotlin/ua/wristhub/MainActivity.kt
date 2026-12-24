@@ -19,6 +19,8 @@ class MainActivity : Activity() {
     private var remontyLine: TextView? = null
     private var kolesaLine: TextView? = null
     private var oseliLine: TextView? = null
+    private var koshelLine: TextView? = null
+    private var koshelStamp = -1L
     private var kursyLine: TextView? = null
     private lateinit var svitloLine: TextView
     private lateinit var tarifyLine: TextView
@@ -188,6 +190,22 @@ class MainActivity : Activity() {
             addView(ui.label("›", 26f, ui.muted))
             setOnClickListener { startActivity(Intent(this@MainActivity, OseliActivity::class.java)) }
         }
+        rows["koshel"] = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
+            isClickable = true; isFocusable = true
+            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
+            addView(android.widget.ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_koshel) }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { rightMargin = ui.dp(12) })
+            val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(ui.label("Кошелі", 16f, bold = true))
+            koshelLine = ui.label("", 13f, ui.muted); col.addView(koshelLine); koshelStamp = -1L
+            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(android.widget.ImageView(this@MainActivity).apply {
+                setImageResource(R.drawable.ic_flask); contentDescription = "Експериментальний"
+                imageTintList = android.content.res.ColorStateList.valueOf(ui.muted)
+            }, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(10) })
+            addView(ui.label("›", 26f, ui.muted))
+            setOnClickListener { startActivity(Intent(this@MainActivity, KoshelActivity::class.java)) }
+        }
         rows["kursy"] = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
             isClickable = true; isFocusable = true
@@ -242,6 +260,21 @@ class MainActivity : Activity() {
             val t = KursyStore.today().toString()
             ua.wristhub.core.kursy.Kursy.cards(st.read(), t, listOf(ua.wristhub.core.money.RateSource.NBU) + st.shown.filter { it != ua.wristhub.core.money.RateSource.NBU }.take(1)).joinToString(" · ") { c ->
                 "${KursyActivity.name(c.source)} " + (c.rate?.let { Fmt.dec(it, 2) } ?: "—") + if (c.approxFrom != null) " ≈" else "" }
+        }
+        // Heavy (reads the apps, pairs, transfers): off the main thread, and only when «Кошелі» data changed.
+        koshelLine?.let { line ->
+            val f = java.io.File(filesDir, "koshel.json"); val stamp = f.lastModified()
+            if (stamp != koshelStamp) { koshelStamp = stamp; Thread {
+                val text = KoshelStore(this).let { st -> st.load().let { k ->
+                    if (k.ops.isEmpty() && k.manual.isEmpty()) "підключи банк або внеси витрату"
+                    else {
+                        val t = KoshelStore.today().toString()
+                        val s = ua.wristhub.core.koshel.KLife.summary(ua.wristhub.core.koshel.KLife.entries(k, st.records(k), t), ua.wristhub.core.koshel.KLife.window(t), t)
+                        "цей місяць ${Fmt.uah(s.thisMonth)} · середнє ${Fmt.uah(s.avg)}"
+                    }
+                } }
+                runOnUiThread { line.text = text }
+            }.start() }
         }
         oseliLine?.text = OseliStore(this).let { st -> st.load().let { o ->
             val id = st.homeOf(o)
@@ -313,6 +346,7 @@ class MainActivity : Activity() {
         if (Lab.on(this, "remonty")) BuildLinkService.start(this)
         if (Lab.on(this, "kolesa")) KolesaJob.schedule(this)
         if (Lab.on(this, "oseli")) OseliJob.schedule(this)
+        if (Lab.on(this, "koshel")) KoshelSync.schedule(this)
         KursyJob.schedule(this)
         HubLog.listener = { runOnUiThread { refreshStatus() } }
         // Back from «Налаштування»: the apps' order or set may have changed.

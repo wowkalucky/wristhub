@@ -13,8 +13,8 @@ object RestorePlan {
         else HubApps.ALL.filter { it in selected }.associateWith { true }
 
     /** No user records in the apps that hold them; settings do not count. */
-    fun localEmpty(remontyObjects: Int, kolesaVehicles: Int, boxesMonths: Int, tarifyMeters: Int, oseliHomes: Int): Boolean =
-        remontyObjects == 0 && kolesaVehicles == 0 && boxesMonths == 0 && tarifyMeters == 0 && oseliHomes == 0
+    fun localEmpty(remontyObjects: Int, kolesaVehicles: Int, boxesMonths: Int, tarifyMeters: Int, oseliHomes: Int, koshelOps: Int): Boolean =
+        remontyObjects == 0 && kolesaVehicles == 0 && boxesMonths == 0 && tarifyMeters == 0 && oseliHomes == 0 && koshelOps == 0
 
     /** Known parts in the backup's order, the hub last so its switches have the final word. */
     fun order(selected: Set<String>): List<String> = FullBackup.PARTS.filter { it in selected && it != "hub" } + listOfNotNull("hub".takeIf { it in selected })

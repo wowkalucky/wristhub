@@ -1,0 +1,67 @@
+package ua.wristhub.core.koshel
+
+import ua.wristhub.core.builds.Builds
+import ua.wristhub.core.kolesa.Kolesa
+import ua.wristhub.core.oseli.Oseli
+import ua.wristhub.core.oseli.Sign
+
+/** The spending of «Колеса», «Будови», «Оселі» as [AppRecord]s — read only; [usdKop]: hryvnias of dollars on a date. */
+object KSources {
+    private val KOLESA = mapOf(
+        "fuel" to "transport.fuel", "charge" to "transport.fuel",
+        "park" to "transport.use", "wash" to "transport.use", "toll" to "transport.use",
+        "service" to "transport.service", "repair" to "transport.service", "tires" to "transport.service", "parts" to "transport.service",
+        "insurance" to "transport.mandatory", "tax" to "transport.mandatory", "inspect" to "transport.mandatory", "fines" to "transport.mandatory",
+        "credit" to "transport.credit", "buy" to "transport.service",
+    )
+
+    private fun kop(kop: Long, usd: Long?, date: String, usdKop: (String, Long) -> Long?): Long? =
+        kop.takeIf { it > 0 } ?: usd?.let { usdKop(date, it) }
+
+    fun kolesa(k: Kolesa, usdKop: (String, Long) -> Long?): List<AppRecord> {
+        val names = k.vehicles.associate { it.id to it.name }
+        val recs = k.records.filter { it.catId != "sell" }.mapNotNull { r ->
+            val sum = kop(r.kop, r.usdCents, r.date, usdKop) ?: return@mapNotNull null
+            val cat = k.categories.firstOrNull { it.id == r.catId }?.name ?: r.catId
+            AppRecord("kolesa:${r.id}", "kolesa", r.date, false, sum, KOLESA[r.catId] ?: "transport.service",
+                "Колеса · ${names[r.vehicleId] ?: ""} · $cat", r.catId == "buy")
+        }
+        val buys = k.vehicles.mapNotNull { v ->
+            val d = v.boughtOn ?: return@mapNotNull null
+            val sum = kop(v.buyKop ?: 0, v.buyUsdCents, d, usdKop) ?: return@mapNotNull null
+            AppRecord("kolesa-buy:${v.id}", "kolesa", d, false, sum, "transport.service", "Колеса · купівля · ${v.name}", true)
+        }
+        return recs + buys
+    }
+
+    fun builds(b: Builds, usdKop: (String, Long) -> Long?): List<AppRecord> {
+        val capital = b.stages.filter { it.capital }.map { it.id }.toSet()
+        val objs = b.objects.associate { it.id to it.name }
+        val stageObj = b.stages.associate { it.id to it.objId }
+        return b.expenses.mapNotNull { e ->
+            val sum = kop(e.kop, e.usdCents, e.date, usdKop) ?: return@mapNotNull null
+            val obj = objs[e.objId ?: stageObj[e.stageId]] ?: ""
+            val cat = b.categories.firstOrNull { it.id == e.catId }?.name ?: e.catId
+            AppRecord("builds:${e.id}", "builds", e.date, false, sum, "renovation.all", "Будови · $obj · $cat", e.stageId in capital)
+        }
+    }
+
+    /** Charges of expense types; for a home's month with ≥ 2 charges also one «together» record (one payment for all). */
+    fun oseli(o: Oseli): List<AppRecord> {
+        val types = o.types.filter { it.sign == Sign.EXPENSE }.associateBy { it.id }
+        val homes = o.homes.associate { it.id to it.name }
+        val cs = o.charges.filter { it.typeId in types && it.kop > 0 }
+        val groups = cs.groupBy { types.getValue(it.typeId).homeId to it.month }.filterValues { it.size >= 2 }
+        fun gref(home: String, month: String) = "oseli-month:$home:$month"
+        val single = cs.map { c ->
+            val t = types.getValue(c.typeId)
+            AppRecord("oseli:${c.id}", "oseli", "${c.month}-01", true, c.kop, if (t.name.contains("Оренда")) "home.rent" else "home.utilities",
+                "Оселі · ${homes[t.homeId] ?: ""} · ${t.name}", false, gref(t.homeId, c.month).takeIf { (t.homeId to c.month) in groups })
+        }
+        val together = groups.map { (key, list) ->
+            AppRecord(gref(key.first, key.second), "oseli", "${key.second}-01", true, list.sumOf { it.kop }, "home.utilities",
+                "Оселі · ${homes[key.first] ?: ""} · разом за місяць", false)
+        }
+        return single + together
+    }
+}

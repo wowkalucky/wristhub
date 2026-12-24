@@ -15,6 +15,7 @@ import ua.wristhub.core.backup.RestorePlan
 import ua.wristhub.core.backup.Snapshot
 import ua.wristhub.core.kolesa.KolesaCodec
 import ua.wristhub.core.oseli.OseliCodec
+import ua.wristhub.core.koshel.KoshelCodec
 import ua.wristhub.core.kursy.KursyCodec
 import ua.wristhub.core.builds.BuildsCodec
 import ua.wristhub.core.tarify.MeterCodec
@@ -38,9 +39,9 @@ object HubState {
         data class Partial(val part: String, val failed: List<String>) : Outcome()
     }
 
-    private val FILES = mapOf("remonty" to "remonty.json", "kolesa" to "kolesa.json", "kursy" to "kursy.json", "oseli" to "oseli.json")
+    private val FILES = mapOf("remonty" to "remonty.json", "kolesa" to "kolesa.json", "kursy" to "kursy.json", "oseli" to "oseli.json", "koshel" to "koshel.json")
 
-    val MAX = mapOf("hub" to 1, "svitlo" to 1, "tarify" to 1, "boxes" to 1, "remonty" to BuildsCodec.VERSION, "kolesa" to KolesaCodec.VERSION, "kursy" to 1, "oseli" to OseliCodec.VERSION)
+    val MAX = mapOf("hub" to 1, "svitlo" to 1, "tarify" to 1, "boxes" to 1, "remonty" to BuildsCodec.VERSION, "kolesa" to KolesaCodec.VERSION, "kursy" to 1, "oseli" to OseliCodec.VERSION, "koshel" to KoshelCodec.VERSION)
     private const val BEFORE = "restore-before.json"
     private const val KEEP_MS = 14 * 86_400_000L
 
@@ -80,6 +81,9 @@ object HubState {
         val oseli = OseliStore(ctx)
         parts["oseli"] = if (oseli.broken) raw(ctx, "oseli.json")
             else Part(OseliCodec.VERSION, obj("data" to json(OseliCodec.encode(oseli.load())), "prefs" to read(ctx, "oseli")))
+        val koshel = KoshelStore(ctx)
+        parts["koshel"] = if (koshel.broken) raw(ctx, "koshel.json")
+            else Part(KoshelCodec.VERSION, obj("data" to json(KoshelCodec.encode(koshel.load())), "prefs" to read(ctx, "koshel")))
         return Snapshot(OffsetDateTime.now().withNano(0).toString(), BuildConfig.VERSION_NAME, parts)
     }
 
@@ -96,6 +100,7 @@ object HubState {
             "remonty" -> BuildsCodec.decode(data(p, "data").toString())!!.let { r -> "${r.objects.size} об'єкт(и), ${r.expenses.size} витрат, ${r.deals.size} домовленостей" }
             "kolesa" -> KolesaCodec.decode(data(p, "data").toString())!!.let { "${it.vehicles.size} транспорт(и), ${it.records.size} записів" }
             "oseli" -> OseliCodec.decode(data(p, "data").toString())!!.let { "${it.homes.size} осел(і), ${it.charges.size} нарахувань" }
+            "koshel" -> KoshelCodec.decode(data(p, "data").toString())!!.let { "${it.ops.size} операцій банку, ${it.plans.size} планів" }
             "kursy" -> "${KursyCodec.decode(data(p, "rates").toString())!!.size} курсів"
             else -> null
         }
@@ -136,6 +141,10 @@ object HubState {
             "oseli" -> {
                 check(OseliStore(ctx).save(OseliCodec.decode(data(p, "data").toString())!!)) { "oseli" }
                 write(ctx, "oseli", PrefsPart.decode(data(p, "prefs"))!!)
+            }
+            "koshel" -> {
+                check(KoshelStore(ctx).save(KoshelCodec.decode(data(p, "data").toString())!!)) { "koshel" }
+                write(ctx, "koshel", PrefsPart.decode(data(p, "prefs"))!!)
             }
             "kursy" -> {
                 check(KursyStore(ctx).replace(KursyCodec.decode(data(p, "rates").toString())!!)) { "kursy" }
@@ -203,6 +212,7 @@ object HubState {
         val r = BuildsCodec.decode(File(ctx.filesDir, "remonty.json").takeIf { it.exists() }?.readText())
         val k = KolesaCodec.decode(File(ctx.filesDir, "kolesa.json").takeIf { it.exists() }?.readText())
         val o = OseliCodec.decode(File(ctx.filesDir, "oseli.json").takeIf { it.exists() }?.readText())
-        return RestorePlan.localEmpty(r?.objects?.size ?: 0, k?.vehicles?.size ?: 0, BoxesStore(ctx).ledger.months.size, TarifyStore(ctx).meters.size, o?.homes?.size ?: 0)
+        val ks = KoshelCodec.decode(File(ctx.filesDir, "koshel.json").takeIf { it.exists() }?.readText())
+        return RestorePlan.localEmpty(r?.objects?.size ?: 0, k?.vehicles?.size ?: 0, BoxesStore(ctx).ledger.months.size, TarifyStore(ctx).meters.size, o?.homes?.size ?: 0, ks?.ops?.size ?: 0)
     }
 }

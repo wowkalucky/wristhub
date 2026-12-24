@@ -11,6 +11,7 @@ object HubApply {
             "boxes" -> if (Lab.on(ctx, "boxes")) BoxesLinkService.start(ctx) else ctx.stopService(Intent(ctx, BoxesLinkService::class.java))
             // Every app: off — its background work stops (what is already stored or in a calendar stays); on — scheduled again.
             "remonty" -> { BuildLinkService.follow(ctx); if (Lab.on(ctx, "remonty")) RatesJob.schedule(ctx) else RatesJob.cancel(ctx) }
+            "koshel" -> if (Lab.on(ctx, "koshel")) KoshelSync.schedule(ctx) else KoshelSync.cancel(ctx)
             "oseli" -> { if (Lab.on(ctx, "oseli")) OseliJob.schedule(ctx) else OseliJob.cancel(ctx); if (TarifyJob.wanted(ctx)) TarifyJob.schedule(ctx) else TarifyJob.cancel(ctx) }
             "kolesa" -> { if (Lab.on(ctx, "kolesa")) KolesaJob.schedule(ctx) else KolesaJob.cancel(ctx); if (TarifyJob.wanted(ctx)) TarifyJob.schedule(ctx) else TarifyJob.cancel(ctx) }
             // «Тарифи» prices also feed «Колеса» (home charging): their daily job runs while either is on.
