@@ -86,4 +86,14 @@ class AnalysisTest {
         val thirteen = o(*months("2025-11", 13).map { c("g", it, 100) }.toTypedArray())
         assertEquals((1..12).toSet(), OAnalysis.seasonal(thirteen, "g")!!.keys)
     }
+
+    @Test fun irregularTypeSpreadsOverTheWholeWindow() {
+        val land = CType("l", "h", "Плата за землю", irregular = true)
+        val x = Oseli(homes = listOf(home), types = listOf(gas, land), charges = listOf(
+            Charge("a", "g", "2026-01", 1200_00), Charge("b", "g", "2026-12", 1200_00), Charge("c", "l", "2026-07", 2400_00)))
+        val months = OAnalysis.window(x, setOf("h"))
+        assertEquals(12, months.size)
+        assertEquals(200_00L, OAnalysis.typeAvg(x, "l", months))   // a yearly fee: 2 400 a year is 200 a month, not 2 400
+        assertEquals(1200_00L, OAnalysis.typeAvg(x, "g", months))  // regular types still average their months with data
+    }
 }

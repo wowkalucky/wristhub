@@ -58,4 +58,17 @@ class SourcesTest {
             charges = listOf(Charge("c1", "g", "2026-10", 80000)))
         assertEquals(setOf("oseli:c1"), KSources.oseli(o).map { it.ref }.toSet())
     }
+
+    @Test fun oseliCapitalIsCapitalAndTaxesAreTaxes() {
+        val o = Oseli(homes = listOf(Home("g", "Гараж", ua.wristhub.core.oseli.Kind.OTHER, capital = listOf(
+                ua.wristhub.core.oseli.Capital("b", "2025-02-28", ua.wristhub.core.oseli.CapWhat.BUY, 2_000_000, 50_000, "Купівля"),
+                ua.wristhub.core.oseli.Capital("r", "2025-08-01", ua.wristhub.core.oseli.CapWhat.RENOVATION, 200_000)))),
+            types = listOf(CType("t1", "g", "Плата за землю"), CType("t2", "g", "Податок на нерухомість")),
+            charges = listOf(Charge("c1", "t1", "2026-07", 285_300), Charge("c2", "t2", "2026-08", 102_800)))
+        val rs = KSources.oseli(o).associateBy { it.ref }
+        val buy = rs.getValue("oseli-cap:b")
+        assertEquals("2025-02-28", buy.date); assertEquals(2_000_000L, buy.kop); assertTrue(buy.capital); assertTrue(!buy.monthOnly)
+        assertEquals("home.other", buy.category); assertEquals("renovation.all", rs.getValue("oseli-cap:r").category)
+        assertEquals("tax.all", rs.getValue("oseli:c1").category); assertEquals("tax.all", rs.getValue("oseli:c2").category)
+    }
 }

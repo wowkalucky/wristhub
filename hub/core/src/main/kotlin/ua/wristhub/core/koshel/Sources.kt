@@ -3,6 +3,7 @@ package ua.wristhub.core.koshel
 import ua.wristhub.core.builds.Builds
 import ua.wristhub.core.kolesa.Kolesa
 import ua.wristhub.core.oseli.Oseli
+import ua.wristhub.core.oseli.CapWhat
 import ua.wristhub.core.oseli.Sign
 
 /** The spending of «Колеса», «Будови», «Оселі» as [AppRecord]s — read only; [usdKop]: hryvnias of dollars on a date. */
@@ -55,13 +56,25 @@ object KSources {
         fun gref(home: String, month: String) = "oseli-month:$home:$month"
         val single = cs.map { c ->
             val t = types.getValue(c.typeId)
-            AppRecord("oseli:${c.id}", "oseli", "${c.month}-01", true, c.kop, if (t.name.contains("Оренда")) "home.rent" else "home.utilities",
+            AppRecord("oseli:${c.id}", "oseli", "${c.month}-01", true, c.kop, chargeCat(t.name),
                 "Оселі · ${homes[t.homeId] ?: ""} · ${t.name}", false, gref(t.homeId, c.month).takeIf { (t.homeId to c.month) in groups })
         }
         val together = groups.map { (key, list) ->
             AppRecord(gref(key.first, key.second), "oseli", "${key.second}-01", true, list.sumOf { it.kop }, "home.utilities",
                 "Оселі · ${homes[key.first] ?: ""} · разом за місяць", false)
         }
-        return single + together
+        // Capital of a home (buying it, a renovation) — capital in «Кошелі» too, dated to the day.
+        val capital = o.homes.flatMap { h ->
+            h.capital.filter { it.kop > 0 }.map { c ->
+                val (cat, what) = when (c.what) { CapWhat.BUY -> "home.other" to "купівля"; CapWhat.RENOVATION -> "renovation.all" to "ремонт"; CapWhat.OTHER -> "home.other" to "капітальне" }
+                AppRecord("oseli-cap:${c.id}", "oseli", c.date, false, c.kop, cat, "Оселі · ${h.name} · $what", true)
+            }
+        }
+        return single + together + capital
+    }
+
+    private fun chargeCat(name: String): String {
+        val n = name.lowercase()
+        return when { "податок" in n || "земл" in n -> "tax.all"; "оренда" in n -> "home.rent"; else -> "home.utilities" }
     }
 }
