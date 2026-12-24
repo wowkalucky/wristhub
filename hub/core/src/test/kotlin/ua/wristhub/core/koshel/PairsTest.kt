@@ -85,4 +85,23 @@ class PairsTest {
         val p = KPairs.pair(k, recs, today)
         assertTrue(p.unpaired.none { it.group == g })
     }
+
+    private fun opD(id: String, date: String, kop: Long, desc: String) = BankOp(id, "a", 0, date, kop, description = desc, source = Bank.PRIVAT)
+
+    @Test fun severalPaymentsMakeOneMonthlyRecord() {
+        // Rent of 12 000 paid as two card transfers of 6 000 + 0.5 % fee.
+        val ops = listOf(opD("x", "2026-11-17", -603000, "На картку"), opD("y", "2026-11-28", -603000, "На картку"), opD("z", "2026-11-20", -603000, "Сільпо"))
+        val p = KPairs.pair(Koshel(ops = ops), listOf(rec("oseli:rent", "2026-11-01", 1_200_000, monthOnly = true)), today)
+        assertEquals(setOf("x", "y"), p.byOp.keys); assertTrue(p.unpaired.isEmpty())
+    }
+
+    @Test fun paymentsOfDifferentPayeesDoNotAddUp() {
+        val ops = listOf(opD("x", "2026-11-17", -600000, "На картку"), opD("y", "2026-11-28", -603000, "Сільпо"))
+        assertTrue(KPairs.pair(Koshel(ops = ops), listOf(rec("oseli:rent", "2026-11-01", 1_200_000, monthOnly = true)), today).byOp.isEmpty())
+    }
+
+    @Test fun severalPaymentsOnlyForMonthlyRecords() {
+        val ops = listOf(opD("x", "2026-11-05", -25000, "АЗС"), opD("y", "2026-11-05", -25000, "АЗС"))
+        assertTrue(KPairs.pair(Koshel(ops = ops), listOf(rec("kolesa:r", "2026-11-05", 50000)), today).byOp.isEmpty())
+    }
 }

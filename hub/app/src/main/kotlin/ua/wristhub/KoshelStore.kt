@@ -45,7 +45,12 @@ class KoshelStore(ctx: Context) {
 
     val broken: Boolean get() { file.read(); return file.broken }
 
-    fun load(): Koshel = KoshelCodec.decode(file.read()) ?: Koshel()
+    /** Dollar-card operations get their hryvnias at НБУ of their day (the banks send only dollars for them). */
+    fun load(): Koshel {
+        val k = KoshelCodec.decode(file.read()) ?: return Koshel()
+        val book by lazy { ua.wristhub.core.money.RateBook(KursyStore(app).read()) }
+        return ua.wristhub.core.koshel.KFx.uah(k) { date, cents -> book.on(date, ua.wristhub.core.money.RateSource.NBU)?.first?.let { ua.wristhub.core.money.RateBook.kop(cents, it) } }
+    }
 
     fun save(k: Koshel): Boolean {
         if (broken) File(app.filesDir, "koshel.json").delete()

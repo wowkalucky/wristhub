@@ -47,6 +47,16 @@ object KPairs {
             val op = cand.getValue(r).filter { it.id !in byOp }.minByOrNull { it.time } ?: continue
             if (byOp.values.none { it.ref == r.ref }) { byOp[op.id] = r; usedRefs += r.ref }
         }
+        // A monthly record paid in parts (rent as two card transfers): 2–4 payments to the same payee within its window.
+        for (r in freeRecs.filter { it.monthOnly && !isGroup(it) && it.ref !in usedRefs && cand.getValue(it).isEmpty() }.sortedBy { it.date }) {
+            val m = YearMonth.parse(r.date.take(7)); val from = m.atDay(1); val to = m.plusMonths(1).atEndOfMonth()
+            val tol = minOf(Math.round(r.kop * 0.01), 20000L)
+            val pool = freeOps.filter { op -> op.id !in byOp && op.kop < 0 && -op.kop < r.kop && (op.id to r.ref) !in rejected &&
+                LocalDate.parse(op.date).let { !it.isBefore(from) && !it.isAfter(to) } }
+            val best = pool.groupBy { KClassify.norm(it.counter?.takeIf { c -> c.isNotBlank() } ?: it.description) }.values
+                .mapNotNull { parts(it.sortedBy { op -> op.time }.take(12), r.kop, tol) }.minByOrNull { span(it) } ?: continue
+            best.forEach { byOp[it.id] = r }; usedRefs += r.ref
+        }
         for (r in later) if (r.ref !in usedRefs) cand.getValue(r).filter { it.id !in byOp }.takeIf { it.isNotEmpty() }?.let { doubtful += r to it }
         val pairedGroups = byOp.values.filter { isGroup(it) }.map { it.ref }.toSet()
         val inDoubt = doubtful.map { it.first.ref }.toSet()
@@ -56,5 +66,19 @@ object KPairs {
                 (if (r.monthOnly) t.isAfter(YearMonth.parse(r.date.take(7)).plusMonths(1).atEndOfMonth()) else ChronoUnit.DAYS.between(LocalDate.parse(r.date), t) > 7)
         }
         return Pairing(byOp, unpaired, doubtful.filter { !isGroup(it.first) || it.second.isNotEmpty() })
+    }
+
+    private fun span(ops: List<BankOp>) = ops.maxOf { it.time } - ops.minOf { it.time }
+
+    /** The tightest-in-time set of 2–4 payments whose sum is the record's. */
+    private fun parts(ops: List<BankOp>, kop: Long, tol: Long): List<BankOp>? {
+        var best: List<BankOp>? = null
+        fun go(start: Int, picked: List<BankOp>, sum: Long) {
+            if (picked.size >= 2 && Math.abs(sum - kop) <= tol && (best == null || span(picked) < span(best!!))) best = picked
+            if (picked.size == 4 || sum > kop + tol) return
+            for (i in start until ops.size) go(i + 1, picked + ops[i], sum - ops[i].kop)
+        }
+        go(0, emptyList(), 0)
+        return best
     }
 }
