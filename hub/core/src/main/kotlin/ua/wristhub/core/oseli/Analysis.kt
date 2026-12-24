@@ -30,10 +30,15 @@ object OAnalysis {
         return months.associateWith { m -> cs.filter { it.month == m }.groupBy { it.typeId }.mapValues { (_, l) -> l.sumOf { signed(o, it) } } }
     }
 
-    /** The type's average per month with data among [months] (unsigned); null without data. */
+    /**
+     * The type's average per month with data among [months] (unsigned); null without data. An irregular type (a yearly
+     * fee, a repair) is spread over all [months]: a 2 400 fee once a year is 200 a month, not 2 400.
+     */
     fun typeAvg(o: Oseli, typeId: String, months: List<String>): Long? {
         val per = o.charges.filter { it.typeId == typeId && it.month in months }.groupBy { it.month }.mapValues { (_, l) -> l.sumOf { it.kop } }
-        return if (per.isEmpty()) null else (per.values.sum().toDouble() / per.size).roundToLong()
+        if (per.isEmpty()) return null
+        val n = if (o.types.firstOrNull { it.id == typeId }?.irregular == true) months.size else per.size
+        return (per.values.sum().toDouble() / n).roundToLong()
     }
 
     data class Summary(val avgExpense: Long, val avgIncome: Long, val year: Long, val net: Long)

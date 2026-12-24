@@ -150,8 +150,8 @@ class KoshelActivity : Activity() {
     companion object {
         const val ACTION = "ua.wristhub.KOSHEL"
         private val COLORS = mapOf("home" to "#5B8DEF", "transport" to "#FF7A1A", "food" to "#4CC38A", "health" to "#F25F5C", "kids" to "#FFC940",
-            "clothes" to "#C77DFF", "comm" to "#2EC4B6", "fun" to "#E9A6A6", "travel" to "#A3D9A5", "gifts" to "#FFA226", "tax" to "#9AA4AF",
-            "renovation" to "#B08968", "cash" to "#8D99AE", "people" to "#D4A5FF", "tech" to "#7FB7BE", "shopping" to "#E0A458", "other" to "#5C6670")
+            "clothes" to "#C77DFF", "comm" to "#2EC4B6", "fun" to "#E9A6A6", "travel" to "#A3D9A5", "gifts" to "#FFA226", "tax" to "#E0E0E0",
+            "renovation" to "#B08968", "cash" to "#8D99AE", "people" to "#D4A5FF", "tech" to "#E85D9E", "shopping" to "#B8E04A", "other" to "#5C6670")
         fun colorOf(group: String): Int = Color.parseColor(COLORS[group] ?: "#5C6670")
         fun open(ctx: Context) = ctx.startActivity(Intent(ctx, KoshelActivity::class.java))
     }
