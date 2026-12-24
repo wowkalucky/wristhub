@@ -121,9 +121,11 @@ class KolesaActivity : Activity() {
         body.addView(ui.cardBox().apply {
             val odo = Mileage.at(k, v.id, t, t)
             val perKm = Metrics.costPerKmKop(k, v.id, t)
+            val cleanKm = Metrics.cleanCostPerKmKop(k, v.id, t)
             val p100 = Metrics.per100(k, v.id, t)
             addView(row({ tile(it, "Одометр", odo?.let { "≈ " + KFmt.km(it) } ?: "—", Mileage.speed(k, v.id, t)?.let { s -> "≈ ${Math.round(s)} км/день" } ?: "впиши пробіг") },
-                { tile(it, "Кілометр", perKm?.let { KFmt.dec(it / 100.0, 2) + " ₴" } ?: "—", if (perKm == null) "після ${Metrics.MIN_KM} км" else "усі витрати / км") }))
+                { tile(it, "Кілометр · чистий", cleanKm?.let { KFmt.dec(it / 100.0, 2) + " ₴" } ?: "—",
+                    if (perKm == null) "після ${Metrics.MIN_KM} км" else "повний ${KFmt.dec(perKm / 100.0, 2)} ₴ (з аксесуарами); капітальне — після продажу") }))
             val cons = listOfNotNull(p100.liters?.let { KFmt.dec(it, 1) + " л" }, p100.kwh?.let { KFmt.dec(it, 1) + " кВт·год" }).joinToString(" · ")
             addView(row({ tile(it, "На 100 км", if (cons.isEmpty()) "—" else "≈ $cons", p100.moneyKop?.let { m -> "≈ " + KFmt.uah(m) } ?: "потрібні 2 заправки з пробігом") }))
         })

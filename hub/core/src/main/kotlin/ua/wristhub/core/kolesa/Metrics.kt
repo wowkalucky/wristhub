@@ -49,6 +49,13 @@ object Metrics {
         return spent(k, vehicleId, null, today).kop / km
     }
 
+    /** The clean kilometre: only what driving costs — use, service, mandatory; accessories and credit (ownership) aside. */
+    fun cleanCostPerKmKop(k: Kolesa, vehicleId: String, today: String): Long? {
+        val km = driven(k, vehicleId)?.takeIf { it >= MIN_KM } ?: return null
+        val group = k.categories.associate { it.id to it.group }
+        return spending(k, vehicleId, null, today).filter { (group[it.catId] ?: Group.SERVICE) != Group.OWNERSHIP }.sumOf { it.kop } / km
+    }
+
     /** Quantity after the first record over the km between the first and the last (last 90 days when 2+ records there, else all). */
     private fun rate(recs: List<Rec>, today: String, value: (Rec) -> Double): Double? {
         val all = recs.filter { it.km != null }.sortedWith(compareBy({ it.date }, { it.km }))
