@@ -121,7 +121,7 @@ class KoshelSettingsActivity : Activity() {
     }
 
     private fun token() {
-        val f = EditText(this).apply { hint = "токен"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; setTextColor(ui.text) }
+        val f = EditText(this).apply { hint = "токен"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; setTextColor(ui.text); importantForAutofill = android.view.View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS }
         val d = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Токен Монобанку")
             .setView(LinearLayout(this).apply { setPadding(ui.dp(20), 0, ui.dp(20), 0); addView(f, LinearLayout.LayoutParams(-1, -2)) })
             .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null).showStyled().keyboard(f)
