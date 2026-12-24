@@ -21,7 +21,8 @@ object KLife {
             val linked = pairing.byOp[op.id]
             val cat = KClassify.category(k, op, linked)
             val transfer = op.id in transfers || cat.startsWith("transfer.own")
-            Entry(op.id, op.date.take(7), op.date, op.kop, cat, cat.substringBefore('.'), op.source.name.lowercase(),
+            val shown = if (transfer) "transfer.own" else cat
+            Entry(op.id, op.date.take(7), op.date, op.kop, shown, shown.substringBefore('.'), op.source.name.lowercase(),
                 marks[op.id]?.capital ?: (linked?.capital ?: false), transfer, linked?.title ?: (op.counter?.takeIf { it.isNotBlank() } ?: op.description))
         }
         val apps = pairing.unpaired.map { r ->
@@ -51,15 +52,17 @@ object KLife {
         return Summary(avg, thisMonth, pct, capital, incomeAvg, months)
     }
 
-    private fun per(entries: List<Entry>, months: List<String>, key: (Entry) -> String): Map<String, Long> {
+    /** Average per month over the months with any data — the same denominator everywhere, so parts add up to the whole. */
+    private fun per(entries: List<Entry>, months: List<String>, only: (Entry) -> Boolean = { true }, key: (Entry) -> String): Map<String, Long> {
         val inWin = entries.filter { it.month in months }
         val n = inWin.map { it.month }.distinct().size.coerceAtLeast(1)
-        return inWin.filter(::spending).groupBy(key).mapValues { (_, l) -> (l.sumOf { -it.kop }.toDouble() / n).roundToLong() }
+        return inWin.filter { spending(it) && only(it) }.groupBy(key).mapValues { (_, l) -> (l.sumOf { -it.kop }.toDouble() / n).roundToLong() }
     }
 
     /** Average per month by group. */
     fun byGroup(entries: List<Entry>, months: List<String>): Map<String, Long> = per(entries, months) { it.group }
-    fun byCategory(entries: List<Entry>, group: String, months: List<String>): Map<String, Long> = per(entries.filter { it.group == group }, months) { it.category }
+    /** [entries] — all of them (not only the group's): the average is over every month with data. */
+    fun byCategory(entries: List<Entry>, group: String, months: List<String>): Map<String, Long> = per(entries, months, { it.group == group }) { it.category }
     fun bySource(entries: List<Entry>, months: List<String>): Map<String, Long> = per(entries, months) { it.source }
 
     /** A month's spending by group, for the bars. */
@@ -70,7 +73,7 @@ object KLife {
 
     /** Categories that cost more in [month] than their average over [months], biggest rise first. */
     fun grew(entries: List<Entry>, month: String, months: List<String>): List<Pair<String, Long>> {
-        val avg = per(entries, months - month) { it.category }
+        val avg = per(entries, months - month, key = { it.category })
         val now = entries.filter { it.month == month && spending(it) }.groupBy { it.category }.mapValues { (_, l) -> l.sumOf { -it.kop } }
         return now.map { (c, v) -> c to v - (avg[c] ?: 0) }.filter { it.second > 0 }.sortedByDescending { it.second }
     }

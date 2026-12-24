@@ -35,6 +35,7 @@ class SvitloHelpActivity : Activity() {
             TOPIC_TARIFY -> ua.wristhub.core.tarify.TarifyGuide.help
             TOPIC_KURSY -> ua.wristhub.core.kursy.KursyGuide.help
             TOPIC_OSELI -> ua.wristhub.core.oseli.OseliGuide.help
+            TOPIC_KOSHEL -> ua.wristhub.core.koshel.KoshelGuide.help
             else -> Guide.help
         }
         // «Світло»: the guide over the real screen starts from here.
@@ -80,6 +81,7 @@ class SvitloHelpActivity : Activity() {
         const val TOPIC_REMONTY = "remonty"
         const val TOPIC_KOLESA = "kolesa"
         const val TOPIC_OSELI = "oseli"
+        const val TOPIC_KOSHEL = "koshel"
         const val TOPIC_TARIFY = "tarify"
         const val TOPIC_KURSY = "kursy"
         /** The instruction screen; [topic] = null for Svitlo, [TOPIC_BOXES] for «Бокси». */

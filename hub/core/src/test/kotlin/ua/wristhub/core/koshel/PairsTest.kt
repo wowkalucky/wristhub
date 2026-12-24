@@ -69,4 +69,12 @@ class PairsTest {
         val p = KPairs.pair(Koshel(), listOf(rec("oseli:c1", "2026-09-01", 80000, true, group = "oseli-month:h:2026-09"), rec("oseli-month:h:2026-09", "2026-09-01", 80000, true)), today)
         assertEquals(listOf("oseli:c1"), p.unpaired.map { it.ref })
     }
+
+    @Test fun sameMonthlySumPairsInOrder() {
+        val k = Koshel(ops = listOf(op("o10", "2026-10-10", -30000), op("o11", "2026-11-10", -30000), op("o12", "2026-12-10", -30000)))
+        val recs = listOf(rec("oseli:oct", "2026-10-01", 30000, true), rec("oseli:nov", "2026-11-01", 30000, true))
+        val p = KPairs.pair(k, recs, today)
+        assertEquals("oseli:oct", p.byOp.getValue("o10").ref); assertEquals("oseli:nov", p.byOp.getValue("o11").ref)
+        assertTrue(p.doubtful.isEmpty())
+    }
 }

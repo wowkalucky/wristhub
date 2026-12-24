@@ -37,10 +37,17 @@ object KPairs {
         val cand = freeRecs.associateWith { r -> freeOps.filter { op -> (op.id to r.ref) !in rejected && close(op, r) } }
         val opCand = freeOps.associateWith { op -> freeRecs.filter { r -> (op.id to r.ref) !in rejected && close(op, r) } }
         val doubtful = mutableListOf<Pair<AppRecord, List<BankOp>>>()
+        val later = mutableListOf<AppRecord>()
         for ((r, ops) in cand) {
             if (ops.size == 1 && opCand.getValue(ops[0]).size == 1) { byOp[ops[0].id] = r; usedRefs += r.ref }
-            else if (ops.size > 1 || (ops.size == 1 && opCand.getValue(ops[0]).size > 1)) doubtful += r to ops
+            else if (ops.isNotEmpty()) later += r
         }
+        // The same monthly sum fits its month's payment and the next one's: in date order, each takes the earliest free.
+        for (r in later.filter { it.monthOnly && !isGroup(it) }.sortedBy { it.date }) {
+            val op = cand.getValue(r).filter { it.id !in byOp }.minByOrNull { it.time } ?: continue
+            if (byOp.values.none { it.ref == r.ref }) { byOp[op.id] = r; usedRefs += r.ref }
+        }
+        for (r in later) if (r.ref !in usedRefs) cand.getValue(r).filter { it.id !in byOp }.takeIf { it.isNotEmpty() }?.let { doubtful += r to it }
         val pairedGroups = byOp.values.filter { isGroup(it) }.map { it.ref }.toSet()
         val inDoubt = doubtful.map { it.first.ref }.toSet()
         val t = LocalDate.parse(today)

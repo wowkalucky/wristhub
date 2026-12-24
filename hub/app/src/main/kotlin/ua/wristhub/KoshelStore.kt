@@ -13,9 +13,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
 import java.io.File
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
@@ -102,17 +99,19 @@ class KoshelSecret private constructor(private val p: android.content.SharedPref
 object KoshelSync {
     private const val PER_RUN = 8
     private const val WORK = "koshel-sync"
-    private val json = Json { ignoreUnknownKeys = true }
 
-    @Serializable data class Item(val account: String, val currency: Int, val from: Long, val to: Long)
+    data class Item(val account: String, val currency: Int, val from: Long, val to: Long)
 
     private fun p(ctx: Context) = ctx.applicationContext.getSharedPreferences("koshel-sync", Context.MODE_PRIVATE)
 
     fun status(ctx: Context): String = p(ctx).getString("status", "") ?: ""
     private fun status(ctx: Context, s: String) { p(ctx).edit().putString("status", s).apply() }
 
-    private fun queue(ctx: Context): List<Item> = p(ctx).getString("queue", null)?.let { try { json.decodeFromString(ListSerializer(Item.serializer()), it) } catch (e: Exception) { null } } ?: emptyList()
-    private fun queue(ctx: Context, q: List<Item>) { p(ctx).edit().putString("queue", json.encodeToString(ListSerializer(Item.serializer()), q)).apply() }
+    /** One window per line: «account|currency|from|to». */
+    private fun queue(ctx: Context): List<Item> = (p(ctx).getString("queue", null) ?: "").lines().mapNotNull { l ->
+        l.split('|').takeIf { it.size == 4 }?.let { f -> f[2].toLongOrNull()?.let { from -> f[3].toLongOrNull()?.let { to -> Item(f[0], f[1].toIntOrNull() ?: 980, from, to) } } }
+    }
+    private fun queue(ctx: Context, q: List<Item>) { p(ctx).edit().putString("queue", q.joinToString("\n") { "${it.account}|${it.currency}|${it.from}|${it.to}" }).apply() }
 
     private fun constraints() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 

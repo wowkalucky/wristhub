@@ -1,0 +1,175 @@
+package ua.wristhub
+
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.widget.EditText
+import android.widget.LinearLayout
+import kotlinx.serialization.json.Json
+import ua.wristhub.core.Backup
+import ua.wristhub.core.koshel.Bank
+import ua.wristhub.core.koshel.KMerge
+import ua.wristhub.core.koshel.KoshelCodec
+import ua.wristhub.core.koshel.PrivatParse
+import ua.wristhub.core.koshel.Xlsx
+
+/** «Кошелі» settings: Monobank token and accounts, PrivatBank import, «my accounts», sources, calendar, dollars, shortcut, export. */
+class KoshelSettingsActivity : Activity() {
+    private lateinit var ui: Ui
+    private lateinit var store: KoshelStore
+    private lateinit var body: LinearLayout
+    private var backup: BackupFlow? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (!Lab.guard(this, "koshel")) return
+        ui = Ui(this); window.statusBarColor = ui.bg
+        store = KoshelStore(this)
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
+        root.addView(ui.settingsHeader(this, "Кошелі"))
+        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(body)
+        setContentView(ui.page(root))
+        show()
+    }
+
+    override fun onResume() { super.onResume(); if (::body.isInitialized) show() }
+
+    private fun section(title: String) = ui.settingsCard(title).also { body.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) }) }
+    private fun switchRow(into: LinearLayout, text: String, on: Boolean, change: (Boolean) -> Unit) = into.addView(LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(6), 0, ui.dp(2))
+        addView(ui.label(text, 15f), LinearLayout.LayoutParams(0, -2, 1f)); addView(ui.switch(on, change))
+    })
+
+    private fun show() {
+        body.removeAllViews()
+        val k = store.load()
+        val secret = KoshelSecret.of(this)
+        section("Монобанк").apply {
+            val has = secret?.monoToken?.isNotBlank() == true
+            addView(ui.label(if (has) "Токен збережено (зашифровано, лише на цьому телефоні)." else "Токен — на api.monobank.ua: увійди QR-кодом із застосунку Монобанку й скопіюй особистий токен. Лише читання.", 12.5f, ui.muted))
+            addView(ui.pill(if (has) "Замінити токен…" else "Ввести токен…", !has, 14f) { token() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
+            if (has) {
+                k.accounts.filter { it.bank == Bank.MONO }.forEach { a ->
+                    switchRow(this, a.name + (a.mask?.let { " · ${it.takeLast(4)}" } ?: ""), a.sync) { on -> store.update { x -> x.copy(accounts = x.accounts.map { if (it.id == a.id) it.copy(sync = on) else it }) } }
+                }
+                addView(ui.pill("Синхронізувати зараз", false, 14f) { KoshelSync.runNow(this@KoshelSettingsActivity); android.widget.Toast.makeText(this@KoshelSettingsActivity, "Синхронізація у фоні — банк дозволяє запит на хвилину", android.widget.Toast.LENGTH_LONG).show(); show() },
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
+                KoshelSync.status(this@KoshelSettingsActivity).takeIf { it.isNotEmpty() }?.let { addView(ui.label(it, 12.5f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) }) }
+                addView(ui.pill("Видалити токен", false, 13f) {
+                    AlertDialog.Builder(this@KoshelSettingsActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert).setMessage("Видалити токен? Завантажені операції лишаться.")
+                        .setPositiveButton("Видалити") { _, _ -> secret?.monoToken = ""; KoshelSync.forget(this@KoshelSettingsActivity); show() }.setNegativeButton("Скасувати", null).showStyled()
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
+            }
+        }
+        section("ПриватБанк").apply {
+            addView(ui.label("Приват24: картка → виписка → період → Excel. Повторний імпорт того самого періоду не дублює.", 12.5f, ui.muted))
+            val n = k.ops.count { it.source == Bank.PRIVAT }
+            if (n > 0) addView(ui.label("Імпортовано операцій: $n", 13f).apply { setPadding(0, ui.dp(4), 0, 0) })
+            addView(ui.pill("Імпортувати виписку…", n == 0, 14f) {
+                startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), "Виписка Привату (Excel)"), REQ_PRIVAT)
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
+        }
+        section("Мої рахунки").apply {
+            addView(ui.label("Перекази на ці імена й IBAN — між своїми, не витрата. Ім'я з Монобанку додається само.", 12.5f, ui.muted))
+            addView(ui.pill("Імена: " + (k.settings.myNames.joinToString(", ").ifEmpty { "—" }), false, 13f) { list("Імена (через кому)", k.settings.myNames) { v -> store.update { x -> x.copy(settings = x.settings.copy(myNames = v)) }; show() } },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
+            addView(ui.pill("IBAN: " + (k.settings.myIbans.size.takeIf { it > 0 }?.let { "$it" } ?: "—"), false, 13f) { list("IBAN (через кому)", k.settings.myIbans) { v -> store.update { x -> x.copy(settings = x.settings.copy(myIbans = v)) }; show() } },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
+        }
+        section("Застосунки-джерела").apply {
+            addView(ui.label("Їхні витрати уточнюють пари у виписці; без пари — рахуються окремо.", 12.5f, ui.muted))
+            listOf("kolesa" to "Колеса", "builds" to "Будови", "oseli" to "Оселі").forEach { (key, name) ->
+                val app = if (key == "builds") "remonty" else key
+                switchRow(this, name + if (!Lab.on(this@KoshelSettingsActivity, app)) " (вимкнено в хабі)" else "", k.settings.sources[key] == true) { on ->
+                    store.update { x -> x.copy(settings = x.settings.copy(sources = x.settings.sources + (key to on))) }
+                }
+            }
+        }
+        section("Календар «Кошелі»").apply {
+            val cal = KoshelCalendar(this@KoshelSettingsActivity)
+            addView(ui.label("Несплачені заплановані платежі — о 09:00, з нагадуванням заздалегідь.", 12.5f, ui.muted))
+            switchRow(this, "Вести календар", k.settings.calendar && cal.hasPermission()) { on ->
+                store.update { it.copy(settings = it.settings.copy(calendar = on)) }
+                if (on && !cal.hasPermission()) requestPermissions(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR), REQ_CAL)
+            }
+            addView(LinearLayout(this@KoshelSettingsActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(6), 0, 0); isBaselineAligned = false
+                listOf(1, 3, 7).forEach { d -> addView(ui.pill("$d дн.", k.settings.remindDays == d, 13f) { store.update { it.copy(settings = it.settings.copy(remindDays = d)) }; show() }.fit(13f), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) }) }
+            })
+        }
+        body.addView(ui.dualUsdCard(this, KoshelUsd.on(k), { v -> store.update { it.copy(usd = v) } }) { show() })
+        Shortcuts.card(this, ui, body, "koshel")
+        section("Експорт та імпорт").apply {
+            val f = BackupFlow(this@KoshelSettingsActivity, "koshel", "koshel", KoshelCodec.VERSION,
+                current = { Backup.wrap("koshel", KoshelCodec.VERSION, Json.parseToJsonElement(KoshelCodec.encode(store.load()))) },
+                describe = { ok -> KoshelCodec.decode(ok.body.toString())?.let { "${it.ops.size} операцій, ${it.plans.size} планів" } },
+                replace = { ok -> KoshelCodec.decode(ok.body.toString())?.let { store.save(it) }; show() },
+                restore = { text -> (Backup.unwrap(text, "koshel", KoshelCodec.VERSION) as? Backup.Result.Ok)?.let { ok -> KoshelCodec.decode(ok.body.toString())?.let { store.save(it) } }; show() },
+            ).also { backup = it }
+            addView(ui.label("Усі дані «Кошелів» одним файлом (без токена Монобанку). Щоденна копія всього хаба — ⚙ хаба → «Резервні копії».", 12.5f, ui.muted))
+            addView(LinearLayout(this@KoshelSettingsActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(8), 0, 0)
+                addView(ui.pill("Експорт…", false, 13f) { f.export() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(8) })
+                addView(ui.pill("Імпорт…", false, 13f) { f.import() }, LinearLayout.LayoutParams(0, -2, 1f))
+            })
+        }
+    }
+
+    private fun token() {
+        val f = EditText(this).apply { hint = "токен"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; setTextColor(ui.text) }
+        val d = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Токен Монобанку")
+            .setView(LinearLayout(this).apply { setPadding(ui.dp(20), 0, ui.dp(20), 0); addView(f, LinearLayout.LayoutParams(-1, -2)) })
+            .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null).showStyled().keyboard(f)
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val t = f.text.toString().trim()
+            if (t.length < 20) { f.error = "схоже не на токен"; return@setOnClickListener }
+            val s = KoshelSecret.of(this) ?: run { android.widget.Toast.makeText(this, "Сховище ключів телефона недоступне", android.widget.Toast.LENGTH_LONG).show(); return@setOnClickListener }
+            s.monoToken = t; KoshelSync.forget(this); KoshelSync.runNow(this)
+            d.dismiss(); show()
+        }
+    }
+
+    private fun list(title: String, cur: List<String>, done: (List<String>) -> Unit) {
+        val f = EditText(this).apply { setText(cur.joinToString(", ")); setTextColor(ui.text) }
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(title)
+            .setView(LinearLayout(this).apply { setPadding(ui.dp(20), 0, ui.dp(20), 0); addView(f, LinearLayout.LayoutParams(-1, -2)) })
+            .setPositiveButton("Зберегти") { _, _ -> done(f.text.toString().split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()) }
+            .setNegativeButton("Скасувати", null).showStyled()
+    }
+
+    private fun importPrivat(uri: android.net.Uri) {
+        Thread {
+            val msg = try {
+                val bytes = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                val r = PrivatParse.ops(Xlsx.rows(bytes))
+                if (r.ops.isEmpty()) "Не знайшов операцій у файлі — це Excel-виписка з Приват24?"
+                else {
+                    val before = store.load().ops.size
+                    store.update { k -> KMerge.ops(k.copy(accounts = k.accounts + r.accounts.filter { a -> k.accounts.none { it.id == a.id } }), r.ops) }
+                    val added = store.load().ops.size - before
+                    "Імпортовано: нових $added з ${r.ops.size}" + if (r.errors > 0) " · не прочитано рядків: ${r.errors}" else ""
+                }
+            } catch (e: Exception) { "Не вдалося прочитати файл: ${e.message ?: e.javaClass.simpleName}" }
+            runOnUiThread { if (!isDestroyed) { android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show(); show() } }
+        }.start()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_CAL) Thread { KoshelCalendar(this).sync(); runOnUiThread { if (!isDestroyed) show() } }.start()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_PRIVAT) { if (resultCode == RESULT_OK) data?.data?.let { importPrivat(it) }; return }
+        backup?.onResult(requestCode, resultCode, data)?.let { if (it) show() }
+    }
+
+    companion object { private const val REQ_CAL = 73; private const val REQ_PRIVAT = 74 }
+}

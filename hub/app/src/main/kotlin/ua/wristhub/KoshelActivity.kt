@@ -1,0 +1,158 @@
+package ua.wristhub
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.view.Gravity
+import android.widget.LinearLayout
+import ua.wristhub.core.koshel.AppRecord
+import ua.wristhub.core.koshel.Entry
+import ua.wristhub.core.koshel.KCats
+import ua.wristhub.core.koshel.KLife
+import ua.wristhub.core.koshel.KPairs
+import ua.wristhub.core.koshel.KPlans
+import ua.wristhub.core.koshel.Koshel
+
+/**
+ * «Кошелі» home — the cost of living: the average month over the last 12 full months, this month against it, months
+ * as bars by group, groups with their share, capital apart, income (or hidden), what is expected, possible pairs.
+ */
+class KoshelActivity : Activity() {
+    private lateinit var ui: Ui
+    private lateinit var store: KoshelStore
+    private lateinit var body: LinearLayout
+    private lateinit var eye: android.widget.TextView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (!Lab.guard(this, "koshel")) return
+        ui = Ui(this); window.statusBarColor = ui.bg
+        store = KoshelStore(this)
+        eye = ui.label("", 22f).apply { gravity = Gravity.CENTER; setOnClickListener { store.update { k -> k.copy(settings = k.settings.copy(hideIncome = !k.settings.hideIncome)) }; show() } }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
+        root.addView(ui.header(this, R.mipmap.ic_koshel, "Кошелі", extras = listOf(eye),
+            help = { SvitloHelpActivity.open(this, null, SvitloHelpActivity.TOPIC_KOSHEL) },
+            settings = { startActivity(Intent(this, KoshelSettingsActivity::class.java)) }))
+        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(body)
+        setContentView(ui.page(root))
+        KoshelSync.schedule(this)
+    }
+
+    override fun onResume() { super.onResume(); if (::body.isInitialized) show() }
+
+    private fun today() = KoshelStore.today().toString()
+
+    private fun card(title: String?, fill: LinearLayout.() -> Unit) = body.addView(ui.cardBox().apply { title?.let { addView(ui.label(it, 15f, bold = true)) }; fill() },
+        LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+
+    private fun tile(into: LinearLayout, title: String, big: String, small: String?, color: Int = ui.text) = into.addView(LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(ui.label(title, 12.5f, ui.muted)); addView(ui.label(big, 20f, color, bold = true)); small?.let { addView(ui.label(it, 12.5f, ui.muted)) }
+    }, LinearLayout.LayoutParams(0, -2, 1f))
+
+    private fun row(vararg views: (LinearLayout) -> Unit) = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(6), 0, ui.dp(6)); views.forEach { it(this) } }
+
+    private fun show() {
+        body.removeAllViews()
+        if (store.broken) { body.addView(ui.label("Файл даних «Кошелів» пошкоджено — він збережений окремо. Віднови з експорту в ⚙.", 15f, ui.warn)); return }
+        val k = store.load()
+        eye.text = if (k.settings.hideIncome) "🙈" else "👁"
+        eye.contentDescription = if (k.settings.hideIncome) "Показати доходи" else "Сховати доходи"
+        val t = today()
+        val records = store.records(k)
+        val entries = KLife.entries(k, records, t)
+        if (entries.isEmpty()) {
+            card(null) {
+                addView(ui.label("Підключи Монобанк (токен) чи імпортуй виписку Привату в ⚙ — операції розкладуться по категоріях самі. Витрати «Коліс», «Будов», «Осель» знайдуть свою пару у виписці. Готівку — «+ вручну».", 15f))
+                addView(LinearLayout(this@KoshelActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(12), 0, 0)
+                    addView(ui.pill("Банки…", true, 14f) { startActivity(Intent(this@KoshelActivity, KoshelSettingsActivity::class.java)) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(8) })
+                    addView(ui.pill("+ вручну", false, 14f) { KoshForms.manual(this@KoshelActivity, ui, store, null) { show() } }, LinearLayout.LayoutParams(0, -2, 1f))
+                })
+            }
+            return
+        }
+        val win = KLife.window(t)
+        val s = KLife.summary(entries, win, t)
+        val usd = KoshelUsd.on(k)
+        card("Ціна життя") {
+            addView(ui.label("середнє за ${s.months} міс з даними", 12.5f, ui.muted))
+            addView(row({ tile(it, "На місяць", Fmt.uah(s.avg), if (usd) KoshelUsd.of(this@KoshelActivity, s.avg) else null, ui.accent) },
+                { tile(it, "Цей місяць досі", Fmt.uah(s.thisMonth), s.vsAvgPct?.let { p -> (if (p >= 0) "+" else "−") + Math.abs(p) + " % до середнього" }) }))
+            val nextMonth = java.time.YearMonth.parse(t.take(7)).plusMonths(1).toString()
+            val expected = KPlans.expected(k, t.take(7)).let { cur -> if (cur > 0) "до кінця місяця ≈ ${Fmt.uah(cur)}" else null }
+            addView(row({ tile(it, "Капітальні за рік", Fmt.uah(s.capitalYear), "окремо від ціни життя") },
+                { tile(it, "Доходи на місяць", if (k.settings.hideIncome) "•••••" else Fmt.uah(s.incomeAvg), if (k.settings.hideIncome) "приховано" else null, ui.ok) }))
+            val exp = KPlans.expected(k, nextMonth)
+            if (exp > 0 || expected != null) addView(ui.label("Очікувано: " + listOfNotNull(expected, "${OForms.monthName(nextMonth)} ≈ ${Fmt.uah(exp)}".takeIf { exp > 0 }).joinToString(" · "), 13.5f).apply { setPadding(0, ui.dp(4), 0, 0) })
+            KLife.coverage(k).filter { (b, n) -> n in 1 until s.months }.forEach { (b, n) ->
+                addView(ui.label("${if (b == ua.wristhub.core.koshel.Bank.PRIVAT) "Приват" else "Моно"}: дані лише за $n міс — середнє приблизне", 12f, ui.warn))
+            }
+        }
+        doubtful(k, records)
+        bars(entries, win)
+        groups(entries, win)
+        body.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(12), 0, 0)
+            addView(ui.pill("Операції", true, 14f) { KoshelOpsActivity.open(this@KoshelActivity, null) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(8) })
+            addView(ui.pill("Плани", false, 14f) { startActivity(Intent(this@KoshelActivity, KoshelPlansActivity::class.java)) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(8) })
+            addView(ui.pill("+ вручну", false, 14f) { KoshForms.manual(this@KoshelActivity, ui, store, null) { show() } }, LinearLayout.LayoutParams(0, -2, 1f))
+        })
+        KoshelSync.status(this).takeIf { it.isNotEmpty() }?.let { body.addView(ui.label("Монобанк: $it", 12f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) }) }
+    }
+
+    private fun doubtful(k: Koshel, records: List<AppRecord>) {
+        val d = KPairs.pair(k, records, today()).doubtful.filter { it.second.isNotEmpty() }
+        if (d.isEmpty()) return
+        card("Можливі збіги · ${d.size}") {
+            addView(ui.label("Запис застосунку схожий на кілька операцій банку — вибери, яка це.", 12.5f, ui.muted))
+            d.take(5).forEach { (rec, ops) ->
+                addView(ui.pill("${rec.title} · ${Fmt.uah(rec.kop)}", false, 13f) { KoshForms.pickPair(this@KoshelActivity, ui, store, rec, ops) { show() } }.apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL },
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
+            }
+        }
+    }
+
+    private fun bars(entries: List<Entry>, win: List<String>) {
+        val months = win.filter { m -> entries.any { it.month == m } }
+        if (months.size < 2) return
+        card("По місяцях") {
+            val groups = KCats.GROUPS.map { it.first }.filter { it != "transfer" && it != "income" }
+            addView(MonthBarsView(this@KoshelActivity).apply {
+                money = true
+                bars = months.map { m -> val g = KLife.monthGroups(entries, m); MonthBarsView.Bar(m, groups.mapNotNull { gr -> g[gr]?.let { colorOf(gr) to it / 100_000f } }) }
+            }, LinearLayout.LayoutParams(-1, ui.dp(170)))
+            val used = groups.filter { gr -> months.any { KLife.monthGroups(entries, it).containsKey(gr) } }
+            addView(ui.legend(this@KoshelActivity, used.map { LegendItem(colorOf(it), KCats.groupName(it)) }, columns = 2, notes = listOf("тис. ₴; без переказів і капітальних")))
+        }
+    }
+
+    private fun groups(entries: List<Entry>, win: List<String>) {
+        val g = KLife.byGroup(entries, win)
+        if (g.isEmpty()) return
+        val total = g.values.sum().coerceAtLeast(1)
+        card("Куди йдуть гроші · на місяць") {
+            g.entries.sortedByDescending { it.value }.forEach { (gr, v) ->
+                addView(LinearLayout(this@KoshelActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(8)); isClickable = true
+                    addView(android.view.View(this@KoshelActivity).apply { background = ui.round(colorOf(gr), 4) }, LinearLayout.LayoutParams(ui.dp(10), ui.dp(10)).apply { rightMargin = ui.dp(10) })
+                    addView(ui.label(KCats.groupName(gr), 15f), LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(ui.label("${Fmt.uah(v)}  ${Math.round(v * 100.0 / total)} %", 14f))
+                    setOnClickListener { KoshelGroupActivity.open(this@KoshelActivity, gr) }
+                })
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION = "ua.wristhub.KOSHEL"
+        private val COLORS = mapOf("home" to "#5B8DEF", "transport" to "#FF7A1A", "food" to "#4CC38A", "health" to "#F25F5C", "kids" to "#FFC940",
+            "clothes" to "#C77DFF", "comm" to "#2EC4B6", "fun" to "#E9A6A6", "travel" to "#A3D9A5", "gifts" to "#FFA226", "tax" to "#9AA4AF",
+            "renovation" to "#B08968", "other" to "#5C6670")
+        fun colorOf(group: String): Int = Color.parseColor(COLORS[group] ?: "#5C6670")
+        fun open(ctx: Context) = ctx.startActivity(Intent(ctx, KoshelActivity::class.java))
+    }
+}

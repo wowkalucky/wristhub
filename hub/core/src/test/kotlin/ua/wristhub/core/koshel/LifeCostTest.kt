@@ -89,4 +89,10 @@ class LifeCostTest {
         val k = Koshel(ops = listOf(op("2026-10-01", -1, src = Bank.PRIVAT, acc = "p"), op("2026-11-01", -1, src = Bank.PRIVAT, acc = "p"), op("2026-11-01", -1)))
         assertEquals(mapOf(Bank.PRIVAT to 2, Bank.MONO to 1), KLife.coverage(k))
     }
+
+    @Test fun categoryAverageOverAllMonthsWithData() {
+        val k = Koshel(ops = listOf(op("2026-10-01", -10000, mcc = 5411), op("2026-11-01", -10000, mcc = 5411), op("2026-11-02", -19900, mcc = 4899)))
+        val en = e(k)
+        assertEquals(KLife.byGroup(en, KLife.window(today))["comm"], KLife.byCategory(en, "comm", KLife.window(today)).values.sum())
+    }
 }
