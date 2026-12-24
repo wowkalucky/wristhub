@@ -65,14 +65,17 @@ object PrivatParse {
             val card = cell(c.card).ifEmpty { "Приват" }
             val digits = card.filter { it.isDigit() }.takeLast(4)
             val accId = "privat:" + digits.ifEmpty { sha(card).take(6) }
-            accounts.getOrPut(accId) { Account(accId, Bank.PRIVAT, "Приват" + if (digits.isNotEmpty()) " ••$digits" else "", 980, true, card, sync = false) }
+            accounts.getOrPut(accId) { Account(accId, Bank.PRIVAT, "Приват" + (if (digits.isNotEmpty()) " ••$digits" else ""), CUR[cell(c.cur).uppercase()] ?: 980, true, card, sync = false) }
             val desc = cell(c.desc)
             val key = "$card|$dt|$kop|$desc"
             val n = seen.merge(key, 1, Int::plus)!!
+            val ccur = CUR[cell(c.cur).uppercase()] ?: 980
             val tcur = CUR[cell(c.tcur).uppercase()]
             val tsum = money(cell(c.tsum))
-            val orig = if (tcur != null && tcur != 980 && tsum != null) tsum to tcur else null
-            ops += BankOp("p:" + sha(key) + "#$n", accId, dt.atZone(OutageCalendar.KYIV).toEpochSecond(), dt.toLocalDate().toString(), kop,
+            // A card in dollars or euros: hryvnias only when the purchase itself was in hryvnias; else 0 with the original kept.
+            val uah = if (ccur == 980) kop else if (tcur == 980 && tsum != null) tsum else 0L
+            val orig = when { ccur != 980 && tcur != 980 -> kop to ccur; tcur != null && tcur != 980 && tsum != null -> tsum to tcur; else -> null }
+            ops += BankOp("p:" + sha(key) + "#$n", accId, dt.atZone(OutageCalendar.KYIV).toEpochSecond(), dt.toLocalDate().toString(), uah,
                 980, orig?.first, orig?.second, desc, null, null, null, false, Bank.PRIVAT)
         }
         return Result(ops, accounts.values.toList(), errors)

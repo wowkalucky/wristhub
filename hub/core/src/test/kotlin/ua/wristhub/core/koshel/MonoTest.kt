@@ -67,4 +67,12 @@ class MonoTest {
         assertEquals(0L, Limiter.waitMs(10_000, 80_000))
         assertEquals(0L, Limiter.waitMs(0, 80_000))
     }
+
+    @Test fun cancelledHoldDisappears() {
+        val held = BankOp("h", "a", 100, "2026-01-01", -5000, description = "Готель", hold = true, source = Bank.MONO)
+        val keep = BankOp("k", "a", 150, "2026-01-01", -100, description = "Кава", source = Bank.MONO)
+        val other = BankOp("x", "b", 120, "2026-01-01", -7000, description = "Інше", hold = true, source = Bank.MONO)
+        val k = KMerge.window(Koshel(ops = listOf(held, keep, other)), "a", 0, 1000, listOf(keep))
+        assertEquals(setOf("k", "x"), k.ops.map { it.id }.toSet())
+    }
 }

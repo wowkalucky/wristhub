@@ -20,6 +20,8 @@ class KoshelOpsActivity : Activity() {
     private var group: String? = null
     private var source: String? = null
     private var query = ""
+    /** Computed once per show of the screen; the search filters this. */
+    private var cache: Pair<List<ua.wristhub.core.koshel.Entry>, Map<String, ua.wristhub.core.koshel.AppRecord>>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,7 +37,7 @@ class KoshelOpsActivity : Activity() {
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(x: CharSequence?, s: Int, c: Int, n: Int) {}
                 override fun onTextChanged(x: CharSequence?, s: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(x: android.text.Editable?) { query = x.toString().trim().lowercase(); show() }
+                override fun afterTextChanged(x: android.text.Editable?) { query = x.toString().trim().lowercase(); show(recompute = false) }
             })
         })
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -45,16 +47,17 @@ class KoshelOpsActivity : Activity() {
 
     override fun onResume() { super.onResume(); if (::body.isInitialized) show() }
 
+    private fun show() = show(recompute = true)
+
     private fun chip(text: String, on: Boolean, into: LinearLayout, click: () -> Unit) =
         into.addView(ui.pill(text, on, 13f) { click() }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(6) })
 
-    private fun show() {
+    private fun show(recompute: Boolean) {
         body.removeAllViews()
         val k = store.load()
         val t = KoshelStore.today().toString()
-        val records = store.records(k)
-        val pairs = KPairs.pair(k, records, t).byOp
-        val all = KLife.entries(k, records, t)
+        if (recompute || cache == null) { val records = store.records(k); cache = KLife.entries(k, records, t) to KPairs.pair(k, records, t).byOp }
+        val (all, pairs) = cache!!
         val months = all.map { it.month }.distinct().sortedDescending()
         body.addView(android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -73,7 +76,7 @@ class KoshelOpsActivity : Activity() {
         })
         val list = all.filter { (month == null || it.month == month) && (group == null || it.group == group) && (source == null || it.source == source) &&
             (query.isEmpty() || it.title.lowercase().contains(query)) }.sortedByDescending { it.date }
-        val spent = list.filter { it.kop < 0 && !it.transfer && !it.capital && it.group != "income" }.sumOf { -it.kop }
+        val spent = list.filter { it.kop < 0 && !it.transfer && !it.capital && !it.ignored && it.group != "income" }.sumOf { -it.kop }
         body.addView(ui.label("${list.size} записів · витрачено ${Fmt.uah(spent)}", 13f, ui.muted).apply { setPadding(0, ui.dp(8), 0, ui.dp(4)) })
         body.addView(ui.cardBox().apply {
             list.take(300).forEach { e ->
@@ -82,13 +85,13 @@ class KoshelOpsActivity : Activity() {
                     addView(LinearLayout(this@KoshelOpsActivity).apply {
                         orientation = LinearLayout.VERTICAL
                         addView(ui.label("${Fmt.dm(e.date)} · ${e.title}", 14.5f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-                        val tags = listOfNotNull(KoshForms.catName(e.category), "переказ".takeIf { e.transfer }, "капітальне".takeIf { e.capital },
+                        val tags = listOfNotNull(KoshForms.catName(e.category), "не враховано".takeIf { e.ignored }, "переказ".takeIf { e.transfer }, "капітальне".takeIf { e.capital },
                             SOURCES[e.source]?.takeIf { e.source != "mono" && e.source != "privat" }, "пара".takeIf { pairs.containsKey(e.id) }).joinToString(" · ")
                         addView(ui.label(tags, 12f, ui.muted).apply { maxLines = 1 })
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                     val hidden = e.kop > 0 && k.settings.hideIncome
                     addView(ui.label(if (hidden) "•••" else (if (e.kop > 0) "+" else "") + Fmt.uah(Math.abs(e.kop)), 14.5f,
-                        when { e.transfer || e.capital -> ui.muted; e.kop > 0 -> ui.ok; else -> ui.text }))
+                        when { e.transfer || e.capital || e.ignored -> ui.muted; e.kop > 0 -> ui.ok; else -> ui.text }))
                     setOnClickListener {
                         val op = k.ops.firstOrNull { it.id == e.id }
                         val m = k.manual.firstOrNull { "manual:${it.id}" == e.id }

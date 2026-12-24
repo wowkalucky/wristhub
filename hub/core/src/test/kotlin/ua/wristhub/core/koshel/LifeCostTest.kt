@@ -43,10 +43,6 @@ class LifeCostTest {
         assertTrue(e(Koshel(ops = listOf(o)), listOf(r)).single().capital)
     }
 
-    @Test fun ignoredAndHoldDuplicates() {
-        val o = op("2026-11-05", -1000)
-        assertTrue(e(Koshel(ops = listOf(o), marks = listOf(OpMark(o.id, ignored = true)))).isEmpty())
-    }
 
     @Test fun averageOverMonthsWithData() {
         val k = Koshel(ops = listOf(op("2026-09-10", -30000), op("2026-11-10", -10000)))
@@ -94,5 +90,18 @@ class LifeCostTest {
         val k = Koshel(ops = listOf(op("2026-10-01", -10000, mcc = 5411), op("2026-11-01", -10000, mcc = 5411), op("2026-11-02", -19900, mcc = 4899)))
         val en = e(k)
         assertEquals(KLife.byGroup(en, KLife.window(today))["comm"], KLife.byCategory(en, "comm", KLife.window(today)).values.sum())
+    }
+
+    @Test fun ignoredStaysListedButNotCounted() {
+        val o = op("2026-11-05", -1000)
+        val en = e(Koshel(ops = listOf(o), marks = listOf(OpMark(o.id, ignored = true))))
+        assertEquals(1, en.size); assertTrue(en.single().ignored)
+        assertEquals(0L, KLife.summary(en, KLife.window(today), today).avg)
+    }
+
+    @Test fun cashWithdrawalIsItsOwnGroupAndCounted() {
+        val k = Koshel(ops = listOf(op("2026-11-05", -100000, mcc = 6011), op("2026-11-06", -10000, mcc = 5411)))
+        val g = KLife.byGroup(e(k), KLife.window(today))
+        assertEquals(100000L, g["cash"]); assertEquals(110000L, KLife.summary(e(k), KLife.window(today), today).avg)
     }
 }

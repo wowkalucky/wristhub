@@ -21,6 +21,7 @@ import ua.wristhub.core.koshel.Account
 import ua.wristhub.core.koshel.Bank
 import ua.wristhub.core.koshel.KDualK
 import ua.wristhub.core.koshel.KMerge
+import ua.wristhub.core.koshel.window
 import ua.wristhub.core.koshel.KPlans
 import ua.wristhub.core.koshel.KSources
 import ua.wristhub.core.koshel.Koshel
@@ -136,7 +137,8 @@ object KoshelSync {
         WorkManager.getInstance(ctx).cancelUniqueWork("koshel-daily"); WorkManager.getInstance(ctx).cancelUniqueWork(WORK)
     }
 
-    fun forget(ctx: Context) { p(ctx).edit().clear().apply() }
+    /** New or removed token: start afresh — but keep the time of the last call, the bank's limit still counts. */
+    fun forget(ctx: Context) { p(ctx).edit().remove("queue").remove("status").apply() }
 
     /** Waits out the API limit, then marks the call. */
     private fun limit(ctx: Context) {
@@ -145,8 +147,14 @@ object KoshelSync {
         p(ctx).edit().putLong("lastCall", System.currentTimeMillis()).apply()
     }
 
-    /** One part of the sync; true when there is more to do. */
-    fun runPart(ctx: Context): Result {
+    private val lock = Any()
+    private const val PART_MS = 7 * 60_000L // stop well inside WorkManager's 10 minutes
+
+    /** One part of the sync; [stopped] — WorkManager asked to stop (keep the queue, go on later). */
+    fun runPart(ctx: Context, stopped: () -> Boolean = { false }): Result = synchronized(lock) { part(ctx, stopped) }
+
+    private fun part(ctx: Context, stopped: () -> Boolean): Result {
+        val started = System.currentTimeMillis()
         val token = KoshelSecret.of(ctx)?.monoToken.orEmpty()
         if (token.isBlank()) { status(ctx, ""); return Result.DONE }
         val api = MonoApi(UrlConnectionTransport()) { token }
@@ -159,22 +167,28 @@ object KoshelSync {
                 val client = api.clientInfo()
                 store.update { k ->
                     val known = k.accounts.associateBy { it.id }
-                    k.copy(accounts = k.accounts.filter { it.bank != Bank.MONO || client.accounts.any { a -> a.id == it.id } } +
+                    // A card gone from the bank (closed) stays — its history and own transfers keep their meaning — just not synced.
+                    k.copy(accounts = k.accounts.map { a -> if (a.bank == Bank.MONO && client.accounts.none { it.id == a.id }) a.copy(sync = false) else a } +
                         client.accounts.filter { it.id !in known }, settings = k.settings.copy(myNames = (k.settings.myNames + client.name).filter { it.isNotBlank() }.distinct()))
                 }
                 val now = System.currentTimeMillis() / 1000
                 q = store.load().accounts.filter { it.bank == Bank.MONO && it.sync }.flatMap { a ->
-                    val from = a.syncedTo?.let { it - 35 * 86_400L } ?: (now - 365 * 86_400L)
+                    // First time: from the 1st of the month a year back, so that month is whole, not a partial one skewing the average.
+                    val yearAgo = java.time.YearMonth.now(OutageCalendar.KYIV).minusMonths(12).atDay(1).atStartOfDay(OutageCalendar.KYIV).toEpochSecond()
+                    val from = a.syncedTo?.let { it - 35 * 86_400L } ?: yearAgo
                     MonoPlan.windows(from, now).reversed().map { (f, t) -> Item(a.id, a.currency, f, t) }
                 }
                 queue(ctx, q)
             }
-            while (q.isNotEmpty() && calls < PER_RUN) {
+            while (q.isNotEmpty() && calls < PER_RUN && System.currentTimeMillis() - started < PART_MS) {
+                if (stopped()) return Result.MORE
                 val it0 = q.first()
                 limit(ctx); calls++
                 val got = api.statement(it0.account, it0.from, it0.to, it0.currency)
-                store.update { k -> KMerge.ops(k, got) }
                 val more = MonoPlan.next(got, it0.from to it0.to)
+                // The part of the window this answer covers: holds there that are gone were cancelled.
+                val covered = if (more != null) got.minOf { it.time } else it0.from
+                if (!store.update { k -> KMerge.window(k, it0.account, covered, it0.to, got) }) { status(ctx, "не вдалося записати дані"); return Result.RETRY }
                 q = if (more != null) listOf(it0.copy(from = more.first, to = more.second)) + q.drop(1) else q.drop(1)
                 if (q.none { it.account == it0.account }) store.update { k -> k.copy(accounts = k.accounts.map { a -> if (a.id == it0.account) a.copy(syncedTo = System.currentTimeMillis() / 1000) else a }) }
                 queue(ctx, q)
@@ -196,7 +210,7 @@ object KoshelSync {
 }
 
 class KoshelSyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
-    override fun doWork(): Result = when (KoshelSync.runPart(applicationContext)) {
+    override fun doWork(): Result = when (KoshelSync.runPart(applicationContext) { isStopped }) {
         KoshelSync.Result.DONE -> Result.success()
         KoshelSync.Result.MORE -> { KoshelSync.more(applicationContext); Result.success() }
         KoshelSync.Result.RETRY -> if (runAttemptCount < 5) Result.retry() else Result.failure()

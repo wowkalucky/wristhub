@@ -87,6 +87,13 @@ object KMerge {
     }
 }
 
+/** [KMerge.window]: a re-fetched window — holds of that account no longer in the answer were cancelled and go away. */
+fun KMerge.window(k: Koshel, account: String, from: Long, to: Long, got: List<BankOp>): Koshel {
+    val ids = got.map { it.id }.toSet()
+    val kept = k.copy(ops = k.ops.filter { !(it.accountId == account && it.hold && it.time in from..to && it.id !in ids) })
+    return ops(kept, got)
+}
+
 object Limiter {
     const val GAP_MS = 61_000L
     /** How long to wait before the next call when the last one was at [lastCallMs] (0 — never). */

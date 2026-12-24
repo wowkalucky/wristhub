@@ -45,6 +45,8 @@ object KoshForms {
     fun op(a: Activity, ui: Ui, store: KoshelStore, op: BankOp, linked: AppRecord?, done: () -> Unit) {
         val k = store.load()
         val mark = k.marks.firstOrNull { it.opId == op.id } ?: OpMark(op.id)
+        // What the rules say without this person's mark — the box starts from the result, a change is stored as a mark.
+        val auto = op.id in ua.wristhub.core.koshel.KTransfers.ids(k.copy(marks = k.marks.filter { it.opId != op.id }))
         var cat = KClassify.category(k, op, linked)
         val box = box(a, ui)
         box.addView(ui.label((op.counter?.takeIf { it.isNotBlank() } ?: op.description), 16f))
@@ -53,7 +55,7 @@ object KoshForms {
         linked?.let { box.addView(ui.label("Пара: ${it.title}", 13f, ui.ok).apply { setPadding(0, ui.dp(4), 0, 0) }) }
         val catB = BuildsForms.wide(ui, box)
         val forAll = CheckBox(a).apply { text = "і всі операції від цього отримувача"; isChecked = true; setTextColor(ui.text) }.also { box.addView(it) }
-        val transfer = CheckBox(a).apply { text = "переказ між своїми (не витрата)"; isChecked = mark.transfer == true || cat.startsWith("transfer.own"); setTextColor(ui.text) }.also { box.addView(it) }
+        val transfer = CheckBox(a).apply { text = "переказ між своїми (не витрата)"; isChecked = mark.transfer ?: auto; setTextColor(ui.text) }.also { box.addView(it) }
         val capital = CheckBox(a).apply { text = "капітальне (окремо від ціни життя)"; isChecked = mark.capital ?: (linked?.capital ?: false); setTextColor(ui.text) }.also { box.addView(it) }
         val ignore = CheckBox(a).apply { text = "не враховувати"; isChecked = mark.ignored; setTextColor(ui.text) }.also { box.addView(it) }
         fun show() { catB.text = "Категорія: " + catName(cat) }
@@ -64,9 +66,9 @@ object KoshForms {
                 store.update { kk ->
                     var x = if (cat != KClassify.category(kk, op, linked)) KClassify.learn(kk, op, cat, forAll.isChecked) else kk
                     val m = (x.marks.firstOrNull { it.opId == op.id } ?: OpMark(op.id)).copy(
-                        transfer = if (transfer.isChecked) true else if (mark.transfer == true) false else mark.transfer,
+                        transfer = if (transfer.isChecked != auto) transfer.isChecked else null,
                         // Stored only when it differs from what the pair says.
-                        capital = if (capital.isChecked != (linked?.capital ?: false)) capital.isChecked else null,
+                        capital = if (capital.isChecked || mark.capital != null || linked?.capital == true) capital.isChecked else null,
                         ignored = ignore.isChecked)
                     x.copy(marks = x.marks.filter { it.opId != op.id } + m)
                 }

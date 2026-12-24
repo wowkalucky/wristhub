@@ -52,7 +52,7 @@ object KPairs {
         val inDoubt = doubtful.map { it.first.ref }.toSet()
         val t = LocalDate.parse(today)
         val unpaired = records.filter { r ->
-            r.ref !in usedRefs && r.ref !in inDoubt && !isGroup(r) && r.group !in pairedGroups &&
+            r.ref !in usedRefs && r.ref !in inDoubt && !isGroup(r) && r.group !in pairedGroups && r.group !in inDoubt &&
                 (if (r.monthOnly) t.isAfter(YearMonth.parse(r.date.take(7)).plusMonths(1).atEndOfMonth()) else ChronoUnit.DAYS.between(LocalDate.parse(r.date), t) > 7)
         }
         return Pairing(byOp, unpaired, doubtful.filter { !isGroup(it.first) || it.second.isNotEmpty() })

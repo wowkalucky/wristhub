@@ -10,16 +10,31 @@ import javax.xml.parsers.DocumentBuilderFactory
 object Xlsx {
     fun rows(bytes: ByteArray): List<List<String>> {
         val files = mutableMapOf<String, ByteArray>()
-        ZipInputStream(ByteArrayInputStream(bytes)).use { z ->
-            generateSequence { z.nextEntry }.forEach { e -> if (!e.isDirectory) files[e.name] = z.readBytes() }
-        }
+        try {
+            ZipInputStream(ByteArrayInputStream(bytes)).use { z ->
+                generateSequence { z.nextEntry }.forEach { e -> if (!e.isDirectory && e.name.startsWith("xl/")) files[e.name] = capped(z) ?: return emptyList() }
+            }
+        } catch (e: Exception) { return emptyList() }
+        // A spreadsheet never declares a DOCTYPE: one in an untrusted file is an entity attack — refuse it.
+        if (files.values.any { String(it, 0, minOf(it.size, 4096)).contains("<!DOCTYPE", ignoreCase = true) }) return emptyList()
         val shared = files["xl/sharedStrings.xml"]?.let { sharedStrings(it) } ?: emptyList()
         val sheet = files["xl/worksheets/sheet1.xml"] ?: files.entries.filter { it.key.startsWith("xl/worksheets/") }.minByOrNull { it.key }?.value
             ?: return emptyList()
         return cells(sheet, shared)
     }
 
-    private fun doc(b: ByteArray) = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = false }.newDocumentBuilder().parse(ByteArrayInputStream(b))
+    private const val MAX = 20 * 1024 * 1024 // a statement is kilobytes; anything bigger is not one
+
+    private fun capped(z: ZipInputStream): ByteArray? {
+        val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(8192)
+        while (true) { val n = z.read(buf); if (n < 0) break; out.write(buf, 0, n); if (out.size() > MAX) return null }
+        return out.toByteArray()
+    }
+
+    private fun doc(b: ByteArray) = DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = false; isExpandEntityReferences = false
+        try { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) } catch (e: Exception) {}
+    }.newDocumentBuilder().parse(ByteArrayInputStream(b))
 
     private fun sharedStrings(b: ByteArray): List<String> {
         val si = doc(b).getElementsByTagName("si")

@@ -8,6 +8,7 @@ object KCats {
         "home" to "Житло", "transport" to "Транспорт", "food" to "Їжа й побут", "health" to "Здоров'я", "kids" to "Діти",
         "clothes" to "Одяг", "comm" to "Зв'язок і підписки", "fun" to "Розваги й кафе", "travel" to "Подорожі",
         "gifts" to "Подарунки", "tax" to "Податки й збори", "renovation" to "Ремонт і облаштування",
+        "cash" to "Готівка", "people" to "Перекази людям",
         "transfer" to "Перекази", "income" to "Доходи", "other" to "Інше",
     )
 
@@ -24,7 +25,7 @@ object KCats {
         c("fun.cafe", "Кафе й ресторани"), c("fun.leisure", "Розваги"),
         c("travel.all", "Подорожі"), c("gifts.all", "Подарунки"), c("tax.all", "Податки й збори"),
         c("renovation.all", "Ремонт і облаштування"),
-        c("transfer.own", "Між своїми"), c("transfer.cash", "Готівка (зняття)"), c("transfer.people", "Перекази людям"),
+        c("transfer.own", "Між своїми"), c("cash.withdraw", "Зняття готівки"), c("people.transfer", "Перекази людям"),
         c("income.salary", "Зарплата"), c("income.rent", "Оренда (дохід)"), c("income.other", "Інші доходи"),
         c("other.other", "Інше"),
     )
@@ -49,7 +50,7 @@ object KCats {
         5200..5261 to "renovation.all", 5712..5719 to "renovation.all", 5722..5722 to "renovation.all",
         4900..4900 to "home.utilities", 9311..9311 to "tax.all", 9399..9399 to "tax.all",
         5992..5992 to "gifts.all", 5947..5947 to "gifts.all",
-        6010..6011 to "transfer.cash", 4829..4829 to "transfer.people", 6012..6012 to "transfer.people",
+        6010..6011 to "cash.withdraw", 4829..4829 to "people.transfer", 6012..6012 to "people.transfer",
         5300..5399 to "food.household", 5311..5311 to "food.household", 4215..4215 to "food.household",
     )
 

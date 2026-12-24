@@ -21,4 +21,22 @@ class TransfersTest {
     }
     @Test fun amountOnlyNeedsBothSides() = assertEquals(emptySet(), KTransfers.ids(Koshel(ops = listOf(op("a", "m", t0, -50000)))))
     @Test fun eachSidePairsOnce() = assertEquals(2, KTransfers.ids(Koshel(ops = listOf(op("a", "m", t0, -50000), op("b", "p", t0, 50000), op("c", "x", t0, 50000)))).size)
+
+    @Test fun looseWordsAreNotTransfers() {
+        val k = Koshel(ops = listOf(op("a", "m", t0, -500, "Комісія за переказ з картки"), op("b", "m", t0, 70000, "Зарахування переказу з картки іншого банку"),
+            op("c", "m", t0, -10000, "Поповнення мобільного Київстар з картки"), op("d", "m", t0, -50000, "Оплата послуг з картки")))
+        assertEquals(emptySet(), KTransfers.ids(k))
+    }
+
+    @Test fun monoOwnCardPhrases() {
+        val k = Koshel(ops = listOf(op("a", "m", t0, -500, "З чорної картки"), op("b", "m", t0 + 9, -700, "На білу картку"), op("c", "m", t0 + 99, -900, "Переказ між своїми картками")))
+        assertEquals(setOf("a", "b", "c"), KTransfers.ids(k))
+    }
+
+    @Test fun manyOpsFast() {
+        val ops = (0 until 20000).map { op("x$it", if (it % 2 == 0) "m" else "p", t0 + it * 60L, if (it % 2 == 0) -(it.toLong() + 1) else (it.toLong())) }
+        val started = System.currentTimeMillis()
+        KTransfers.ids(Koshel(ops = ops))
+        kotlin.test.assertTrue(System.currentTimeMillis() - started < 3000)
+    }
 }

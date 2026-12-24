@@ -6,7 +6,7 @@ import kotlin.math.roundToLong
 
 /** One line of the cost of living: a bank operation (refined by its app record), an unpaired app record or a manual one. */
 data class Entry(val id: String, val month: String, val date: String, val kop: Long, val category: String, val group: String,
-                 val source: String, val capital: Boolean, val transfer: Boolean, val title: String)
+                 val source: String, val capital: Boolean, val transfer: Boolean, val title: String, val ignored: Boolean = false)
 
 /**
  * The cost of living: spending without own transfers, capital and ignored operations, over the 12 full months before
@@ -17,13 +17,14 @@ object KLife {
         val pairing = KPairs.pair(k, records, today)
         val transfers = KTransfers.ids(k)
         val marks = k.marks.associateBy { it.opId }
-        val bank = k.ops.filter { marks[it.id]?.ignored != true }.map { op ->
+        val bank = k.ops.map { op ->
             val linked = pairing.byOp[op.id]
             val cat = KClassify.category(k, op, linked)
             val transfer = op.id in transfers || cat.startsWith("transfer.own")
             val shown = if (transfer) "transfer.own" else cat
             Entry(op.id, op.date.take(7), op.date, op.kop, shown, shown.substringBefore('.'), op.source.name.lowercase(),
-                marks[op.id]?.capital ?: (linked?.capital ?: false), transfer, linked?.title ?: (op.counter?.takeIf { it.isNotBlank() } ?: op.description))
+                marks[op.id]?.capital ?: (linked?.capital ?: false), transfer, linked?.title ?: (op.counter?.takeIf { it.isNotBlank() } ?: op.description),
+                marks[op.id]?.ignored == true)
         }
         val apps = pairing.unpaired.map { r ->
             Entry(r.ref, r.date.take(7), r.date, -r.kop, r.category, r.category.substringBefore('.'), r.app, r.capital, false, r.title)
@@ -34,20 +35,20 @@ object KLife {
 
     fun window(today: String): List<String> { val cur = YearMonth.from(LocalDate.parse(today)); return (12L downTo 1L).map { cur.minusMonths(it).toString() } }
 
-    private fun spending(e: Entry) = e.kop < 0 && !e.transfer && !e.capital && e.group != "income"
-    private fun income(e: Entry) = e.kop > 0 && !e.transfer && !e.capital
+    private fun spending(e: Entry) = e.kop < 0 && !e.transfer && !e.capital && !e.ignored && e.group != "income"
+    private fun income(e: Entry) = e.kop > 0 && !e.transfer && !e.capital && !e.ignored
 
     data class Summary(val avg: Long, val thisMonth: Long, val vsAvgPct: Int?, val capitalYear: Long, val incomeAvg: Long, val months: Int)
 
     fun summary(entries: List<Entry>, window: List<String>, today: String): Summary {
-        val inWin = entries.filter { it.month in window }
+        val inWin = entries.filter { it.month in window && !it.ignored }
         val months = inWin.map { it.month }.distinct().size
         val spent = inWin.filter(::spending).sumOf { -it.kop }
         val avg = if (months == 0) 0 else (spent.toDouble() / months).roundToLong()
         val cur = today.take(7)
         val thisMonth = entries.filter { it.month == cur && spending(it) }.sumOf { -it.kop }
         val pct = if (avg > 0) Math.round((thisMonth - avg) * 100.0 / avg).toInt() else null
-        val capital = inWin.filter { it.capital && it.kop < 0 }.sumOf { -it.kop }
+        val capital = inWin.filter { it.capital && it.kop < 0 && !it.transfer }.sumOf { -it.kop }
         val incomeAvg = if (months == 0) 0 else (inWin.filter(::income).sumOf { it.kop }.toDouble() / months).roundToLong()
         return Summary(avg, thisMonth, pct, capital, incomeAvg, months)
     }

@@ -77,4 +77,12 @@ class PairsTest {
         assertEquals("oseli:oct", p.byOp.getValue("o10").ref); assertEquals("oseli:nov", p.byOp.getValue("o11").ref)
         assertTrue(p.doubtful.isEmpty())
     }
+
+    @Test fun doubtfulGroupMembersNotCounted() {
+        val g = "oseli-month:h:2026-09"
+        val k = Koshel(ops = listOf(op("o1", "2026-09-10", -100000), op("o2", "2026-10-05", -100000)))
+        val recs = listOf(rec("oseli:a", "2026-09-01", 80000, true, group = g), rec("oseli:b", "2026-09-01", 20000, true, group = g), rec(g, "2026-09-01", 100000, true))
+        val p = KPairs.pair(k, recs, today)
+        assertTrue(p.unpaired.none { it.group == g })
+    }
 }

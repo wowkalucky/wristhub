@@ -89,4 +89,26 @@ class PrivatTest {
     }
 
     @Test fun noHeaderNoOps() = assertEquals(0, parse(listOf(listOf("щось"), listOf("інше"))).ops.size)
+
+    @Test fun usdCardNotCountedAsHryvnias() {
+        val r = parse(listOf(header, row("01.11.2026 10:00", "Shop", -50.0, card = "4149 **** **** 7777", cur = "USD", tsum = -2050.0, tcur = "UAH"),
+            row("02.11.2026 10:00", "Abroad", -20.0, card = "4149 **** **** 7777", cur = "USD", tsum = -18.0, tcur = "EUR")))
+        val shop = r.ops.first { it.description == "Shop" }; val abroad = r.ops.first { it.description == "Abroad" }
+        assertEquals(-205000L, shop.kop)
+        assertEquals(0L, abroad.kop); assertEquals(-2000L, abroad.origAmount); assertEquals(840, abroad.origCurrency)
+        assertEquals(840, r.accounts.single().currency)
+    }
+
+    @Test fun doctypeRejected() {
+        val evil = xlsx(listOf(listOf<Any>("a"))).let { bytes ->
+            val out = java.io.ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(out).use { z ->
+                z.putNextEntry(java.util.zip.ZipEntry("xl/worksheets/sheet1.xml"))
+                z.write("<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY e SYSTEM \"file:///etc/passwd\">]><worksheet><sheetData><row><c t=\"inlineStr\"><is><t>&e;</t></is></c></row></sheetData></worksheet>".toByteArray())
+                z.closeEntry()
+            }
+            out.toByteArray()
+        }
+        assertTrue(Xlsx.rows(evil).isEmpty())
+    }
 }

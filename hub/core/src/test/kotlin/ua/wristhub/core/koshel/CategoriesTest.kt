@@ -13,7 +13,7 @@ class CategoriesTest {
         assertEquals("fun.cafe", KCats.fromMcc(5812)); assertEquals("fun.cafe", KCats.fromMcc(5814))
         assertEquals("comm.mobile", KCats.fromMcc(4814))
         assertEquals("health.pharmacy", KCats.fromMcc(5912))
-        assertEquals("transfer.cash", KCats.fromMcc(6011))
+        assertEquals("cash.withdraw", KCats.fromMcc(6011))
         assertNull(KCats.fromMcc(1))
     }
 
