@@ -103,6 +103,6 @@ class HubSettingsActivity : Activity() {
     private fun applied(key: String) = HubApply.applied(this, key)
 
     private fun icon(key: String) = when (key) {
-        "svitlo" -> R.mipmap.ic_svitlo; "tarify" -> R.mipmap.ic_tarify; "boxes" -> R.mipmap.ic_boxes; "kolesa" -> R.mipmap.ic_kolesa; "kursy" -> R.mipmap.ic_kursy; "oseli" -> R.mipmap.ic_oseli; else -> R.mipmap.ic_remonty
+        "svitlo" -> R.mipmap.ic_svitlo; "tarify" -> R.mipmap.ic_tarify; "boxes" -> R.mipmap.ic_boxes; "kolesa" -> R.mipmap.ic_kolesa; "kursy" -> R.mipmap.ic_kursy; "oseli" -> R.mipmap.ic_oseli; "koshel" -> R.mipmap.ic_koshel; else -> R.mipmap.ic_remonty
     }
 }
