@@ -43,7 +43,7 @@ object KCats {
         4111..4131 to "transport.public", 4121..4121 to "transport.public",
         5812..5814 to "fun.cafe",
         4812..4814 to "comm.mobile", 4899..4899 to "comm.subs", 5815..5818 to "comm.subs",
-        5912..5912 to "health.pharmacy", 8011..8099 to "health.doctors", 7997..7997 to "health.sport",
+        5732..5732 to "tech.all", 5722..5722 to "tech.all", 5912..5912 to "health.pharmacy", 8011..8099 to "health.doctors", 7997..7997 to "health.sport",
         5641..5641 to "kids.all", 5945..5945 to "kids.all",
         5611..5699 to "clothes.all", 5661..5661 to "clothes.all",
         3000..3999 to "travel.all", 4511..4511 to "travel.all", 7011..7011 to "travel.all", 4722..4722 to "travel.all",
@@ -63,7 +63,7 @@ object KCats {
         listOf("uklon", "bolt", "uber", "укрзалізниця") to "transport.public",
         listOf("київстар", "kyivstar", "vodafone", "водафон", "lifecell", "лайфсел") to "comm.mobile",
         listOf("netflix", "spotify", "youtube", "apple.com", "google", "megogo", "sweet.tv") to "comm.subs",
-        listOf("нова пошта", "nova poshta", "укрпошта", "meest", "rozetka", "розетка", "prom.ua") to "food.household",
+        listOf("нова пошта", "nova poshta", "novapay", "укрпошта", "meest", "rozetka", "розетка", "prom.ua") to "food.household",
         listOf("аптека", "apteka", "подорожник", "доброго дня") to "health.pharmacy",
         listOf("епіцентр", "нова лінія", "leroy") to "renovation.all",
         listOf("mcdonald", "kfc", "пузата хата", "кафе", "coffee", "кава") to "fun.cafe",
@@ -76,12 +76,12 @@ object KCats {
         "медичні послуги" to "health.doctors", "краса" to "health.beauty", "інтернет-магазини" to "food.household", "зняття готівки" to "cash.withdraw",
         "книги та канцтовари" to "fun.leisure", "цифрові товари" to "comm.subs", "розваги" to "fun.leisure", "кіно" to "fun.leisure", "азс" to "transport.fuel",
         "авто" to "transport.service", "транспорт" to "transport.public", "поповнення мобільного" to "comm.mobile", "платежі до бюджету" to "tax.all",
-        "фонди та організації" to "gifts.charity", "перекази" to "people.transfer", "зарахування переказу" to "income.other", "зарахування" to "income.other",
+        "фонди та організації" to "gifts.charity", "страхування" to "transport.mandatory", "перекази" to "people.transfer", "зарахування переказу" to "income.other", "зарахування" to "income.other",
         "подорожі" to "travel.all", "спорт" to "health.sport", "діти" to "kids.all", "тварини" to "food.household",
     )
 
     /** Marketplaces: a purchase even when paid as a card-to-card transfer. */
-    private val MARKETS = listOf("olx", "monoбазар", "мonoбазар")
+    private val MARKETS = listOf("olx", "monoбазар", "мonoбазар", "aliexpress", "temu")
     fun market(s: String): String? = s.lowercase().let { t -> if (MARKETS.any { it in t }) "shopping.all" else null }
 
     fun fromBank(category: String?): String? = category?.trim()?.lowercase()?.let { BANK[it] }
