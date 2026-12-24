@@ -70,7 +70,7 @@ class ClassifyTest {
 
     @Test fun insuranceElectronicsShopsAndDelivery() {
         assertEquals("transport.mandatory", KClassify.category(Koshel(), bop("i", "EASYPAY*PZU", bank = "Страхування"), null))
-        assertEquals("tech.all", KClassify.category(Koshel(), bop("e", "DENIKA", mcc = 5732), null))
+        assertEquals("tech.all", KClassify.category(Koshel(), bop("e", "Техно-крамниця", mcc = 5732), null))
         assertEquals("shopping.all", KClassify.category(Koshel(), bop("a", "AliExpress", bank = "Інтернет-магазини"), null))
         assertEquals("shopping.all", KClassify.category(Koshel(), bop("t", "TEMU.COM", mcc = 5964), null))
         assertEquals("food.household", KClassify.category(Koshel(), bop("n", "NovaPay", bank = "Послуги"), null))
