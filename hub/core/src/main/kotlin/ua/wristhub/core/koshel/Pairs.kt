@@ -1,0 +1,53 @@
+package ua.wristhub.core.koshel
+
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+
+/** [byOp]: operation id → its app record; [unpaired]: records counted on their own; [doubtful]: a record with several candidates. */
+data class Pairing(val byOp: Map<String, AppRecord>, val unpaired: List<AppRecord>, val doubtful: List<Pair<AppRecord, List<BankOp>>>)
+
+/**
+ * Which bank operation is which app record — computed every time from the data; only a person's decisions are stored
+ * ([Link]). The same sum (± 1 %, at most 20 ₴); dates ± 3 days, or for «Оселі» from the 1st of the charge's month to
+ * the end of the next one. A pair is made when the record and the operation have only each other.
+ */
+object KPairs {
+    private fun close(op: BankOp, r: AppRecord): Boolean {
+        if (op.kop >= 0) return false
+        val tol = minOf(Math.round(r.kop * 0.01), 2000L)
+        if (Math.abs(-op.kop - r.kop) > tol) return false
+        val d = LocalDate.parse(op.date)
+        return if (r.monthOnly) {
+            val m = YearMonth.parse(r.date.take(7))
+            !d.isBefore(m.atDay(1)) && !d.isAfter(m.plusMonths(1).atEndOfMonth())
+        } else Math.abs(ChronoUnit.DAYS.between(LocalDate.parse(r.date), d)) <= 3
+    }
+
+    private fun isGroup(r: AppRecord) = r.ref.startsWith("oseli-month:")
+
+    fun pair(k: Koshel, records: List<AppRecord>, today: String): Pairing {
+        val rejected = k.links.filter { !it.confirmed }.map { it.opId to it.ref }.toSet()
+        val byRef = records.associateBy { it.ref }
+        val byOp = mutableMapOf<String, AppRecord>()
+        k.links.filter { it.confirmed }.forEach { l -> byRef[l.ref]?.let { r -> if (k.ops.any { it.id == l.opId }) byOp[l.opId] = r } }
+        val usedRefs = byOp.values.map { it.ref }.toMutableSet()
+        val freeOps = k.ops.filter { it.id !in byOp }
+        val freeRecs = records.filter { it.ref !in usedRefs }
+        val cand = freeRecs.associateWith { r -> freeOps.filter { op -> (op.id to r.ref) !in rejected && close(op, r) } }
+        val opCand = freeOps.associateWith { op -> freeRecs.filter { r -> (op.id to r.ref) !in rejected && close(op, r) } }
+        val doubtful = mutableListOf<Pair<AppRecord, List<BankOp>>>()
+        for ((r, ops) in cand) {
+            if (ops.size == 1 && opCand.getValue(ops[0]).size == 1) { byOp[ops[0].id] = r; usedRefs += r.ref }
+            else if (ops.size > 1 || (ops.size == 1 && opCand.getValue(ops[0]).size > 1)) doubtful += r to ops
+        }
+        val pairedGroups = byOp.values.filter { isGroup(it) }.map { it.ref }.toSet()
+        val inDoubt = doubtful.map { it.first.ref }.toSet()
+        val t = LocalDate.parse(today)
+        val unpaired = records.filter { r ->
+            r.ref !in usedRefs && r.ref !in inDoubt && !isGroup(r) && r.group !in pairedGroups &&
+                (if (r.monthOnly) t.isAfter(YearMonth.parse(r.date.take(7)).plusMonths(1).atEndOfMonth()) else ChronoUnit.DAYS.between(LocalDate.parse(r.date), t) > 7)
+        }
+        return Pairing(byOp, unpaired, doubtful.filter { !isGroup(it.first) || it.second.isNotEmpty() })
+    }
+}

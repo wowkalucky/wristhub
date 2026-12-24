@@ -1,0 +1,72 @@
+package ua.wristhub.core.koshel
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class PairsTest {
+    private fun op(id: String, date: String, kop: Long) = BankOp(id, "a", 0, date, kop, description = "Тест", source = Bank.MONO)
+    private fun rec(ref: String, date: String, kop: Long, monthOnly: Boolean = false, capital: Boolean = false, group: String? = null) =
+        AppRecord(ref, ref.substringBefore(':').substringBefore('-'), date, monthOnly, kop, "transport.fuel", "запис", capital, group)
+    private val today = "2026-12-24"
+
+    @Test fun exactPairWithin3Days() {
+        val p = KPairs.pair(Koshel(ops = listOf(op("o", "2026-11-05", -50000))), listOf(rec("kolesa:r", "2026-11-03", 50000)), today)
+        assertEquals("kolesa:r", p.byOp.getValue("o").ref); assertTrue(p.unpaired.isEmpty())
+    }
+
+    @Test fun tolerance1PercentMax20() {
+        assertEquals(1, KPairs.pair(Koshel(ops = listOf(op("o", "2026-11-05", -50400))), listOf(rec("kolesa:r", "2026-11-05", 50000)), today).byOp.size)
+        assertEquals(0, KPairs.pair(Koshel(ops = listOf(op("o", "2026-11-05", -1_000_000 - 2500))), listOf(rec("kolesa:r", "2026-11-05", 1_000_000)), today).byOp.size)
+    }
+
+    @Test fun fourDaysNoPair() {
+        val p = KPairs.pair(Koshel(ops = listOf(op("o", "2026-11-09", -50000))), listOf(rec("kolesa:r", "2026-11-05", 50000)), today)
+        assertTrue(p.byOp.isEmpty()); assertEquals(listOf("kolesa:r"), p.unpaired.map { it.ref })
+    }
+
+    @Test fun ambiguousGoesDoubtful() {
+        val p = KPairs.pair(Koshel(ops = listOf(op("o1", "2026-11-05", -50000), op("o2", "2026-11-06", -50000))), listOf(rec("kolesa:r", "2026-11-05", 50000)), today)
+        assertTrue(p.byOp.isEmpty()); assertEquals(1, p.doubtful.size); assertEquals(2, p.doubtful.single().second.size); assertTrue(p.unpaired.isEmpty())
+    }
+
+    @Test fun confirmedLinkWins() {
+        val k = Koshel(ops = listOf(op("o1", "2026-11-05", -50000), op("o2", "2026-11-06", -50000)), links = listOf(Link("o2", "kolesa:r", true)))
+        assertEquals("kolesa:r", KPairs.pair(k, listOf(rec("kolesa:r", "2026-11-05", 50000)), today).byOp.getValue("o2").ref)
+    }
+
+    @Test fun rejectedNeverPairs() {
+        val k = Koshel(ops = listOf(op("o", "2026-11-05", -50000)), links = listOf(Link("o", "kolesa:r", false)))
+        val p = KPairs.pair(k, listOf(rec("kolesa:r", "2026-11-05", 50000)), today)
+        assertTrue(p.byOp.isEmpty()); assertEquals(1, p.unpaired.size)
+    }
+
+    @Test fun unpairedAfter7Days() {
+        val p = KPairs.pair(Koshel(), listOf(rec("kolesa:old", "2026-12-10", 1000), rec("kolesa:new", "2026-12-20", 1000)), today)
+        assertEquals(listOf("kolesa:old"), p.unpaired.map { it.ref })
+    }
+
+    @Test fun oseliPaidNextMonth() {
+        val p = KPairs.pair(Koshel(ops = listOf(op("o", "2026-11-18", -80000))), listOf(rec("oseli:c", "2026-10-01", 80000, monthOnly = true)), today)
+        assertEquals("oseli:c", p.byOp.getValue("o").ref)
+    }
+
+    @Test fun oseliUnpairedOnlyAfterNextMonth() {
+        val p = KPairs.pair(Koshel(), listOf(rec("oseli:c", "2026-11-01", 80000, monthOnly = true), rec("oseli:d", "2026-10-01", 1000, monthOnly = true)), today)
+        assertEquals(listOf("oseli:d"), p.unpaired.map { it.ref })
+    }
+
+    @Test fun oseliMonthGroupPairsAndMembersNotUnpaired() {
+        val k = Koshel(ops = listOf(op("o", "2026-11-10", -100000)))
+        val g = "oseli-month:h:2026-10"
+        val recs = listOf(rec("oseli:c1", "2026-10-01", 80000, true, group = g), rec("oseli:c2", "2026-10-01", 20000, true, group = g), rec(g, "2026-10-01", 100000, true))
+        val p = KPairs.pair(k, recs, today)
+        assertEquals("oseli-month:h:2026-10", p.byOp.getValue("o").ref)
+        assertTrue(p.unpaired.isEmpty())
+    }
+
+    @Test fun groupRecordNeverUnpaired() {
+        val p = KPairs.pair(Koshel(), listOf(rec("oseli:c1", "2026-09-01", 80000, true, group = "oseli-month:h:2026-09"), rec("oseli-month:h:2026-09", "2026-09-01", 80000, true)), today)
+        assertEquals(listOf("oseli:c1"), p.unpaired.map { it.ref })
+    }
+}

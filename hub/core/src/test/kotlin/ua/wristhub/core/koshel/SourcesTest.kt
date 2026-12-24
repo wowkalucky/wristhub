@@ -1,0 +1,61 @@
+package ua.wristhub.core.koshel
+
+import ua.wristhub.core.builds.Builds
+import ua.wristhub.core.builds.Category
+import ua.wristhub.core.builds.Expense
+import ua.wristhub.core.builds.Obj
+import ua.wristhub.core.builds.Stage
+import ua.wristhub.core.kolesa.Kind
+import ua.wristhub.core.kolesa.Kolesa
+import ua.wristhub.core.kolesa.Rec
+import ua.wristhub.core.kolesa.Vehicle
+import ua.wristhub.core.oseli.CType
+import ua.wristhub.core.oseli.Charge
+import ua.wristhub.core.oseli.Home
+import ua.wristhub.core.oseli.Oseli
+import ua.wristhub.core.oseli.Sign
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class SourcesTest {
+    private val noUsd: (String, Long) -> Long? = { _, _ -> null }
+
+    @Test fun kolesaCategories() {
+        val k = Kolesa(vehicles = listOf(Vehicle("v", "Тест-авто", Kind.EV, boughtOn = "2025-03-01", buyKop = 1_000_000_00)),
+            records = listOf(Rec("r1", "v", "2026-11-02", 50000, catId = "charge"), Rec("r2", "v", "2026-11-03", 20000, catId = "insurance"),
+                Rec("r3", "v", "2026-11-04", 900000, catId = "sell"), Rec("r4", "v", "2026-11-05", 3000, catId = "c-own")))
+        val rs = KSources.kolesa(k, noUsd).associateBy { it.ref }
+        assertEquals("transport.fuel", rs.getValue("kolesa:r1").category)
+        assertEquals("transport.mandatory", rs.getValue("kolesa:r2").category)
+        assertTrue("kolesa:r3" !in rs)
+        assertEquals("transport.service", rs.getValue("kolesa:r4").category)
+        val buy = rs.getValue("kolesa-buy:v"); assertTrue(buy.capital); assertEquals(1_000_000_00L, buy.kop)
+    }
+
+    @Test fun buildsAcquisitionCapital() {
+        val b = Builds(objects = listOf(Obj("o", "Тест")), categories = listOf(Category("work", "Робота")),
+            stages = listOf(Stage("buy-o", "o", "Придбання", capital = true), Stage("s", "o", "Стіни")),
+            expenses = listOf(Expense("e1", "2026-02-28", 100_000_00, catId = "docs", stageId = "buy-o"), Expense("e2", "2026-08-01", 2000_00, catId = "work", stageId = "s")))
+        val rs = KSources.builds(b, noUsd).associateBy { it.ref }
+        assertTrue(rs.getValue("builds:e1").capital)
+        assertEquals("renovation.all", rs.getValue("builds:e2").category); assertTrue(!rs.getValue("builds:e2").capital)
+    }
+
+    @Test fun oseliChargesAndMonthGroup() {
+        val o = Oseli(homes = listOf(Home("h", "Тестова", ua.wristhub.core.oseli.Kind.FLAT)),
+            types = listOf(CType("g", "h", "Газ"), CType("w", "h", "Вода"), CType("i", "h", "Оренда (дохід)", sign = Sign.INCOME)),
+            charges = listOf(Charge("c1", "g", "2026-10", 80000), Charge("c2", "w", "2026-10", 20000), Charge("c3", "i", "2026-10", 800000)))
+        val rs = KSources.oseli(o).associateBy { it.ref }
+        assertEquals(setOf("oseli:c1", "oseli:c2", "oseli-month:h:2026-10"), rs.keys)
+        assertEquals("home.utilities", rs.getValue("oseli:c1").category); assertTrue(rs.getValue("oseli:c1").monthOnly)
+        assertEquals(100000L, rs.getValue("oseli-month:h:2026-10").kop)
+        assertEquals("oseli-month:h:2026-10", rs.getValue("oseli:c1").group)
+    }
+
+    @Test fun oseliNoGroupForSingleCharge() {
+        val o = Oseli(homes = listOf(Home("h", "Тестова", ua.wristhub.core.oseli.Kind.FLAT)), types = listOf(CType("g", "h", "Газ")),
+            charges = listOf(Charge("c1", "g", "2026-10", 80000)))
+        assertEquals(setOf("oseli:c1"), KSources.oseli(o).map { it.ref }.toSet())
+    }
+}

@@ -2,7 +2,8 @@ package ua.wristhub.core.koshel
 
 /** A spending record of «Колеса», «Будови» or «Оселі» as «Кошелі» see it; [kop] > 0; [monthOnly] — only its month is known. */
 data class AppRecord(val ref: String, val app: String, val date: String, val monthOnly: Boolean, val kop: Long,
-                     val category: String, val title: String, val capital: Boolean)
+                     val category: String, val title: String, val capital: Boolean,
+                     /** «Оселі»: the ref of the month-together record this charge belongs to. */ val group: String? = null)
 
 /**
  * The category of a bank operation: a person's correction → a learned rule for its counterparty/description → the
