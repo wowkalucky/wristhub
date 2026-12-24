@@ -25,6 +25,7 @@ export function hhmm(min) {
 }
 
 export function statusLine(queue, state) {
+  if (state && state.reason === 'unpublished') return 'Графіків відключень не публікують';
   if (state.reason === 'nodata' || state.reason === 'no-today') return 'немає даних';
   if (state.reason === 'empty') return 'відключень не заплановано';
   var line = 'Черга ' + queue;

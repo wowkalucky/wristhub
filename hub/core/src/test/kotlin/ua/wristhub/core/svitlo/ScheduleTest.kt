@@ -40,7 +40,7 @@ class ScheduleTest {
 
     @Test fun `queue missing on a day gives empty day, malformed gives null`() {
         assertEquals(listOf(Day("2026-12-02", emptyList())), Schedule.parse(json("""[{"eventDate":"02.12.2026","queues":{"6.2":[]}}]"""), "6.2"))
-        assertNull(Schedule.parse(json("[]"), "6.2"))
+        assertEquals(emptyList(), Schedule.parse(json("[]"), "6.2")) // answered, nothing published
         assertNull(Schedule.parse(json("""[{"eventDate":"2.12.2026","queues":{"6.2":[]}}]"""), "6.2"))
         assertNull(Schedule.parse(json("""[{"eventDate":"02.12.2026","queues":{"6.2":[{"from":"8h","to":"10:00"}]}}]"""), "6.2"))
         assertNull(Schedule.parse(json("""{"x":1}"""), "6.2"))

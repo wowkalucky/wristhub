@@ -15,6 +15,7 @@ class DayRows(private val a: Activity, private val ui: Ui) {
         val day = days?.firstOrNull { it.date == date.toString() }
         val head = "%02d.%02d".format(date.dayOfMonth, date.monthValue)
         when {
+            days != null && days.isEmpty() -> box.addView(ui.label("$head · графіків відключень не публікують", 15f, ui.ok))
             day == null -> box.addView(ui.label("$head · розкладу ще немає", 15f, ui.muted))
             day.outages.isEmpty() -> box.addView(ui.label("$head · відключень не заплановано", 15f, ui.ok))
             else -> {

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { computeState, dateKey, STALE_MS } from '../watch/entry/src/main/js/MainAbility/common/state.js';
+import { statusLine } from '../watch/entry/src/main/js/MainAbility/common/ring.js';
 
 const at = (d, h, m) => new Date(2026, 11, d, h, m);
 const sched = (days) => ({ status: 'ok', queue: '6.2', updatedAt: '01.12.2026 21:07', days });
@@ -115,4 +116,16 @@ test('null schedule → unknown/nodata', () => {
   const s = computeState(null, at(2, 9, 0), null);
   assert.equal(s.kind, 'unknown');
   assert.equal(s.reason, 'nodata');
+});
+
+test('nothing published, fresh → none/unpublished', () => {
+  const now = new Date(2026, 11, 24, 12, 0);
+  const s = computeState({ status: 'ok', queue: '6.2', days: [], unpublished: true }, now, now.getTime() - 60000);
+  assert.equal(s.kind, 'none'); assert.equal(s.reason, 'unpublished');
+  assert.equal(statusLine('6.2', s), 'Графіків відключень не публікують');
+});
+
+test('nothing published but old → unknown/stale', () => {
+  const now = new Date(2026, 11, 24, 12, 0);
+  assert.equal(computeState({ status: 'ok', queue: '6.2', days: [], unpublished: true }, now, now.getTime() - 3 * 3600000).reason, 'stale');
 });

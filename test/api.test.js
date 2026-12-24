@@ -48,5 +48,10 @@ test('a body that parses to no usable schedule is an error, not new data', () =>
   const r = handleScheduleResponse({ mode: 'queue', queue: '6.2' }, 200, JSON.stringify([{ eventDate: '02.12.2026', queues: { '6.2': [{ from: '8h', to: '10:00' }] } }]));
   assert.equal(r.ok, false);
   assert.equal(r.error, 'nodata');
-  assert.equal(handleScheduleResponse({ mode: 'queue', queue: '6.2' }, 200, '[]').error, 'nodata');
+});
+
+test('an empty answer is new data: nothing published', () => {
+  const r = handleScheduleResponse({ mode: 'queue', queue: '6.2' }, 200, '[]');
+  assert.equal(r.ok, true);
+  assert.equal(r.schedule.unpublished, true);
 });

@@ -25,6 +25,10 @@ function unknown(reason, today) {
 export function computeState(schedule, now, fetchedAt) {
   if (!schedule || schedule.status !== 'ok') return unknown('nodata', null);
 
+  if (schedule.unpublished && !schedule.days.length) {
+    if (fetchedAt === null || fetchedAt === undefined || now.getTime() - fetchedAt > STALE_MS) return unknown('stale', null);
+    return { kind: 'none', reason: 'unpublished', next: null, today: null };
+  }
   var today = findDay(schedule, dateKey(now));
   if (fetchedAt === null || fetchedAt === undefined || now.getTime() - fetchedAt > STALE_MS) {
     return unknown('stale', today);
