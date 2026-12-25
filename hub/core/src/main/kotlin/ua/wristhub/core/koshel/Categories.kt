@@ -78,7 +78,7 @@ object KCats {
         "книги та канцтовари" to "fun.leisure", "цифрові товари" to "comm.subs", "розваги" to "fun.leisure", "кіно" to "fun.leisure", "азс" to "transport.fuel",
         "авто" to "transport.service", "транспорт" to "transport.public", "поповнення мобільного" to "comm.mobile", "платежі до бюджету" to "tax.all",
         "фонди та організації" to "good.deeds", "страхування" to "transport.mandatory", "перекази" to "people.transfer", "зарахування переказу" to "income.other", "зарахування" to "income.other",
-        "подорожі" to "travel.all", "спорт" to "health.sport", "діти" to "kids.all", "тварини" to "food.household",
+        "подорожі" to "travel.all", "готелі" to "travel.all", "квіти" to "gifts.all", "освіта" to "kids.dev", "спорт" to "health.sport", "діти" to "kids.all", "тварини" to "food.household",
     )
 
     /** Marketplaces: a purchase even when paid as a card-to-card transfer. */

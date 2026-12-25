@@ -136,4 +136,10 @@ class ClassifyTest {
         assertEquals("transport.fuel", KClassify.category(Koshel(), bop("g", "GO TO-U SOLUTIO, ID платежу: 1", bank = "Послуги"), null))
         assertEquals("clothes.all", KClassify.category(Koshel(), bop("y", "yStok", bank = "Інше"), null))
     }
+
+    @Test fun hotelsFlowersEducationByBankCategory() {
+        assertEquals("travel.all", KClassify.category(Koshel(), bop("h", "Тест-готель", bank = "Готелі"), null))
+        assertEquals("gifts.all", KClassify.category(Koshel(), bop("f", "Тест-квіти", bank = "Квіти"), null))
+        assertEquals("kids.dev", KClassify.category(Koshel(), bop("e", "Тест-школа", bank = "Освіта"), null))
+    }
 }
