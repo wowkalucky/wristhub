@@ -26,7 +26,7 @@ object KCats {
         c("travel.all", "Подорожі"), c("gifts.all", "Подарунки"), c("tax.all", "Податки й збори"),
         c("renovation.all", "Ремонт і облаштування"),
         c("transfer.own", "Між своїми"), c("transfer.payout", "Виплата джерела"), c("income.source", "Дохід джерела"), c("cash.withdraw", "Зняття готівки"), c("people.wife", "Дружині"), c("people.transfer", "Іншим людям"),
-        c("tech.all", "Техніка"), c("good.deeds", "Добрі справи"), c("army.help", "Допомога армії"), c("safety.all", "Безпека"), c("parents.help", "Допомога батькам"), c("hobby.all", "Хобі"), c("shopping.all", "Покупки"),
+        c("tech.all", "Техніка"), c("good.deeds", "Добрі справи"), c("army.help", "Допомога армії"), c("safety.all", "Безпека"), c("parents.help", "Допомога батькам"), c("hobby.all", "Хобі"), c("hobby.tools", "Інструменти"), c("shopping.all", "Покупки"),
         c("income.salary", "Зарплата"), c("income.child", "Допомога на дітей"), c("income.rent", "Оренда (дохід)"), c("income.other", "Інші доходи"),
         c("other.other", "Інше"),
     )

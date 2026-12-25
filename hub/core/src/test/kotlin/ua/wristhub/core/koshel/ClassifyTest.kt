@@ -112,4 +112,6 @@ class ClassifyTest {
         assertEquals("Допомога на дітей", KCats.byId("income.child")?.name); assertEquals("income", KCats.byId("income.child")?.group)
         assertEquals("Техніка", KCats.groupName("tech"))
     }
+
+    @Test fun toolsInHobby() { assertEquals("Інструменти", KCats.byId("hobby.tools")?.name); assertEquals("hobby", KCats.byId("hobby.tools")?.group) }
 }
