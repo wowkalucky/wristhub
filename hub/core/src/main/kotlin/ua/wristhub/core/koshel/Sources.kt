@@ -21,13 +21,15 @@ object KSources {
 
     fun kolesa(k: Kolesa, usdKop: (String, Long) -> Long?): List<AppRecord> {
         val names = k.vehicles.associate { it.id to it.name }
-        val recs = k.records.filter { it.catId != "sell" }.mapNotNull { r ->
+        // A hidden vehicle (sold long ago, an example) stays out of «Кошелі».
+        val hidden = k.vehicles.filter { it.hidden }.map { it.id }.toSet()
+        val recs = k.records.filter { it.catId != "sell" && it.vehicleId !in hidden }.mapNotNull { r ->
             val sum = kop(r.kop, r.usdCents, r.date, usdKop) ?: return@mapNotNull null
             val cat = k.categories.firstOrNull { it.id == r.catId }?.name ?: r.catId
             AppRecord("kolesa:${r.id}", "kolesa", r.date, false, sum, KOLESA[r.catId] ?: "transport.service",
                 "Колеса · ${names[r.vehicleId] ?: ""} · $cat", r.catId == "buy")
         }
-        val buys = k.vehicles.mapNotNull { v ->
+        val buys = k.vehicles.filter { !it.hidden }.mapNotNull { v ->
             val d = v.boughtOn ?: return@mapNotNull null
             val sum = kop(v.buyKop ?: 0, v.buyUsdCents, d, usdKop) ?: return@mapNotNull null
             AppRecord("kolesa-buy:${v.id}", "kolesa", d, false, sum, "transport.service", "Колеса · купівля · ${v.name}", true)
@@ -39,7 +41,10 @@ object KSources {
         val capital = b.stages.filter { it.capital }.map { it.id }.toSet()
         val objs = b.objects.associate { it.id to it.name }
         val stageObj = b.stages.associate { it.id to it.objId }
+        // A hidden object (an example, someone else's) stays out of «Кошелі».
+        val hidden = b.objects.filter { it.hidden }.map { it.id }.toSet()
         return b.expenses.mapNotNull { e ->
+            if ((e.objId ?: stageObj[e.stageId]) in hidden) return@mapNotNull null
             val sum = kop(e.kop, e.usdCents, e.date, usdKop) ?: return@mapNotNull null
             val obj = objs[e.objId ?: stageObj[e.stageId]] ?: ""
             val cat = b.categories.firstOrNull { it.id == e.catId }?.name ?: e.catId
@@ -49,7 +54,8 @@ object KSources {
 
     /** Charges of expense types; for a home's month with ≥ 2 charges also one «together» record (one payment for all). */
     fun oseli(o: Oseli): List<AppRecord> {
-        val types = o.types.filter { it.sign == Sign.EXPENSE }.associateBy { it.id }
+        val hiddenHomes = o.homes.filter { it.hidden }.map { it.id }.toSet()
+        val types = o.types.filter { it.sign == Sign.EXPENSE && it.homeId !in hiddenHomes }.associateBy { it.id }
         val homes = o.homes.associate { it.id to it.name }
         val cs = o.charges.filter { it.typeId in types && it.kop > 0 }
         val groups = cs.groupBy { types.getValue(it.typeId).homeId to it.month }.filterValues { it.size >= 2 }
@@ -64,7 +70,7 @@ object KSources {
                 "Оселі · ${homes[key.first] ?: ""} · разом за місяць", false)
         }
         // Capital of a home (buying it, a renovation) — capital in «Кошелі» too, dated to the day.
-        val capital = o.homes.flatMap { h ->
+        val capital = o.homes.filter { !it.hidden }.flatMap { h ->
             h.capital.filter { it.kop > 0 }.map { c ->
                 val (cat, what) = when (c.what) { CapWhat.BUY -> "home.other" to "купівля"; CapWhat.RENOVATION -> "renovation.all" to "ремонт"; CapWhat.OTHER -> "home.other" to "капітальне" }
                 AppRecord("oseli-cap:${c.id}", "oseli", c.date, false, c.kop, cat, "Оселі · ${h.name} · $what", true)
