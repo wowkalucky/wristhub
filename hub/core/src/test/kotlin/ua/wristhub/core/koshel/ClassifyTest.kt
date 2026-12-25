@@ -131,4 +131,9 @@ class ClassifyTest {
         assertEquals("army.help", KClassify.category(Koshel(), bop("t", "БФ \"СПІЛЬНОТА СТЕРНЕНКА\"", bank = "Фонди та організації"), null))
         assertEquals("hobby.all", KClassify.category(Koshel(), bop("a", "MyArduino", bank = "Інтернет-магазини"), null))
     }
+
+    @Test fun goToUChargingYstokClothes() {
+        assertEquals("transport.fuel", KClassify.category(Koshel(), bop("g", "GO TO-U SOLUTIO, ID платежу: 1", bank = "Послуги"), null))
+        assertEquals("clothes.all", KClassify.category(Koshel(), bop("y", "yStok", bank = "Інше"), null))
+    }
 }

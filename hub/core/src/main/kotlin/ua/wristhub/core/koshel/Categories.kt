@@ -59,7 +59,8 @@ object KCats {
 
     private val WORDS: List<Pair<List<String>, String>> = listOf(
         listOf("атб", "сільпо", "novus", "новус", "фора", "varus", "варус", "metro", "ашан", "auchan", "наш край", "фуршет", "копійка") to "food.groceries",
-        listOf("wog", "окко", "okko", "socar", "upg", "shell", "амік", "brsm") to "transport.fuel",
+        listOf("wog", "окко", "okko", "socar", "upg", "shell", "амік", "brsm", "go to-u", "toka") to "transport.fuel",
+        listOf("ystok") to "clothes.all",
         listOf("uklon", "bolt", "uber", "укрзалізниця") to "transport.public",
         listOf("київстар", "kyivstar", "vodafone", "водафон", "lifecell", "лайфсел") to "comm.mobile",
         listOf("netflix", "spotify", "youtube", "apple.com", "google", "megogo", "sweet.tv") to "comm.subs",
