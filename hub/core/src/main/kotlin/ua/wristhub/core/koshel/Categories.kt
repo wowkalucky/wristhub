@@ -82,7 +82,9 @@ object KCats {
 
     /** Marketplaces: a purchase even when paid as a card-to-card transfer. */
     private val MARKETS = listOf("olx", "monoбазар", "мonoбазар", "aliexpress", "temu")
-    fun market(s: String): String? = s.lowercase().let { t -> if (MARKETS.any { it in t }) "shopping.all" else null }
+    /** Tool shops: «Інструменти», whatever the bank calls them. */
+    private val TOOLS = listOf("дніпро-м", "днiпро-м", "dnipro-m", "dnipro m")
+    fun market(s: String): String? = s.lowercase().let { t -> when { TOOLS.any { it in t } -> "hobby.tools"; MARKETS.any { it in t } -> "shopping.all"; else -> null } }
 
     /** Words of military help — a jar, a foundation: «Допомога армії», not «Добрі справи». Whole words or stems, so «притулок»,
      *  «потреби», «навколо», «фронтенд» stay good deeds. */

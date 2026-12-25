@@ -114,4 +114,10 @@ class ClassifyTest {
     }
 
     @Test fun toolsInHobby() { assertEquals("Інструменти", KCats.byId("hobby.tools")?.name); assertEquals("hobby", KCats.byId("hobby.tools")?.group) }
+
+    @Test fun toolShopsAreTools() {
+        assertEquals("hobby.tools", KClassify.category(Koshel(), bop("d", "Днiпро-М", bank = "Дім та ремонт"), null))
+        assertEquals("hobby.tools", KClassify.category(Koshel(), bop("e", "DNIPRO-M, KYIV", mcc = 5251), null))
+        assertEquals("renovation.all", KClassify.category(Koshel(), bop("f", "Тест-будмаркет", bank = "Дім та ремонт"), null))
+    }
 }
