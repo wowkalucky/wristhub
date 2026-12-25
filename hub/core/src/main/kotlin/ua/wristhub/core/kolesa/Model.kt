@@ -22,6 +22,8 @@ data class Vehicle(
     val id: String, val name: String, val kind: Kind, val fuel: Fuel? = null, val hidden: Boolean = false,
     val boughtOn: String? = null, val buyKop: Long? = null, val buyUsdCents: Long? = null, val buyKm: Long? = null,
     val soldOn: String? = null, val soldKop: Long? = null, val soldUsdCents: Long? = null, val soldKm: Long? = null,
+    /** The owner's estimated sale price now, set on [estOn] — the capital kilometre of a vehicle still owned. */
+    val estKop: Long? = null, val estUsdCents: Long? = null, val estOn: String? = null,
 ) { val sold: Boolean get() = soldOn != null }
 
 /** [kinds]: the vehicle types that see it (null — all). */
@@ -78,7 +80,15 @@ data class Kolesa(
     val remindDays: Int = 7,
     /** «Подвійний облік у USD»: null — not decided yet (on when the data already holds dollars), then the owner's switch. */
     val usd: Boolean? = null,
+    /** The main currency of every sum and chart: "UAH" or "USD". */
+    val currency: String = "UAH",
+    /** Capital (purchase, «Купівля» records, minus sale or estimate) counted in the charts and the kilometre. */
+    val withCapital: Boolean = false,
+    /** «Кошелі» operations the owner said are not about a vehicle: left out of «З Кошелів». */
+    val skipOps: Set<String> = emptySet(),
 )
+
+val Kolesa.inUsd: Boolean get() = currency == "USD"
 
 /** «Подвійний облік у USD» in «Колеса»: off by default; on by itself where dollars were already entered. */
 object KDual {
