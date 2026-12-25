@@ -84,7 +84,10 @@ object KCats {
     private val MARKETS = listOf("olx", "monoбазар", "мonoбазар", "aliexpress", "temu")
     /** Tool shops: «Інструменти», whatever the bank calls them. */
     private val TOOLS = listOf("дніпро-м", "днiпро-м", "dnipro-m", "dnipro m")
-    fun market(s: String): String? = s.lowercase().let { t -> when { TOOLS.any { it in t } -> "hobby.tools"; MARKETS.any { it in t } -> "shopping.all"; else -> null } }
+    /** Radio parts and maker shops: «Хобі». */
+    private val HOBBY = listOf("радіомаг", "радиомаг", "radiomag", "voron.ua", "ркс компоненти", "rcscomponents", "rcs components")
+    fun market(s: String): String? = s.lowercase().let { t -> when { TOOLS.any { it in t } -> "hobby.tools"; HOBBY.any { it in t } -> "hobby.all"
+        MARKETS.any { it in t } -> "shopping.all"; else -> null } }
 
     /** Words of military help — a jar, a foundation: «Допомога армії», not «Добрі справи». Whole words or stems, so «притулок»,
      *  «потреби», «навколо», «фронтенд» stay good deeds. */

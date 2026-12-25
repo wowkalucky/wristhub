@@ -120,4 +120,9 @@ class ClassifyTest {
         assertEquals("hobby.tools", KClassify.category(Koshel(), bop("e", "DNIPRO-M, KYIV", mcc = 5251), null))
         assertEquals("renovation.all", KClassify.category(Koshel(), bop("f", "Тест-будмаркет", bank = "Дім та ремонт"), null))
     }
+
+    @Test fun radioPartsShopsAreHobby() {
+        for (d in listOf("RADIOMAG LVIV", "Радіомаг", "VORON.UA", "РКС Компоненти"))
+            assertEquals("hobby.all", KClassify.category(Koshel(), bop("h", d, bank = "Інтернет-магазини"), null), d)
+    }
 }
