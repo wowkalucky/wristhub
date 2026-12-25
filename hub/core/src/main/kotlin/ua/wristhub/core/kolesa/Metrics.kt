@@ -9,6 +9,11 @@ data class SumUsd(val kop: Long, val usdCents: Long, val noRate: Int)
 /** Per 100 km: litres, kWh, money for fuel and charging (≈ — averaged, no «full tank»). */
 data class Per100(val liters: Double?, val kwh: Double?, val moneyKop: Long?)
 /** A sold vehicle's whole story: purchase + everything spent − sale. */
+/** Why there is no capital kilometre (or, for [SOLD], that it is the ownership's). */
+enum class CapitalGap { NO_ESTIMATE, FEW_KM, SOLD }
+/** The capital kilometre: purchase + «Купівля» records + spending − estimate (or sale), per km since the purchase. */
+data class CapitalKm(val perKmKop: Long?, val estOn: String?, val gap: CapitalGap?)
+
 data class Ownership(val months: Int, val km: Long?, val total: SumUsd, val perMonth: SumUsd, val perKmKop: Long?)
 
 object Metrics {
@@ -99,4 +104,21 @@ object Metrics {
         return Ownership(months, km, total, SumUsd(Math.round(total.kop.toDouble() / months), Math.round(total.usdCents.toDouble() / months), total.noRate),
             km?.takeIf { it > 0 }?.let { total.kop / it })
     }
+
+    /** A vehicle still owned: with its estimated sale price; a sold one — [ownership]'s kilometre. */
+    fun capitalPerKmKop(k: Kolesa, vehicleId: String, today: String): CapitalKm {
+        val v = k.vehicles.firstOrNull { it.id == vehicleId } ?: return CapitalKm(null, null, CapitalGap.NO_ESTIMATE)
+        if (v.sold) return CapitalKm(ownership(k, vehicleId)?.perKmKop, null, CapitalGap.SOLD)
+        if (v.estKop == null && v.estUsdCents == null) return CapitalKm(null, null, CapitalGap.NO_ESTIMATE)
+        val now = Mileage.at(k, vehicleId, today, today)
+        val start = v.buyKm ?: Mileage.points(k, vehicleId).firstOrNull()?.second
+        val km = if (now != null && start != null) now - start else null
+        if (km == null || km < MIN_KM) return CapitalKm(null, v.estOn, CapitalGap.FEW_KM)
+        val total = pair(k, v.boughtOn, v.buyKop, v.buyUsdCents) + sum(k, k.records.filter { it.vehicleId == vehicleId && it.catId == "buy" }) +
+            spent(k, vehicleId, null, today) - pair(k, v.estOn, v.estKop, v.estUsdCents)
+        return CapitalKm(total.kop / km, v.estOn, null)
+    }
+
+    /** The estimate is older than 6 months — time to update it. */
+    fun estimateStale(v: Vehicle, today: String): Boolean = v.estOn != null && v.estOn < LocalDate.parse(today).minusMonths(6).toString()
 }

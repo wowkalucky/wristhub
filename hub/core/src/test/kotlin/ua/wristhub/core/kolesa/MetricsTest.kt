@@ -5,6 +5,8 @@ import ua.wristhub.core.money.RateSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 
 class MetricsTest {
     private val car = Vehicle("v", "Тест-авто", Kind.ICE, Fuel.PETROL, boughtOn = "2025-01-01", buyUsdCents = 10_000_00, buyKm = 10_000)
@@ -67,4 +69,38 @@ class MetricsTest {
         assertEquals(166_67L, o.perMonth.usdCents); assertEquals(40_000L, o.km); assertEquals(400L, o.perKmKop)
     }
     @Test fun noOwnershipWhileOwned() = assertNull(Metrics.ownership(Kolesa(vehicles = listOf(car)), "v"))
+
+    private val cap = Vehicle("c", "Седан", Kind.ICE, Fuel.PETROL, boughtOn = "2025-01-01", buyKop = 400_000_00, buyKm = 10_000,
+        estKop = 360_000_00, estOn = "2026-01-01")
+    private fun capK(v: Vehicle = cap, km: Long = 30_000) = Kolesa(vehicles = listOf(v), rates = rates,
+        records = listOf(Rec("s", "c", "2025-06-01", 20_000_00, catId = "service")), readings = listOf(Reading("r", "c", "2026-01-10", km)))
+
+    @Test fun capitalKmUsesEstimate() {
+        val c = Metrics.capitalPerKmKop(capK(), "c", "2026-01-10")
+        assertEquals(300L, c.perKmKop); assertEquals("2026-01-01", c.estOn); assertNull(c.gap)
+    }
+    @Test fun capitalKmCountsBuyRecords() {
+        val k = capK().let { it.copy(records = it.records + Rec("b", "c", "2025-01-05", 20_000_00, catId = "buy")) }
+        assertEquals(400L, Metrics.capitalPerKmKop(k, "c", "2026-01-10").perKmKop)
+    }
+    @Test fun capitalKmWithoutEstimate() {
+        val c = Metrics.capitalPerKmKop(capK(cap.copy(estKop = null, estOn = null)), "c", "2026-01-10")
+        assertNull(c.perKmKop); assertEquals(CapitalGap.NO_ESTIMATE, c.gap)
+    }
+    @Test fun capitalKmFewKm() = assertEquals(CapitalGap.FEW_KM, Metrics.capitalPerKmKop(capK(km = 10_300), "c", "2026-01-10").gap)
+    @Test fun capitalKmFallsBackToFirstPoint() {
+        val v = cap.copy(buyKm = null, buyKop = 100_000_00, estKop = 98_000_00)
+        val k = Kolesa(vehicles = listOf(v), rates = rates, readings = listOf(Reading("a", "c", "2025-02-01", 5_000), Reading("b", "c", "2025-06-01", 7_000)))
+        assertEquals(100L, Metrics.capitalPerKmKop(k, "c", "2025-06-01").perKmKop)
+    }
+    @Test fun capitalKmSoldUsesOwnership() {
+        val v = cap.copy(soldOn = "2026-01-10", soldKop = 350_000_00, soldKm = 30_000)
+        val k = capK(v)
+        val c = Metrics.capitalPerKmKop(k, "c", "2026-02-01")
+        assertEquals(CapitalGap.SOLD, c.gap); assertEquals(Metrics.ownership(k, "c")!!.perKmKop, c.perKmKop)
+    }
+    @Test fun estimateStaleAfterSixMonths() {
+        assertTrue(Metrics.estimateStale(cap, "2026-07-02")); assertFalse(Metrics.estimateStale(cap, "2026-06-30"))
+        assertFalse(Metrics.estimateStale(cap.copy(estOn = null), "2027-01-01"))
+    }
 }
