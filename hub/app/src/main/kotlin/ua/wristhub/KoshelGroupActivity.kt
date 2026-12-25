@@ -64,11 +64,12 @@ class KoshelGroupActivity : Activity() {
             }
         }
         val cur = t.take(7)
-        val grew = KLife.grew(all, cur, win).filter { (c, _) -> c.substringBefore('.') == group }.take(5)
+        val now = KoshPeriod.hasNow(period, t)
+        val grew = if (!now) emptyList() else KLife.grew(all, cur, win).filter { (c, _) -> c.substringBefore('.') == group }.take(5)
         if (grew.isNotEmpty()) card("Цього місяця більше, ніж зазвичай") {
             grew.forEach { (c, d) -> addView(ui.label("${KCats.byId(c)?.name ?: c}  +${Fmt.uah(d)}", 14.5f, ui.warn)) }
         }
-        val big = KLife.biggest(entries, cur, 10)
+        val big = if (!now) emptyList() else KLife.biggest(entries, cur, 10)
         if (big.isNotEmpty()) card("Найбільші цього місяця") {
             big.forEach { e -> addView(ui.label("${Fmt.dm(e.date)} · ${e.title} — ${Fmt.uah(-e.kop)}", 14f).apply { setPadding(0, ui.dp(3), 0, ui.dp(3)) }) }
         }

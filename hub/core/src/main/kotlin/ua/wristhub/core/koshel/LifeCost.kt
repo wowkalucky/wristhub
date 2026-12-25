@@ -151,8 +151,12 @@ object KLife {
 
     /** Who took the most in [months] among what [only] keeps. */
     fun topTitles(entries: List<Entry>, months: List<String>, n: Int, only: (Entry) -> Boolean): List<Pair<String, Long>> =
-        entries.filter { it.month in months && only(it) && cost(it) != 0L }.groupBy { it.title }.mapValues { (_, l) -> l.sumOf(::cost) }
+        entries.filter { it.month in months && only(it) && cost(it) != 0L }.groupBy { plainTitle(it.title) }.mapValues { (_, l) -> l.sumOf(::cost) }
             .filterValues { it > 0 }.entries.sortedByDescending { it.value }.take(n).map { it.key to it.value }
+
+    /** «KOLO, ID платежу: 2556130711» → «KOLO»: payment numbers would split one payee into many. */
+    private val PAY_ID = Regex(""",?\s*(ID платежу|ID|№)\s*:?\s*\d+.*$|\s+\d{5,}$""", RegexOption.IGNORE_CASE)
+    private fun plainTitle(t: String) = t.replace(PAY_ID, "").trim().ifEmpty { t }
 
     internal fun isIncome(e: Entry) = income(e)
     internal fun hasData(e: Entry) = data(e)

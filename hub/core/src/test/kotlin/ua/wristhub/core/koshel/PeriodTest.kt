@@ -44,4 +44,10 @@ class PeriodTest {
         val rows = KIncome.byYear(KLife.entries(k, emptyList(), today), null)
         assertEquals(listOf(2025 to 300_000L, 2024 to 100_000L), rows.map { it.year to it.total })
     }
+
+    @Test fun topTitlesIgnorePaymentIds() {
+        val k = Koshel(ops = listOf(op("2025-01-02", -600_000, mcc = null, desc = "KOLO, ID платежу: 111"), op("2025-02-02", -600_000, mcc = null, desc = "KOLO, ID платежу: 222")),
+            marks = listOf(OpMark("o0", category = "army.help"), OpMark("o1", category = "army.help")))
+        assertEquals(listOf("KOLO" to 1_200_000L), KLife.topTitles(KLife.entries(k, emptyList(), today), KPeriod.year(2025).months(today), 3) { it.group == "army" })
+    }
 }
