@@ -119,4 +119,14 @@ object KIncome {
             incomeTax.containsMatchIn(it.title) }.map { it.month }.distinct().size
         return SourceStats(gross, ded, comp, paid, noRate, series, changes, bankTax)
     }
+
+    /** Income year by year (newest first): all of it, or one source's gross; the average is over the year's months with income data. */
+    fun byYear(entries: List<Entry>, sourceId: String?): List<YearRow> {
+        val inc = entries.filter { KLife.isIncome(it) && (sourceId == null || (it.sourceId == sourceId && it.category == "income.source")) }
+        return inc.map { it.month.take(4).toInt() }.distinct().sortedDescending().map { y ->
+            val months = entries.filter { it.month.startsWith("$y") && KLife.hasData(it) }.map { it.month }.distinct().size
+            val total = inc.filter { it.month.startsWith("$y") }.sumOf { it.kop }
+            YearRow(y, total, months, if (months == 0) 0 else Math.round(total.toDouble() / months))
+        }
+    }
 }

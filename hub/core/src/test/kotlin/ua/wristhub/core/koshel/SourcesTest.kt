@@ -71,4 +71,17 @@ class SourcesTest {
         assertEquals("home.other", buy.category); assertEquals("renovation.all", rs.getValue("oseli-cap:r").category)
         assertEquals("tax.all", rs.getValue("oseli:c1").category); assertEquals("tax.all", rs.getValue("oseli:c2").category)
     }
+
+    @Test fun hiddenObjectsVehiclesHomesStayOut() {
+        val b = Builds(objects = listOf(Obj("o", "Тест"), Obj("x", "Приклад", hidden = true)), categories = listOf(Category("work", "Робота")),
+            expenses = listOf(Expense("e1", "2026-11-01", 100_000, catId = "work", objId = "o"), Expense("e2", "2026-11-02", 200_000, catId = "work", objId = "x")))
+        assertEquals(setOf("builds:e1"), KSources.builds(b) { _, _ -> null }.map { it.ref }.toSet())
+        val k = Kolesa(vehicles = listOf(Vehicle("v", "Тест-авто", Kind.EV), Vehicle("h", "Старе", Kind.ICE, hidden = true, boughtOn = "2020-01-01", buyKop = 100)),
+            records = listOf(Rec("r1", "v", "2026-11-02", 500, catId = "charge"), Rec("r2", "h", "2026-11-03", 700, catId = "service")))
+        assertEquals(setOf("kolesa:r1"), KSources.kolesa(k) { _, _ -> null }.map { it.ref }.toSet())
+        val o = Oseli(homes = listOf(Home("a", "Тестова", ua.wristhub.core.oseli.Kind.FLAT), Home("z", "Сховане", ua.wristhub.core.oseli.Kind.FLAT, hidden = true,
+                capital = listOf(ua.wristhub.core.oseli.Capital("c", "2026-01-01", ua.wristhub.core.oseli.CapWhat.BUY, 1000)))),
+            types = listOf(CType("g", "a", "Газ"), CType("w", "z", "Вода")), charges = listOf(Charge("c1", "g", "2026-10", 800), Charge("c2", "w", "2026-10", 200)))
+        assertEquals(setOf("oseli:c1"), KSources.oseli(o).map { it.ref }.toSet())
+    }
 }

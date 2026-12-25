@@ -137,4 +137,27 @@ object KLife {
 
     /** Months with data per bank — to tell how complete each source is. */
     fun coverage(k: Koshel): Map<Bank, Int> = k.ops.groupBy { it.source }.mapValues { (_, l) -> l.map { it.date.take(7) }.distinct().size }
+
+    /** Years with any data, newest first. */
+    fun years(entries: List<Entry>): List<Int> = entries.filter(::spendData).map { it.month.take(4).toInt() }.distinct().sortedDescending()
+
+    /** Spending of what [only] keeps, year by year (newest first); the average is over the year's months with any data. */
+    fun byYear(entries: List<Entry>, only: (Entry) -> Boolean): List<YearRow> = years(entries).mapNotNull { y ->
+        val inYear = entries.filter { it.month.startsWith("$y") && data(it) && !it.ignored }
+        val months = inYear.filter(::spendData).map { it.month }.distinct().size
+        val total = inYear.filter(only).sumOf(::cost).coerceAtLeast(0)
+        if (total == 0L) null else YearRow(y, total, months, if (months == 0) 0 else Math.round(total.toDouble() / months))
+    }
+
+    /** Who took the most in [months] among what [only] keeps. */
+    fun topTitles(entries: List<Entry>, months: List<String>, n: Int, only: (Entry) -> Boolean): List<Pair<String, Long>> =
+        entries.filter { it.month in months && only(it) && cost(it) != 0L }.groupBy { plainTitle(it.title) }.mapValues { (_, l) -> l.sumOf(::cost) }
+            .filterValues { it > 0 }.entries.sortedByDescending { it.value }.take(n).map { it.key to it.value }
+
+    /** «KOLO, ID платежу: 2556130711» → «KOLO»: payment numbers would split one payee into many. */
+    private val PAY_ID = Regex(""",?\s*(ID платежу|ID|№)\s*:?\s*\d+.*$|\s+\d{5,}$""", RegexOption.IGNORE_CASE)
+    private fun plainTitle(t: String) = t.replace(PAY_ID, "").trim().ifEmpty { t }
+
+    internal fun isIncome(e: Entry) = income(e)
+    internal fun hasData(e: Entry) = data(e)
 }

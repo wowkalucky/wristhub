@@ -24,4 +24,9 @@ class MigrateTest {
         val clean = Koshel(rules = listOf(Rule("a", "fun.cafe")))
         assertEquals(clean, KMigrate.upgrade(clean))
     }
+
+    @Test fun parentsMoveToTheirOwnGroup() {
+        val k = KMigrate.upgrade(Koshel(rules = listOf(Rule("тест т", "people.parents")), marks = listOf(OpMark("o", category = "people.parents"))))
+        assertEquals("parents.help", k.rules[0].category); assertEquals("parents.help", k.marks[0].category)
+    }
 }

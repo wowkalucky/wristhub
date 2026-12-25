@@ -21,6 +21,7 @@ object KClassify {
         k.rules.firstOrNull { it.match == key }?.let { return it.category }
         linked?.let { return it.category }
         KCats.market(op.description)?.let { return it }
+        if (op.kop < 0 && KCats.foundation(op.description + " " + (op.counter ?: ""))) return "army.help"
         jar(op.description)?.let { if (it !in ownJars(k)) return if (KCats.military(it)) "army.help" else "good.deeds" }
         op.mcc?.let { KCats.fromMcc(it) }?.let { return it }
         KCats.fromBank(op.bankCategory)?.let { return if (it == "good.deeds" && KCats.military(op.description + " " + (op.counter ?: ""))) "army.help" else it }

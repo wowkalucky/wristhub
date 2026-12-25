@@ -8,7 +8,7 @@ object KCats {
         "home" to "Житло", "transport" to "Транспорт", "food" to "Їжа й побут", "health" to "Здоров'я", "kids" to "Діти",
         "clothes" to "Одяг", "comm" to "Зв'язок і підписки", "fun" to "Розваги й кафе", "travel" to "Подорожі",
         "gifts" to "Подарунки", "tax" to "Податки й збори", "renovation" to "Ремонт і облаштування",
-        "cash" to "Готівка", "people" to "Перекази людям", "good" to "Добрі справи", "army" to "Допомога армії", "safety" to "Безпека", "tech" to "Техніка й гаджети", "shopping" to "Покупки",
+        "cash" to "Готівка", "people" to "Перекази людям", "good" to "Добрі справи", "army" to "Допомога армії", "safety" to "Безпека", "parents" to "Допомога батькам", "hobby" to "Хобі", "tech" to "Техніка", "shopping" to "Покупки",
         "transfer" to "Перекази", "income" to "Доходи", "other" to "Інше",
     )
 
@@ -20,14 +20,14 @@ object KCats {
         c("transport.mandatory", "Страхування, податки, штрафи"), c("transport.credit", "Кредит"), c("transport.public", "Таксі й громадський"),
         c("food.groceries", "Продукти"), c("food.household", "Побут і доставка"),
         c("health.pharmacy", "Аптека"), c("health.doctors", "Лікарі"), c("health.sport", "Спорт"), c("health.beauty", "Краса"),
-        c("kids.all", "Діти"), c("clothes.all", "Одяг і взуття"),
+        c("kids.all", "Діти"), c("kids.dev", "Розвиток дітей"), c("kids.pocket", "Кишенькові"), c("clothes.all", "Одяг і взуття"),
         c("comm.mobile", "Мобільний"), c("comm.internet", "Інтернет"), c("comm.subs", "Підписки"),
         c("fun.cafe", "Кафе й ресторани"), c("fun.leisure", "Розваги"),
         c("travel.all", "Подорожі"), c("gifts.all", "Подарунки"), c("tax.all", "Податки й збори"),
         c("renovation.all", "Ремонт і облаштування"),
-        c("transfer.own", "Між своїми"), c("transfer.payout", "Виплата джерела"), c("income.source", "Дохід джерела"), c("cash.withdraw", "Зняття готівки"), c("people.wife", "Дружині"), c("people.parents", "Батькам"), c("people.transfer", "Іншим людям"),
-        c("tech.all", "Техніка й гаджети"), c("good.deeds", "Добрі справи"), c("army.help", "Допомога армії"), c("safety.all", "Безпека"), c("shopping.all", "Покупки"),
-        c("income.salary", "Зарплата"), c("income.rent", "Оренда (дохід)"), c("income.other", "Інші доходи"),
+        c("transfer.own", "Між своїми"), c("transfer.payout", "Виплата джерела"), c("income.source", "Дохід джерела"), c("cash.withdraw", "Зняття готівки"), c("people.wife", "Дружині"), c("people.transfer", "Іншим людям"),
+        c("tech.all", "Техніка"), c("good.deeds", "Добрі справи"), c("army.help", "Допомога армії"), c("safety.all", "Безпека"), c("parents.help", "Допомога батькам"), c("hobby.all", "Хобі"), c("hobby.tools", "Інструменти"), c("shopping.all", "Покупки"),
+        c("income.salary", "Зарплата"), c("income.child", "Допомога на дітей"), c("income.rent", "Оренда (дохід)"), c("income.other", "Інші доходи"),
         c("other.other", "Інше"),
     )
 
@@ -59,7 +59,8 @@ object KCats {
 
     private val WORDS: List<Pair<List<String>, String>> = listOf(
         listOf("атб", "сільпо", "novus", "новус", "фора", "varus", "варус", "metro", "ашан", "auchan", "наш край", "фуршет", "копійка") to "food.groceries",
-        listOf("wog", "окко", "okko", "socar", "upg", "shell", "амік", "brsm") to "transport.fuel",
+        listOf("wog", "окко", "okko", "socar", "upg", "shell", "амік", "brsm", "go to-u", "toka") to "transport.fuel",
+        listOf("ystok") to "clothes.all",
         listOf("uklon", "bolt", "uber", "укрзалізниця") to "transport.public",
         listOf("київстар", "kyivstar", "vodafone", "водафон", "lifecell", "лайфсел") to "comm.mobile",
         listOf("netflix", "spotify", "youtube", "apple.com", "google", "megogo", "sweet.tv") to "comm.subs",
@@ -77,12 +78,17 @@ object KCats {
         "книги та канцтовари" to "fun.leisure", "цифрові товари" to "comm.subs", "розваги" to "fun.leisure", "кіно" to "fun.leisure", "азс" to "transport.fuel",
         "авто" to "transport.service", "транспорт" to "transport.public", "поповнення мобільного" to "comm.mobile", "платежі до бюджету" to "tax.all",
         "фонди та організації" to "good.deeds", "страхування" to "transport.mandatory", "перекази" to "people.transfer", "зарахування переказу" to "income.other", "зарахування" to "income.other",
-        "подорожі" to "travel.all", "спорт" to "health.sport", "діти" to "kids.all", "тварини" to "food.household",
+        "подорожі" to "travel.all", "готелі" to "travel.all", "квіти" to "gifts.all", "освіта" to "kids.dev", "спорт" to "health.sport", "діти" to "kids.all", "тварини" to "food.household",
     )
 
     /** Marketplaces: a purchase even when paid as a card-to-card transfer. */
     private val MARKETS = listOf("olx", "monoбазар", "мonoбазар", "aliexpress", "temu")
-    fun market(s: String): String? = s.lowercase().let { t -> if (MARKETS.any { it in t }) "shopping.all" else null }
+    /** Tool shops: «Інструменти», whatever the bank calls them. */
+    private val TOOLS = listOf("дніпро-м", "днiпро-м", "dnipro-m", "dnipro m")
+    /** Radio parts and maker shops: «Хобі». */
+    private val HOBBY = listOf("радіомаг", "радиомаг", "radiomag", "voron.ua", "ркс компоненти", "rcscomponents", "rcs components", "arduino")
+    fun market(s: String): String? = s.lowercase().let { t -> when { TOOLS.any { it in t } -> "hobby.tools"; HOBBY.any { it in t } -> "hobby.all"
+        MARKETS.any { it in t } -> "shopping.all"; else -> null } }
 
     /** Words of military help — a jar, a foundation: «Допомога армії», not «Добрі справи». Whole words or stems, so «притулок»,
      *  «потреби», «навколо», «фронтенд» stay good deeds. */
@@ -90,6 +96,11 @@ object KCats {
         "фронт(у|ом|ові)?", "армі[яїюєй]\\p{L}*", "тоннік\\p{L}*", "дробовик\\p{L}*", "мавік\\p{L}*", "mavic", "starlink", "kolo", "коло",
         "повернись живим", "come back alive", "притул[аиіо]").map { Regex("(?<![\\p{L}\\d])(?:$it)(?![\\p{L}\\d])", RegexOption.IGNORE_CASE) }
     fun military(text: String): Boolean = MILITARY.any { it.containsMatchIn(text) }
+
+    /** Military foundations known by name — «Допомога армії» whatever the bank calls the payment. */
+    private val FOUNDATIONS = listOf("стерненк\\p{L}*", "sternenko", "kolo", "повернись живим", "come back alive", "притул[аиіо]", "prytula").map {
+        Regex("(?<![\\p{L}\\d])(?:$it)(?![\\p{L}\\d])", RegexOption.IGNORE_CASE) }
+    fun foundation(text: String): Boolean = FOUNDATIONS.any { it.containsMatchIn(text) }
 
     fun fromBank(category: String?): String? = category?.trim()?.lowercase()?.let { BANK[it] }
 

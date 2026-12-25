@@ -76,20 +76,23 @@ class KoshelActivity : Activity() {
             }
             return
         }
-        val win = KLife.window(t)
+        val period = store.period
+        val win = period.months(t)
         val s = KLife.summary(entries, win, t)
+        body.addView(KoshPeriod.bar(this, ui, store, KLife.years(entries), entries.map { it.month }) { show() })
         val usd = KoshelUsd.on(k)
         card("Ціна життя") {
-            addView(ui.label("середнє за ${s.months} міс з даними", 12.5f, ui.muted))
+            addView(ui.label("${KoshPeriod.label(period)} · середнє за ${s.months} міс з даними", 12.5f, ui.muted))
             addView(row({ tile(it, "На місяць", Fmt.uah(s.avg), if (usd) KoshelUsd.of(this@KoshelActivity, s.avg) else null, ui.accent) },
-                { tile(it, "Цей місяць досі", Fmt.uah(s.thisMonth), s.vsAvgPct?.let { p -> (if (p >= 0) "+" else "−") + Math.abs(p) + " % до середнього" }) }))
+                { if (KoshPeriod.hasNow(period, t)) tile(it, "Цей місяць досі", Fmt.uah(s.thisMonth), s.vsAvgPct?.let { p -> (if (p >= 0) "+" else "−") + Math.abs(p) + " % до середнього" })
+                  else tile(it, "Усього за період", Fmt.uah(s.avg * s.months), "${s.months} міс з даними") }))
             val nextMonth = java.time.YearMonth.parse(t.take(7)).plusMonths(1).toString()
             val expected = KPlans.expected(k, t.take(7)).let { cur -> if (cur > 0) "до кінця місяця ≈ ${Fmt.uah(cur)}" else null }
-            addView(row({ tile(it, "Капітальні за рік", Fmt.uah(s.capitalYear), "окремо від ціни життя") },
+            addView(row({ tile(it, if (period.kind == ua.wristhub.core.koshel.KPeriod.Kind.CUSTOM) "Капітальні за період" else "Капітальні за рік", Fmt.uah(s.capitalYear), "окремо від ціни життя") },
                 { tile(it, "Доходи на місяць", if (k.settings.hideIncome) "•••••" else Fmt.uah(s.incomeAvg), if (k.settings.hideIncome) "приховано" else "джерела ›", ui.ok,
                     if (k.settings.hideIncome) null else ({ startActivity(Intent(this@KoshelActivity, KoshelIncomeActivity::class.java)) })) }))
             val exp = KPlans.expected(k, nextMonth)
-            if (exp > 0 || expected != null) addView(ui.label("Очікувано: " + listOfNotNull(expected, "${OForms.monthName(nextMonth)} ≈ ${Fmt.uah(exp)}".takeIf { exp > 0 }).joinToString(" · "), 13.5f).apply { setPadding(0, ui.dp(4), 0, 0) })
+            if (KoshPeriod.hasNow(period, t) && (exp > 0 || expected != null)) addView(ui.label("Очікувано: " + listOfNotNull(expected, "${OForms.monthName(nextMonth)} ≈ ${Fmt.uah(exp)}".takeIf { exp > 0 }).joinToString(" · "), 13.5f).apply { setPadding(0, ui.dp(4), 0, 0) })
             KLife.coverage(k).filter { (b, n) -> n in 1 until s.months }.forEach { (b, n) ->
                 addView(ui.label("${if (b == ua.wristhub.core.koshel.Bank.PRIVAT) "Приват" else "Моно"}: дані лише за $n міс — середнє приблизне", 12f, ui.warn))
             }
@@ -153,7 +156,7 @@ class KoshelActivity : Activity() {
         const val ACTION = "ua.wristhub.KOSHEL"
         private val COLORS = mapOf("home" to "#5B8DEF", "transport" to "#FF7A1A", "food" to "#4CC38A", "health" to "#F25F5C", "kids" to "#FFC940",
             "clothes" to "#C77DFF", "comm" to "#2EC4B6", "fun" to "#E9A6A6", "travel" to "#A3D9A5", "gifts" to "#FFA226", "tax" to "#E0E0E0",
-            "renovation" to "#B08968", "cash" to "#8D99AE", "people" to "#D4A5FF", "good" to "#FFE66D", "army" to "#4F772D", "safety" to "#9D0208", "tech" to "#E85D9E", "shopping" to "#B8E04A", "other" to "#5C6670")
+            "renovation" to "#B08968", "cash" to "#8D99AE", "people" to "#D4A5FF", "good" to "#FFE66D", "army" to "#4F772D", "safety" to "#9D0208", "parents" to "#F4A261", "hobby" to "#00B4D8", "tech" to "#E85D9E", "shopping" to "#B8E04A", "other" to "#5C6670")
         fun colorOf(group: String): Int = Color.parseColor(COLORS[group] ?: "#5C6670")
         fun open(ctx: Context) = ctx.startActivity(Intent(ctx, KoshelActivity::class.java))
     }
