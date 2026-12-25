@@ -149,9 +149,9 @@ class KolesaListActivity : Activity() {
     }
 
     companion object {
-        const val RECORDS = "records"; const val PLAN = "plan"; const val DEALS = "deals"
-        private const val EXTRA_MODE = "mode"; private const val EXTRA_VEHICLE = "vehicle"
-        fun open(c: Context, mode: String, vehicleId: String) =
-            c.startActivity(Intent(c, KolesaListActivity::class.java).putExtra(EXTRA_MODE, mode).putExtra(EXTRA_VEHICLE, vehicleId))
+        const val RECORDS = "records"; const val PLAN = "plan"; const val DEALS = "deals"; const val MILEAGE = "mileage"; const val KM = "km"
+        private const val EXTRA_MODE = "mode"; private const val EXTRA_VEHICLE = "vehicle"; private const val EXTRA_MONTH = "month"
+        fun open(c: Context, mode: String, vehicleId: String, month: String? = null) =
+            c.startActivity(Intent(c, KolesaListActivity::class.java).putExtra(EXTRA_MODE, mode).putExtra(EXTRA_VEHICLE, vehicleId).putExtra(EXTRA_MONTH, month))
     }
 }
