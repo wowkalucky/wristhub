@@ -125,4 +125,10 @@ class ClassifyTest {
         for (d in listOf("RADIOMAG LVIV", "Радіомаг", "VORON.UA", "РКС Компоненти"))
             assertEquals("hobby.all", KClassify.category(Koshel(), bop("h", d, bank = "Інтернет-магазини"), null), d)
     }
+
+    @Test fun sternenkoIsArmyArduinoIsHobby() {
+        assertEquals("army.help", KClassify.category(Koshel(), bop("s", "Base Sternenko Fund", bank = "Інше"), null))
+        assertEquals("army.help", KClassify.category(Koshel(), bop("t", "БФ \"СПІЛЬНОТА СТЕРНЕНКА\"", bank = "Фонди та організації"), null))
+        assertEquals("hobby.all", KClassify.category(Koshel(), bop("a", "MyArduino", bank = "Інтернет-магазини"), null))
+    }
 }

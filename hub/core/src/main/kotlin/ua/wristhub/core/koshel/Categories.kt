@@ -85,7 +85,7 @@ object KCats {
     /** Tool shops: «Інструменти», whatever the bank calls them. */
     private val TOOLS = listOf("дніпро-м", "днiпро-м", "dnipro-m", "dnipro m")
     /** Radio parts and maker shops: «Хобі». */
-    private val HOBBY = listOf("радіомаг", "радиомаг", "radiomag", "voron.ua", "ркс компоненти", "rcscomponents", "rcs components")
+    private val HOBBY = listOf("радіомаг", "радиомаг", "radiomag", "voron.ua", "ркс компоненти", "rcscomponents", "rcs components", "arduino")
     fun market(s: String): String? = s.lowercase().let { t -> when { TOOLS.any { it in t } -> "hobby.tools"; HOBBY.any { it in t } -> "hobby.all"
         MARKETS.any { it in t } -> "shopping.all"; else -> null } }
 
@@ -95,6 +95,11 @@ object KCats {
         "фронт(у|ом|ові)?", "армі[яїюєй]\\p{L}*", "тоннік\\p{L}*", "дробовик\\p{L}*", "мавік\\p{L}*", "mavic", "starlink", "kolo", "коло",
         "повернись живим", "come back alive", "притул[аиіо]").map { Regex("(?<![\\p{L}\\d])(?:$it)(?![\\p{L}\\d])", RegexOption.IGNORE_CASE) }
     fun military(text: String): Boolean = MILITARY.any { it.containsMatchIn(text) }
+
+    /** Military foundations known by name — «Допомога армії» whatever the bank calls the payment. */
+    private val FOUNDATIONS = listOf("стерненк\\p{L}*", "sternenko", "kolo", "повернись живим", "come back alive", "притул[аиіо]", "prytula").map {
+        Regex("(?<![\\p{L}\\d])(?:$it)(?![\\p{L}\\d])", RegexOption.IGNORE_CASE) }
+    fun foundation(text: String): Boolean = FOUNDATIONS.any { it.containsMatchIn(text) }
 
     fun fromBank(category: String?): String? = category?.trim()?.lowercase()?.let { BANK[it] }
 
