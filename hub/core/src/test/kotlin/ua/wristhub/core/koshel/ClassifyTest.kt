@@ -61,9 +61,9 @@ class ClassifyTest {
     }
 
     @Test fun peopleSplitAndTechnology() {
-        assertEquals("Дружині", KCats.byId("people.wife")?.name); assertEquals("Батькам", KCats.byId("people.parents")?.name)
+        assertEquals("Дружині", KCats.byId("people.wife")?.name)
         assertEquals("Іншим людям", KCats.byId("people.transfer")?.name); assertEquals("people", KCats.byId("people.wife")?.group)
-        assertEquals("Техніка й гаджети", KCats.groupName("tech")); assertEquals("tech", KCats.byId("tech.all")?.group)
+        assertEquals("Техніка", KCats.groupName("tech")); assertEquals("tech", KCats.byId("tech.all")?.group)
         assertEquals("Покупки", KCats.groupName("shopping"))
         assertEquals("tech.all", KClassify.category(Koshel(), bop("t", "Фокстрот", bank = "Побутова техніка"), null))
     }
@@ -102,5 +102,14 @@ class ClassifyTest {
     @Test fun safetyIsItsOwnGroup() {
         assertEquals("Безпека", KCats.groupName("safety")); assertEquals("safety", KCats.byId("safety.all")?.group)
         assertEquals("Безпека", KCats.byId("safety.all")?.name)
+    }
+
+    @Test fun parentsHobbyKidsDevPocketChildBenefit() {
+        assertEquals("Допомога батькам", KCats.groupName("parents")); assertEquals("parents", KCats.byId("parents.help")?.group)
+        assertEquals(null, KCats.byId("people.parents"))
+        assertEquals("Хобі", KCats.groupName("hobby")); assertEquals("hobby", KCats.byId("hobby.all")?.group)
+        assertEquals("Розвиток дітей", KCats.byId("kids.dev")?.name); assertEquals("Кишенькові", KCats.byId("kids.pocket")?.name)
+        assertEquals("Допомога на дітей", KCats.byId("income.child")?.name); assertEquals("income", KCats.byId("income.child")?.group)
+        assertEquals("Техніка", KCats.groupName("tech"))
     }
 }

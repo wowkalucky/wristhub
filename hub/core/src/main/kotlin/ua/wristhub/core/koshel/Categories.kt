@@ -8,7 +8,7 @@ object KCats {
         "home" to "Житло", "transport" to "Транспорт", "food" to "Їжа й побут", "health" to "Здоров'я", "kids" to "Діти",
         "clothes" to "Одяг", "comm" to "Зв'язок і підписки", "fun" to "Розваги й кафе", "travel" to "Подорожі",
         "gifts" to "Подарунки", "tax" to "Податки й збори", "renovation" to "Ремонт і облаштування",
-        "cash" to "Готівка", "people" to "Перекази людям", "good" to "Добрі справи", "army" to "Допомога армії", "safety" to "Безпека", "tech" to "Техніка й гаджети", "shopping" to "Покупки",
+        "cash" to "Готівка", "people" to "Перекази людям", "good" to "Добрі справи", "army" to "Допомога армії", "safety" to "Безпека", "parents" to "Допомога батькам", "hobby" to "Хобі", "tech" to "Техніка", "shopping" to "Покупки",
         "transfer" to "Перекази", "income" to "Доходи", "other" to "Інше",
     )
 
@@ -20,14 +20,14 @@ object KCats {
         c("transport.mandatory", "Страхування, податки, штрафи"), c("transport.credit", "Кредит"), c("transport.public", "Таксі й громадський"),
         c("food.groceries", "Продукти"), c("food.household", "Побут і доставка"),
         c("health.pharmacy", "Аптека"), c("health.doctors", "Лікарі"), c("health.sport", "Спорт"), c("health.beauty", "Краса"),
-        c("kids.all", "Діти"), c("clothes.all", "Одяг і взуття"),
+        c("kids.all", "Діти"), c("kids.dev", "Розвиток дітей"), c("kids.pocket", "Кишенькові"), c("clothes.all", "Одяг і взуття"),
         c("comm.mobile", "Мобільний"), c("comm.internet", "Інтернет"), c("comm.subs", "Підписки"),
         c("fun.cafe", "Кафе й ресторани"), c("fun.leisure", "Розваги"),
         c("travel.all", "Подорожі"), c("gifts.all", "Подарунки"), c("tax.all", "Податки й збори"),
         c("renovation.all", "Ремонт і облаштування"),
-        c("transfer.own", "Між своїми"), c("transfer.payout", "Виплата джерела"), c("income.source", "Дохід джерела"), c("cash.withdraw", "Зняття готівки"), c("people.wife", "Дружині"), c("people.parents", "Батькам"), c("people.transfer", "Іншим людям"),
-        c("tech.all", "Техніка й гаджети"), c("good.deeds", "Добрі справи"), c("army.help", "Допомога армії"), c("safety.all", "Безпека"), c("shopping.all", "Покупки"),
-        c("income.salary", "Зарплата"), c("income.rent", "Оренда (дохід)"), c("income.other", "Інші доходи"),
+        c("transfer.own", "Між своїми"), c("transfer.payout", "Виплата джерела"), c("income.source", "Дохід джерела"), c("cash.withdraw", "Зняття готівки"), c("people.wife", "Дружині"), c("people.transfer", "Іншим людям"),
+        c("tech.all", "Техніка"), c("good.deeds", "Добрі справи"), c("army.help", "Допомога армії"), c("safety.all", "Безпека"), c("parents.help", "Допомога батькам"), c("hobby.all", "Хобі"), c("shopping.all", "Покупки"),
+        c("income.salary", "Зарплата"), c("income.child", "Допомога на дітей"), c("income.rent", "Оренда (дохід)"), c("income.other", "Інші доходи"),
         c("other.other", "Інше"),
     )
 
