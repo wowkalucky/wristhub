@@ -51,8 +51,9 @@ object KFmt {
         if (k.inUsd) uah(s.kop) else if (s.noRate > 0 && s.usdCents == 0L && s.kop != 0L) "$ —" else usd(s.usdCents)
     /** An expected ₴ sum in the main currency: $ at today's rate. */
     fun moneyKop(k: Kolesa, kop: Long, today: String): String = if (!k.inUsd) uah(kop) else rate(k, today)?.let { usd(RateBook.cents(kop, it)) } ?: "$ —"
-    /** ₴/km (kopecks) in the main currency: «1,62 ₴» or «$0,036». */
-    fun perKm(k: Kolesa, kop: Long, today: String): String = if (!k.inUsd) dec(kop / 100.0, 2) + " ₴" else rate(k, today)?.let { "$" + dec(kop / 100.0 / it, 3) } ?: "$ —"
+    /** A kilometre in the main currency: «1,62 ₴», or «$0,036» from historic rates ([usd] — $ per km; null — unknown). */
+    fun perKm(k: Kolesa, kop: Long, usd: Double?, noRate: Int = 0): String =
+        if (!k.inUsd) dec(kop / 100.0, 2) + " ₴" else usd?.let { "$" + dec(it, 3) + if (noRate > 0) "*" else "" } ?: "$ —"
     /** A chart value: thousands of ₴, or plain $ (expected ₴ converted at today's rate). */
     fun chart(k: Kolesa, s: ua.wristhub.core.kolesa.SumUsd): Float = if (k.inUsd) s.usdCents / 100f else s.kop / 100_000f
     /** [minor] in the main currency's minor units (kopecks or cents) as a chart value. */

@@ -103,4 +103,31 @@ class MetricsTest {
         assertTrue(Metrics.estimateStale(cap, "2026-07-02")); assertFalse(Metrics.estimateStale(cap, "2026-06-30"))
         assertFalse(Metrics.estimateStale(cap.copy(estOn = null), "2027-01-01"))
     }
+
+    // Final review: $ figures use historic rates, never ₴ converted at today's.
+    @Test fun capitalKmInUsdUsesHistoricRates() {
+        val v = Vehicle("u", "Седан", Kind.ICE, boughtOn = "2025-01-01", buyUsdCents = 20_000_00, buyKm = 0, estUsdCents = 15_000_00, estOn = "2026-01-01")
+        val r = listOf(DayRate("2025-01-01", RateSource.NBU, 25.0), DayRate("2026-01-01", RateSource.NBU, 50.0))
+        val k = Kolesa(vehicles = listOf(v), rates = r, records = listOf(Rec("s", "u", "2025-06-01", 50_000_00, catId = "service")),
+            readings = listOf(Reading("m", "u", "2026-01-01", 50_000)))
+        val c = Metrics.capitalPerKmKop(k, "u", "2026-01-01")
+        assertEquals(0.14, c.usdPerKm!!, 0.0001) // (20 000 + 2 000 − 15 000) $ / 50 000 km
+        assertEquals(0, c.noRate)
+    }
+    @Test fun pairFallsBackToNbuWhenMainRateMissing() {
+        val v = Vehicle("u", "Седан", Kind.ICE, boughtOn = "2025-01-01", buyUsdCents = 10_000_00, buyKm = 0, estKop = 0, estOn = "2026-01-01")
+        val k = Kolesa(vehicles = listOf(v), mainRate = RateSource.KHARKIV, rates = listOf(DayRate("2025-01-01", RateSource.NBU, 40.0)),
+            readings = listOf(Reading("m", "u", "2026-01-01", 10_000)))
+        assertEquals(400_000_00L / 10_000, Metrics.capitalPerKmKop(k, "u", "2026-01-01").perKmKop)
+    }
+    @Test fun capitalKmSaysMissingRate() {
+        val v = Vehicle("u", "Седан", Kind.ICE, boughtOn = "2024-01-01", buyUsdCents = 10_000_00, buyKm = 0, estKop = 100_000_00, estOn = "2026-01-01")
+        val k = Kolesa(vehicles = listOf(v), rates = listOf(DayRate("2025-06-01", RateSource.NBU, 40.0)), readings = listOf(Reading("m", "u", "2026-01-01", 10_000)))
+        assertEquals(1, Metrics.capitalPerKmKop(k, "u", "2026-01-01").noRate)
+    }
+    @Test fun cleanAndFullPerKmInUsd() {
+        val k = Kolesa(vehicles = listOf(car), rates = rates, records = listOf(fill(1, "2025-02-01", 10_400), fill(2, "2025-03-01", 11_000)))
+        assertEquals(100.0 / 1_000, Metrics.costPerKmUsd(k, "v", "2025-03-01")!!, 0.0001) // 2 × 50 $ over 1 000 km
+        assertEquals(100.0 / 1_000, Metrics.cleanCostPerKmUsd(k, "v", "2025-03-01")!!, 0.0001)
+    }
 }

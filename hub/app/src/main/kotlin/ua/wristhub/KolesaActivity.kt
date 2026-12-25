@@ -132,6 +132,7 @@ class KolesaActivity : Activity() {
         val p100 = Metrics.per100(k, v.id, t)
         val cons = listOfNotNull(p100.liters?.let { KFmt.dec(it, 1) + " л" }, p100.kwh?.let { KFmt.dec(it, 1) + " кВт·год" }).joinToString(" · ")
         val clean = Metrics.cleanCostPerKmKop(k, v.id, t); val full = Metrics.costPerKmKop(k, v.id, t)
+        val cleanUsd = Metrics.cleanCostPerKmUsd(k, v.id, t); val fullUsd = Metrics.costPerKmUsd(k, v.id, t)
         val capOn = k.withCapital && hasCapital(k, v.id)
         val cap = if (capOn) Metrics.capitalPerKmKop(k, v.id, t) else null
         body.addView(ui.cardBox().apply {
@@ -142,13 +143,13 @@ class KolesaActivity : Activity() {
                     (if (cons.isEmpty()) "" else "≈ $cons / 100 км") to ui.muted) { KolesaListActivity.open(this@KolesaActivity, KolesaListActivity.MILEAGE, v.id) },
                     LinearLayout.LayoutParams(0, -2, 1f))
                 val right = when {
-                    cap == null -> col("Кілометр · чистий", clean?.let { KFmt.perKm(k, it, t) } ?: "—",
-                        (full?.let { "повний ${KFmt.perKm(k, it, t)} ›" } ?: "після ${Metrics.MIN_KM} км") to ui.muted) { KolesaListActivity.open(this@KolesaActivity, KolesaListActivity.KM, v.id) }
+                    cap == null -> col("Кілометр · чистий", clean?.let { KFmt.perKm(k, it, cleanUsd) } ?: "—",
+                        (full?.let { "повний ${KFmt.perKm(k, it, fullUsd)} ›" } ?: "після ${Metrics.MIN_KM} км") to ui.muted) { KolesaListActivity.open(this@KolesaActivity, KolesaListActivity.KM, v.id) }
                     cap.gap == CapitalGap.NO_ESTIMATE -> col("Кілометр · капітальний", "—", "впиши орієнтовну ціну продажу ›" to ui.accent) {
                         KForms.vehicle(this@KolesaActivity, ui, store, v, { show() }) }
                     cap.gap == CapitalGap.FEW_KM -> col("Кілометр · капітальний", "—", "після ${Metrics.MIN_KM} км" to ui.muted) { KolesaListActivity.open(this@KolesaActivity, KolesaListActivity.KM, v.id) }
-                    else -> col("Кілометр · капітальний", cap.perKmKop?.let { KFmt.perKm(k, it, t) } ?: "—",
-                        (clean?.let { "чистий ${KFmt.perKm(k, it, t)} ›" } ?: "") to ui.muted,
+                    else -> col("Кілометр · капітальний", cap.perKmKop?.let { KFmt.perKm(k, it, cap.usdPerKm, cap.noRate) } ?: "—",
+                        (clean?.let { "чистий ${KFmt.perKm(k, it, cleanUsd)} ›" } ?: "") to ui.muted,
                         (cap.estOn?.let { "оцінка від ${it.substring(5, 7)}.${it.substring(0, 4)}" + if (Metrics.estimateStale(v, t)) " · онови" else "" } ?: "") to
                             (if (Metrics.estimateStale(v, t)) ui.warn else ui.muted)) { KolesaListActivity.open(this@KolesaActivity, KolesaListActivity.KM, v.id) }
                 }
@@ -169,7 +170,7 @@ class KolesaActivity : Activity() {
                         addView(ui.label(v.name, 15f, bold = true))
                         addView(ui.label(listOfNotNull(Mileage.at(k, v.id, t, t)?.let { "≈ " + KFmt.km(it) }, Mileage.speed(k, v.id, t)?.let { "≈ ${Math.round(it)} км/день" }).joinToString(" · ").ifEmpty { "пробіг невідомий" }, 12.5f, ui.muted))
                     }, LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(ui.label(Metrics.cleanCostPerKmKop(k, v.id, t)?.let { KFmt.perKm(k, it, t) + "/км" } ?: "—", 15f))
+                    addView(ui.label(Metrics.cleanCostPerKmKop(k, v.id, t)?.let { KFmt.perKm(k, it, Metrics.cleanCostPerKmUsd(k, v.id, t)) + "/км" } ?: "—", 15f))
                     addView(ui.label("›", 22f, ui.muted).apply { setPadding(ui.dp(8), 0, 0, 0) })
                     setOnClickListener { store.setVehicle(v.id); show() }
                 })
@@ -286,7 +287,7 @@ class KolesaActivity : Activity() {
                 addView(ui.label(KFmt.money(k, o.total) + if (k.inUsd && o.total.noRate > 0) " (без частини курсів)" else "", 26f, ui.accent, bold = true))
                 addView(ui.label((if (dual) KFmt.moneyOther(k, o.total) + " · " else "") + "купівля + усі витрати − продаж", 13f, ui.muted))
                 addView(row({ tile(it, "За ${o.months} міс.", KFmt.money(k, o.perMonth) + "/міс", null) },
-                    { tile(it, o.km?.let { km -> "За ${KFmt.km(km)}" } ?: "Пробіг невідомий", o.perKmKop?.let { KFmt.perKm(k, it, today()) + "/км" } ?: "—", null) }))
+                    { tile(it, o.km?.let { km -> "За ${KFmt.km(km)}" } ?: "Пробіг невідомий", o.perKmKop?.let { KFmt.perKm(k, it, o.km?.takeIf { km -> km > 0 }?.let { km -> o.total.usdCents / 100.0 / km }, o.total.noRate) + "/км" } ?: "—", null) }))
             }
         })
         factCard(k, v.id)

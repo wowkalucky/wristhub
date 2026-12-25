@@ -29,4 +29,9 @@ class EfficiencyTest {
             Rec("b", "v", "2025-02-15", 700_00, catId = "charge", km = 10_500, qty = 85.0)), "v", "2025-02-20")
         assertEquals(17.0, p.single { it.month == "2025-02" }.kwh); assertNull(p.single { it.month == "2025-02" }.liters)
     }
+
+    @Test fun rollingInUsdUsesRecordRates() {
+        val k = k(two, Rec("a", "v", "2025-01-10", 1_000_00, usdCents = 25_00, catId = "service")).copy()
+        assertEquals(25.0 / 5_900, KEfficiency.rolling(k, "v", "2025-03-01").last().cleanUsd!!, 1e-9)
+    }
 }

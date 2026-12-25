@@ -97,4 +97,12 @@ class KForecastTest {
         val a = KForecast.ahead(k, "v", today)
         assertEquals("2027-03", a.first().month); assertEquals(true, a.all { it.factKop == 0L && it.month >= "2027-03" })
     }
+
+    @Test fun quarterKmOverdueWithFutureDateLandsOnToday() {
+        val k = Kolesa(vehicles = listOf(car), readings = listOf(Reading("r", "v", "2026-01-01", 61_000)),
+            ops = listOf(Op("o", "v", "Олива", "service", everyKm = 10_000, everyMonths = 12, lastDate = "2026-03-01", lastKm = 50_000, estimateKop = 2_000_00)))
+        val r = KForecast.quarter(k, "v", qd)
+        assertEquals(true, r.days[qd]?.overdue); assertEquals(2_000_00L, r.days[qd]?.kop); assertEquals(1, r.events)
+        assertEquals(null, r.days["2027-03-01"])
+    }
 }

@@ -27,6 +27,11 @@ class KolesaListActivity : Activity() {
     /** Scroll here once drawn: a month of «Записи», or the deals of «План». */
     private var month: String? = null
     private val anchors = HashMap<String, android.view.View>()
+    /** The anchor to scroll to — again once «З Кошелів» fills in above it (it loads in the background). */
+    private var pending: String? = null
+    private fun scrollToPending() { pending?.let { a -> anchors[a]?.let { v -> page.post { (page as? android.widget.ScrollView)?.smoothScrollTo(0, v.top + body.top) } } } }
+    /** «З Кошелів» rows already recorded or skipped: gone at once, before the link is written. */
+    private val handled = HashSet<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,7 +67,8 @@ class KolesaListActivity : Activity() {
         anchors.clear()
         when (mode) { PLAN, DEALS -> { plan(k); dealsSection(k) }; MILEAGE -> mileage(k); KM -> km(k); else -> records(k) }
         val target = if (mode == DEALS) "deals" else month
-        target?.let { a -> anchors[a]?.let { v -> page.post { (page as? android.widget.ScrollView)?.smoothScrollTo(0, v.top + body.top) } } }
+        pending = target
+        scrollToPending()
         if (mode == DEALS) mode = PLAN
         month = null
     }
@@ -120,12 +126,15 @@ class KolesaListActivity : Activity() {
             val kk = ks.load()
             val list = if (kk.ops.isEmpty()) emptyList() else ua.wristhub.core.kolesa.KolesaInbox.candidates(k, kk, ks.records(kk), vid, t)
             runOnUiThread {
-                if (isDestroyed || list.isEmpty()) return@runOnUiThread
+                if (isDestroyed) return@runOnUiThread
+                val list = list.filter { it.opId !in handled }
+                if (list.isEmpty()) { pending = null; return@runOnUiThread }
                 box.visibility = android.view.View.VISIBLE
                 box.addView(ui.label("З Кошелів: ${list.size} без запису", 15f, ui.accent))
                 box.addView(ui.label("Транспортні витрати з банку, яких тут немає. «+ запис» — запише й зв'яже, щоб не рахувалося двічі.", 12.5f, ui.muted))
                 list.take(20).forEach { op ->
-                    box.addView(LinearLayout(this).apply {
+                    val row = LinearLayout(this)
+                    box.addView(row.apply {
                         orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(4))
                         addView(LinearLayout(this@KolesaListActivity).apply {
                             orientation = LinearLayout.VERTICAL
@@ -133,14 +142,16 @@ class KolesaListActivity : Activity() {
                             addView(ui.label(op.title, 12.5f, ui.muted))
                         }, LinearLayout.LayoutParams(0, -2, 1f))
                         addView(ui.pill("+ запис", true, 13f) {
+                            if (op.opId in handled) return@pill
                             val pre = ua.wristhub.core.kolesa.Rec("", vid, op.date, op.kop, catId = op.catId, place = op.title.take(40))
                             KForms.record(this@KolesaListActivity, ui, store, null, vid, op.catId, prefill = pre,
-                                saved = { r -> Thread { ks.update { ua.wristhub.core.kolesa.KolesaInbox.link(it, op.opId, r.id) }; runOnUiThread { if (!isDestroyed) show() } }.start() }) { }
+                                saved = { r -> handled += op.opId; row.visibility = android.view.View.GONE; Thread { ks.update { ua.wristhub.core.kolesa.KolesaInbox.link(it, op.opId, r.id) }; runOnUiThread { if (!isDestroyed) show() } }.start() }) { }
                         }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(6) })
                         addView(ui.pill("не авто", false, 13f) { store.update { it.copy(skipOps = it.skipOps + op.opId) }; show() })
                     })
                 }
                 if (list.size > 20) box.addView(ui.label("… ще ${list.size - 20}", 12.5f, ui.muted))
+                scrollToPending(); pending = null
             }
         }.start()
     }
@@ -194,6 +205,7 @@ class KolesaListActivity : Activity() {
         val t = today()
         val v = k.vehicles.first { it.id == vid }
         val clean = Metrics.cleanCostPerKmKop(k, vid, t); val full = Metrics.costPerKmKop(k, vid, t)
+        val cleanUsd = Metrics.cleanCostPerKmUsd(k, vid, t); val fullUsd = Metrics.costPerKmUsd(k, vid, t)
         val cap = Metrics.capitalPerKmKop(k, vid, t)
         body.addView(ui.cardBox().apply {
             fun tile(title: String, big: String, small: String) = LinearLayout(this@KolesaListActivity).apply {
@@ -202,9 +214,9 @@ class KolesaListActivity : Activity() {
             }
             addView(LinearLayout(this@KolesaListActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false
-                addView(tile("Чистий", clean?.let { KFmt.perKm(k, it, t) } ?: "—", "їзда, сервіс, обов'язкові"), LinearLayout.LayoutParams(0, -2, 1f))
-                addView(tile("Повний", full?.let { KFmt.perKm(k, it, t) } ?: "—", "+ аксесуари, кредит"), LinearLayout.LayoutParams(0, -2, 1f))
-                addView(tile("Капітальний", cap.perKmKop?.let { KFmt.perKm(k, it, t) } ?: "—", when (cap.gap) {
+                addView(tile("Чистий", clean?.let { KFmt.perKm(k, it, cleanUsd) } ?: "—", "їзда, сервіс, обов'язкові"), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(tile("Повний", full?.let { KFmt.perKm(k, it, fullUsd) } ?: "—", "+ аксесуари, кредит"), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(tile("Капітальний", cap.perKmKop?.let { KFmt.perKm(k, it, cap.usdPerKm, cap.noRate) } ?: "—", when (cap.gap) {
                     ua.wristhub.core.kolesa.CapitalGap.NO_ESTIMATE -> "впиши ціну продажу в ⚙"; ua.wristhub.core.kolesa.CapitalGap.FEW_KM -> "після ${Metrics.MIN_KM} км"
                     ua.wristhub.core.kolesa.CapitalGap.SOLD -> "з продажем"; null -> "з купівлею й оцінкою" }), LinearLayout.LayoutParams(0, -2, 1f))
             })
@@ -215,8 +227,8 @@ class KolesaListActivity : Activity() {
             addView(ui.label("Кілометр за останні 12 міс., по місяцях", 15f, ui.muted))
             addView(LinesView(this@KolesaListActivity).apply {
                 months = roll.map { it.month }
-                fun conv(kop: Long?) = kop?.let { if (k.inUsd) KFmt.rate(k, t)?.let { r -> (kop / 100.0 / r).toFloat() } else (kop / 100f) }
-                series = listOf(LinesView.Series(ui.ok, roll.map { conv(it.cleanKop) }), LinesView.Series(ui.accent, roll.map { conv(it.fullKop) }))
+                series = if (k.inUsd) listOf(LinesView.Series(ui.ok, roll.map { it.cleanUsd?.toFloat() }), LinesView.Series(ui.accent, roll.map { it.fullUsd?.toFloat() }))
+                    else listOf(LinesView.Series(ui.ok, roll.map { it.cleanKop?.let { c -> c / 100f } }), LinesView.Series(ui.accent, roll.map { it.fullKop?.let { c -> c / 100f } }))
                 format = { Fmt.dec(it.toDouble(), if (k.inUsd) 3 else 2) }
             }, LinearLayout.LayoutParams(-1, ui.dp(150)).apply { topMargin = ui.dp(6) })
             addView(ui.legend(this@KolesaListActivity, listOf(LegendItem(ui.ok, "чистий"), LegendItem(ui.accent, "повний")),

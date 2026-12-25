@@ -115,7 +115,8 @@ object KForecast {
         var events = 0; var unknown = 0; var undated = 0
         k.ops.filter { it.on && it.vehicleId in ids }.forEach { op ->
             val due = Dues.of(k, op, today); val v = opKop(k, op)
-            val dates = if (due.state == DueState.OVERDUE && due.date == null) listOf(today) else Dues.next(k, op, today, end)
+            // Overdue (by time or by km, even with a later time target): this occurrence is due today, the series goes on after it.
+            val dates = if (due.state == DueState.OVERDUE) listOf(today) + Dues.next(k, op, today, end).drop(1) else Dues.next(k, op, today, end)
             if (due.date == null && due.state != DueState.OVERDUE) { undated++; return@forEach }
             dates.forEachIndexed { i, d -> add(d, v, i == 0 && due.state == DueState.OVERDUE); events++; if (v == null) unknown++ }
         }
