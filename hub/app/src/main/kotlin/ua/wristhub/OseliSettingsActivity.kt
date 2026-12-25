@@ -30,20 +30,24 @@ class OseliSettingsActivity : Activity() {
 
     private fun section(title: String) = ui.settingsCard(title).also { body.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) }) }
 
-    private fun line(into: LinearLayout, text: String, sub: String?, onClick: () -> Unit) = into.addView(LinearLayout(this).apply {
+    private fun row(text: String, sub: String?, onClick: () -> Unit) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(8)); isClickable = true
         addView(ui.label(text, 15f)); sub?.let { addView(ui.label(it, 12.5f, ui.muted)) }
         setOnClickListener { onClick() }
-    })
+    }
+
+    private fun line(into: LinearLayout, text: String, sub: String?, onClick: () -> Unit) = into.addView(row(text, sub, onClick))
 
     private fun show() {
         body.removeAllViews()
         val o = store.load()
         section("Оселі").apply {
-            o.homes.forEach { h ->
-                line(this, h.name + if (h.hidden) " · прихована" else "", OForms.kindName.getValue(h.kind) + " · ${o.types.count { it.homeId == h.id }} типів") {
+            if (o.homes.size > 1) addView(ui.label("Порядок тут — порядок вкладок: довгий натиск і перетягни.", 12.5f, ui.muted))
+            DragRows.add(this@OseliSettingsActivity, ui, this, o.homes.map { it.id }, { id, i -> store.update { ua.wristhub.core.oseli.OOps.moveHome(it, id, i) }; show() }) { i, grab ->
+                val h = o.homes[i]
+                row(h.name + if (h.hidden) " · прихована" else "", OForms.kindName.getValue(h.kind) + " · ${o.types.count { it.homeId == h.id }} типів") {
                     OForms.home(this@OseliSettingsActivity, ui, store, h) { show() }
-                }
+                }.also(grab)
             }
             addView(ui.pill("+ оселя", false, 14f) { OForms.newHome(this@OseliSettingsActivity, ui, store) { id -> store.setHome(id); show() } }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(6) })
         }

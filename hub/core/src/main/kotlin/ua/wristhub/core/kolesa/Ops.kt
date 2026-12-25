@@ -4,6 +4,10 @@ import ua.wristhub.core.money.MoneyInput
 
 /** Changes the screens make. */
 object KOps {
+    /** Vehicle [id] dragged to [index] in the settings list (the tabs follow). */
+    fun moveVehicle(k: Kolesa, id: String, index: Int): Kolesa =
+        ua.wristhub.core.Reorder.moveTo(k.vehicles, k.vehicles.indexOfFirst { it.id == id }, index).let { if (it === k.vehicles) k else k.copy(vehicles = it) }
+
     /** [rec] completes operation [opId]: the record is added, the operation counts from it (a one-off is over). */
     fun done(k: Kolesa, opId: String, rec: Rec): Kolesa {
         val op = k.ops.firstOrNull { it.id == opId } ?: return k

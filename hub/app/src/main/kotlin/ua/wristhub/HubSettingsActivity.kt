@@ -3,7 +3,6 @@ package ua.wristhub
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.view.DragEvent
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
@@ -44,28 +43,12 @@ class HubSettingsActivity : Activity() {
         val order = Lab.order(this)
         card("Застосунки") {
             addView(hint("Порядок тут — порядок на головному екрані: довгий натиск і перетягни. Перемикач — увімкнути чи вимкнути: вимкнений не показується й не працює у фоні. Колба — експериментальний."))
-            order.forEachIndexed { i, key ->
+            DragRows.add(this@HubSettingsActivity, ui, this, order, { k, i -> Lab.setOrder(this@HubSettingsActivity, HubApps.moveTo(Lab.order(this@HubSettingsActivity), k, i)); Shortcuts.refreshLauncher(this@HubSettingsActivity); show() }) { i, grab ->
+                val key = order[i]
                 val a = Lab.apps.getValue(key)
-                fun line() = View(this@HubSettingsActivity).apply { setBackgroundColor(ui.accent); visibility = View.INVISIBLE }
-                val above = line(); val below = line()
-                val slot = LinearLayout(this@HubSettingsActivity).apply { orientation = LinearLayout.VERTICAL }
-                slot.addView(above, LinearLayout.LayoutParams(-1, ui.dp(3)))
-                // An orange line shows where the dragged app lands: above this row when it comes from below, under it when from above.
-                slot.setOnDragListener { _, e ->
-                    val from = order.indexOf(e.localState as? String)
-                    fun mark(on: Boolean) { above.visibility = if (on && from > i) View.VISIBLE else View.INVISIBLE
-                        below.visibility = if (on && from in 0 until i) View.VISIBLE else View.INVISIBLE }
-                    when (e.action) {
-                        DragEvent.ACTION_DRAG_ENTERED -> mark(true)
-                        DragEvent.ACTION_DRAG_EXITED -> mark(false)
-                        DragEvent.ACTION_DRAG_ENDED -> { mark(false); slot.alpha = 1f }
-                        DragEvent.ACTION_DROP -> { mark(false); (e.localState as? String)?.let { k -> Lab.setOrder(this@HubSettingsActivity, HubApps.moveTo(Lab.order(this@HubSettingsActivity), k, i)); Shortcuts.refreshLauncher(this@HubSettingsActivity); show() } }
-                    }
-                    true
-                }
-                slot.addView(LinearLayout(this@HubSettingsActivity).apply {
+                LinearLayout(this@HubSettingsActivity).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(8))
-                    setOnLongClickListener { slot.startDragAndDrop(null, View.DragShadowBuilder(slot), key, 0); slot.alpha = 0.4f; true }
+                    grab(this)
                     addView(android.widget.ImageView(this@HubSettingsActivity).apply { setImageResource(icon(key)) }, LinearLayout.LayoutParams(ui.dp(32), ui.dp(32)).apply { rightMargin = ui.dp(12) })
                     addView(LinearLayout(this@HubSettingsActivity).apply {
                         orientation = LinearLayout.VERTICAL
@@ -76,9 +59,7 @@ class HubSettingsActivity : Activity() {
                         imageTintList = android.content.res.ColorStateList.valueOf(ui.muted)
                     }, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(8) })
                     addView(ui.switch(Lab.on(this@HubSettingsActivity, key)) { on -> Lab.set(this@HubSettingsActivity, key, on); applied(key) })
-                })
-                slot.addView(below, LinearLayout.LayoutParams(-1, ui.dp(3)))
-                addView(slot)
+                }
             }
         }
         card("Резервні копії") {
