@@ -39,7 +39,10 @@ class KoshelGroupActivity : Activity() {
         val t = KoshelStore.today().toString()
         val all = store.entries(k, store.records(k), t)
         val entries = all.filter { it.group == group }
-        val win = KLife.window(t)
+        val period = store.period
+        val win = period.months(t)
+        body.addView(KoshPeriod.bar(this, ui, store, KLife.years(all), all.map { it.month }) { show() })
+        body.addView(ui.label(KoshPeriod.label(period), 12.5f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) })
         val months = win.filter { m -> entries.any { it.month == m } }
         if (months.size >= 2) card("По місяцях") {
             addView(MonthBarsView(this@KoshelGroupActivity).apply {
@@ -51,6 +54,14 @@ class KoshelGroupActivity : Activity() {
         val cats = KLife.byCategory(all, group, win)
         if (cats.isNotEmpty()) card("Категорії · на місяць") {
             cats.entries.sortedByDescending { it.value }.forEach { (c, v) -> addView(ui.label("${KCats.byId(c)?.name ?: c}  ${Fmt.uah(v)}", 14.5f).apply { setPadding(0, ui.dp(4), 0, ui.dp(4)) }) }
+        }
+        val years = KLife.byYear(all) { it.group == group }
+        if (years.size >= 2 || (years.size == 1 && period.kind != ua.wristhub.core.koshel.KPeriod.Kind.YEAR)) card("За роками") {
+            years.forEach { y ->
+                addView(ui.label("${y.year}  ${Fmt.uah(y.total)}  ·  ≈ ${Fmt.uah(y.avg)}/міс · ${y.months} міс", 14.5f, bold = true).apply { setPadding(0, ui.dp(6), 0, 0) })
+                val top = KLife.topTitles(all, (1..12).map { "%d-%02d".format(y.year, it) }, 3) { it.group == group }
+                if (top.isNotEmpty()) addView(ui.label(top.joinToString(" · ") { (n, v) -> "${n.take(28)} ${Fmt.uah(v)}" }, 12.5f, ui.muted))
+            }
         }
         val cur = t.take(7)
         val grew = KLife.grew(all, cur, win).filter { (c, _) -> c.substringBefore('.') == group }.take(5)

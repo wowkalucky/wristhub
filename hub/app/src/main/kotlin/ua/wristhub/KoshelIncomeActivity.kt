@@ -38,14 +38,20 @@ class KoshelIncomeActivity : Activity() {
         if (k.settings.hideIncome) { body.addView(ui.label("Доходи приховано (👁 на головному екрані «Кошелів»).", 15f, ui.muted)); return }
         val t = KoshelStore.today().toString()
         val entries = store.entries(k, store.records(k), t)
-        val win = KLife.window(t)
+        val period = store.period
+        val win = period.months(t)
         val s = KLife.summary(entries, win, t)
+        body.addView(KoshPeriod.bar(this, ui, store, KLife.years(entries), entries.map { it.month }) { show() })
         val byMonth = KIncome.byMonthBySource(entries, win)
         val cur = KIncome.byMonthBySource(entries, listOf(t.take(7)))[t.take(7)]?.values?.sum() ?: 0L
         card("Дохід") {
-            addView(ui.label("середнє за ${s.months} міс з даними", 12.5f, ui.muted))
+            addView(ui.label("${KoshPeriod.label(period)} · середнє за ${s.months} міс з даними", 12.5f, ui.muted))
             addView(ui.label(Fmt.uah(s.incomeAvg) + " на місяць", 22f, ui.ok, bold = true))
-            addView(ui.label("Цей місяць досі: ${Fmt.uah(cur)}", 14f))
+            if (KoshPeriod.hasNow(period, t)) addView(ui.label("Цей місяць досі: ${Fmt.uah(cur)}", 14f))
+        }
+        val years = KIncome.byYear(entries, null)
+        if (years.size >= 2) card("За роками") {
+            years.forEach { y -> addView(ui.label("${y.year}  ${Fmt.uah(y.total)}  ·  ≈ ${Fmt.uah(y.avg)}/міс · ${y.months} міс", 14.5f).apply { setPadding(0, ui.dp(4), 0, ui.dp(4)) }) }
         }
         val ids = (k.sources.filter { !it.hidden }.map { it.id } + "bank").filter { id -> byMonth.values.any { (it[id] ?: 0) > 0 } }
         val color = ids.mapIndexed { i, id -> id to if (id == "bank") Color.parseColor("#8D99AE") else Color.parseColor(PALETTE[i % PALETTE.size]) }.toMap()
@@ -69,7 +75,7 @@ class KoshelIncomeActivity : Activity() {
                 else addView(ui.pill("$line  ›", false, 14f) { KoshelSourceActivity.open(this@KoshelIncomeActivity, id) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
             }
             k.sources.filter { s -> s.id !in ids && !s.hidden }.forEach { s ->
-                addView(ui.pill("${s.name}  — за 12 міс нічого  ›", false, 13f) { KoshelSourceActivity.open(this@KoshelIncomeActivity, s.id) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
+                addView(ui.pill("${s.name}  — за період нічого  ›", false, 13f) { KoshelSourceActivity.open(this@KoshelIncomeActivity, s.id) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
             }
         }
     }

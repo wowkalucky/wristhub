@@ -43,11 +43,14 @@ class KoshelSourceActivity : Activity() {
         if (k.settings.hideIncome) { body.addView(ui.label("Доходи приховано.", 15f, ui.muted)); return }
         val src = k.sources.firstOrNull { it.id == sourceId } ?: return finish()
         val t = KoshelStore.today().toString()
-        val win = KLife.window(t)
-        val st = KIncome.source(k, store.entries(k, store.records(k), t), sourceId, win)
+        val period = store.period
+        val win = period.months(t)
+        val all = store.entries(k, store.records(k), t)
+        val st = KIncome.source(k, all, sourceId, win)
+        body.addView(KoshPeriod.bar(this, ui, store, KLife.years(all), all.map { it.month }) { show() })
         val months = win.filter { st.grossByMonth.containsKey(it) }
         val year = st.grossByMonth.values.sum()
-        card("Нараховано за 12 міс") {
+        card("Нараховано · ${KoshPeriod.label(period)}") {
             addView(ui.label(Fmt.uah(year), 22f, ui.ok, bold = true))
             if (months.isNotEmpty()) addView(ui.label("у середньому ${Fmt.uah(year / months.size)} за місяць з випискою · ${months.size} міс", 13f, ui.muted))
             if (st.noRate > 0) addView(ui.label("Без курсу на дату: ${st.noRate} випис. — не в сумах (онови «Курси»)", 12.5f, ui.warn))
@@ -59,7 +62,7 @@ class KoshelSourceActivity : Activity() {
             }, LinearLayout.LayoutParams(-1, ui.dp(150)))
             addView(ui.label("тис. ₴", 12f, ui.muted))
         }
-        card("Утримано й компенсовано за 12 міс") {
+        card("Утримано й компенсовано · ${KoshPeriod.label(period)}") {
             listOf(LineKind.TAX to "Податки й збори", LineKind.ARMY to "Допомога армії", LineKind.GOOD to "Добрі справи", LineKind.OTHER_DEDUCTION to "Інші утримання").forEach { (kd, n) ->
                 st.deductions[kd]?.takeIf { it > 0 }?.let { addView(line("$n  ${Fmt.uah(it)}")) }
             }
@@ -69,6 +72,10 @@ class KoshelSourceActivity : Activity() {
             addView(line("Дійшло на картки  ${Fmt.uah(st.paidOut)}", ui.muted))
             if (st.bankTaxMonths > 0) addView(ui.label("Податки є і у виписках, і в банку (${st.bankTaxMonths} міс) — якщо це той самий податок, він рахується двічі: познач банківську операцію «не враховувати».", 12.5f, ui.warn))
             if (src.payers.isEmpty()) addView(ui.label("Платників не задано — надходження джерела рахуються доходом удруге. ⚙ → «Джерела доходу».", 12.5f, ui.warn))
+        }
+        val years = KIncome.byYear(all, sourceId)
+        if (years.size >= 2) card("За роками") {
+            years.forEach { y -> addView(line("${y.year}  ${Fmt.uah(y.total)}  ·  ≈ ${Fmt.uah(y.avg)}/міс")) }
         }
         if (st.changes.isNotEmpty()) card("Деталі в часі") {
             val labels = k.statements.filter { it.sourceId == sourceId }.flatMap { it.details }.associate { it.key to (it.label to it.unit) }

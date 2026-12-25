@@ -58,6 +58,11 @@ class KoshelStore(ctx: Context) {
         return { c, d, m -> when (c) { "UAH" -> m; "USD" -> book.on(d, ua.wristhub.core.money.RateSource.NBU)?.first?.let { ua.wristhub.core.money.RateBook.kop(m, it) }; else -> null } }
     }
 
+    /** The period «Кошелі» look at (remembered). */
+    var period: ua.wristhub.core.koshel.KPeriod
+        get() = ua.wristhub.core.koshel.KPeriod.parse(p.getString("period", "12"))
+        set(v) { p.edit().putString("period", v.encode()).apply() }
+
     /** The cost of living's entries with statements priced in hryvnias. */
     fun entries(k: Koshel, records: List<AppRecord> = records(k), today: String = today().toString()) = ua.wristhub.core.koshel.KLife.entries(k, records, today, fx())
 
