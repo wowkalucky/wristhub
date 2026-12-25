@@ -56,7 +56,7 @@ class ClassifyTest {
     @Test fun someoneElsesJarIsCharityOwnJarIsNot() {
         val mine = bop("m", "Поповнення «Моя банка»", mcc = 4829)
         val k = Koshel(ops = listOf(mine, BankOp("p", "a", 0, "2026-11-02", 500000, description = "Виплата банки «Моя банка»", source = Bank.MONO)))
-        assertEquals("gifts.charity", KClassify.category(k, bop("f", "Поповнення «На FPV»", mcc = 4829), null))
+        assertEquals("army.help", KClassify.category(k, bop("f", "Поповнення «На FPV»", mcc = 4829), null))
         assertEquals("people.transfer", KClassify.category(k, mine, null))
     }
 
@@ -74,5 +74,33 @@ class ClassifyTest {
         assertEquals("shopping.all", KClassify.category(Koshel(), bop("a", "AliExpress", bank = "Інтернет-магазини"), null))
         assertEquals("shopping.all", KClassify.category(Koshel(), bop("t", "TEMU.COM", mcc = 5964), null))
         assertEquals("food.household", KClassify.category(Koshel(), bop("n", "NovaPay", bank = "Послуги"), null))
+    }
+
+    @Test fun foreignJarArmyOrGood() {
+        assertEquals("army.help", KClassify.category(Koshel(), bop("a", "Поповнення «Тест-бригада на дрони»", mcc = 4829), null))
+        assertEquals("good.deeds", KClassify.category(Koshel(), bop("g", "Поповнення «Лікування Тест»", mcc = 4829), null))
+    }
+
+    @Test fun foundationKoloIsArmy() {
+        assertEquals("army.help", KClassify.category(Koshel(), bop("k", "KOLO, ID платежу: 1", bank = "Фонди та організації"), null))
+        assertEquals("good.deeds", KClassify.category(Koshel(), bop("t", "Тест-фонд", bank = "Фонди та організації"), null))
+    }
+
+    @Test fun charityGoneGroupsExist() {
+        assertEquals(null, KCats.byId("gifts.charity"))
+        assertEquals("Допомога армії", KCats.groupName("army")); assertEquals("Добрі справи", KCats.groupName("good"))
+        assertEquals("army", KCats.byId("army.help")?.group); assertEquals("good", KCats.byId("good.deeds")?.group)
+    }
+
+    @Test fun militaryWordsAreWholeWords() {
+        for (d in listOf("Поповнення «Притулок для тварин»", "Поповнення «На потреби Марійки»", "Поповнення «Колосок»", "Поповнення «Навколо світу»"))
+            assertEquals("good.deeds", KClassify.category(Koshel(), bop("g", d, mcc = 4829), null), d)
+        for (d in listOf("Поповнення «На РЕБ для бригади»", "Поповнення «Фонд Притули»", "Поповнення «Збір на мавік»", "Поповнення «KOLO»"))
+            assertEquals("army.help", KClassify.category(Koshel(), bop("a", d, mcc = 4829), null), d)
+    }
+
+    @Test fun safetyIsItsOwnGroup() {
+        assertEquals("Безпека", KCats.groupName("safety")); assertEquals("safety", KCats.byId("safety.all")?.group)
+        assertEquals("Безпека", KCats.byId("safety.all")?.name)
     }
 }

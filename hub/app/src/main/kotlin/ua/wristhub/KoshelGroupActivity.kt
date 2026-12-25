@@ -37,7 +37,7 @@ class KoshelGroupActivity : Activity() {
         body.removeAllViews()
         val k = store.load()
         val t = KoshelStore.today().toString()
-        val all = KLife.entries(k, store.records(k), t)
+        val all = store.entries(k, store.records(k), t)
         val entries = all.filter { it.group == group }
         val win = KLife.window(t)
         val months = win.filter { m -> entries.any { it.month == m } }

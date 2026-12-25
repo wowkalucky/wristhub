@@ -8,7 +8,7 @@ object KCats {
         "home" to "Житло", "transport" to "Транспорт", "food" to "Їжа й побут", "health" to "Здоров'я", "kids" to "Діти",
         "clothes" to "Одяг", "comm" to "Зв'язок і підписки", "fun" to "Розваги й кафе", "travel" to "Подорожі",
         "gifts" to "Подарунки", "tax" to "Податки й збори", "renovation" to "Ремонт і облаштування",
-        "cash" to "Готівка", "people" to "Перекази людям", "tech" to "Техніка й гаджети", "shopping" to "Покупки",
+        "cash" to "Готівка", "people" to "Перекази людям", "good" to "Добрі справи", "army" to "Допомога армії", "safety" to "Безпека", "tech" to "Техніка й гаджети", "shopping" to "Покупки",
         "transfer" to "Перекази", "income" to "Доходи", "other" to "Інше",
     )
 
@@ -23,10 +23,10 @@ object KCats {
         c("kids.all", "Діти"), c("clothes.all", "Одяг і взуття"),
         c("comm.mobile", "Мобільний"), c("comm.internet", "Інтернет"), c("comm.subs", "Підписки"),
         c("fun.cafe", "Кафе й ресторани"), c("fun.leisure", "Розваги"),
-        c("travel.all", "Подорожі"), c("gifts.all", "Подарунки"), c("gifts.charity", "Благодійність"), c("tax.all", "Податки й збори"),
+        c("travel.all", "Подорожі"), c("gifts.all", "Подарунки"), c("tax.all", "Податки й збори"),
         c("renovation.all", "Ремонт і облаштування"),
-        c("transfer.own", "Між своїми"), c("cash.withdraw", "Зняття готівки"), c("people.wife", "Дружині"), c("people.parents", "Батькам"), c("people.transfer", "Іншим людям"),
-        c("tech.all", "Техніка й гаджети"), c("shopping.all", "Покупки"),
+        c("transfer.own", "Між своїми"), c("transfer.payout", "Виплата джерела"), c("income.source", "Дохід джерела"), c("cash.withdraw", "Зняття готівки"), c("people.wife", "Дружині"), c("people.parents", "Батькам"), c("people.transfer", "Іншим людям"),
+        c("tech.all", "Техніка й гаджети"), c("good.deeds", "Добрі справи"), c("army.help", "Допомога армії"), c("safety.all", "Безпека"), c("shopping.all", "Покупки"),
         c("income.salary", "Зарплата"), c("income.rent", "Оренда (дохід)"), c("income.other", "Інші доходи"),
         c("other.other", "Інше"),
     )
@@ -76,13 +76,20 @@ object KCats {
         "медичні послуги" to "health.doctors", "краса" to "health.beauty", "інтернет-магазини" to "food.household", "зняття готівки" to "cash.withdraw",
         "книги та канцтовари" to "fun.leisure", "цифрові товари" to "comm.subs", "розваги" to "fun.leisure", "кіно" to "fun.leisure", "азс" to "transport.fuel",
         "авто" to "transport.service", "транспорт" to "transport.public", "поповнення мобільного" to "comm.mobile", "платежі до бюджету" to "tax.all",
-        "фонди та організації" to "gifts.charity", "страхування" to "transport.mandatory", "перекази" to "people.transfer", "зарахування переказу" to "income.other", "зарахування" to "income.other",
+        "фонди та організації" to "good.deeds", "страхування" to "transport.mandatory", "перекази" to "people.transfer", "зарахування переказу" to "income.other", "зарахування" to "income.other",
         "подорожі" to "travel.all", "спорт" to "health.sport", "діти" to "kids.all", "тварини" to "food.household",
     )
 
     /** Marketplaces: a purchase even when paid as a card-to-card transfer. */
     private val MARKETS = listOf("olx", "monoбазар", "мonoбазар", "aliexpress", "temu")
     fun market(s: String): String? = s.lowercase().let { t -> if (MARKETS.any { it in t }) "shopping.all" else null }
+
+    /** Words of military help — a jar, a foundation: «Допомога армії», not «Добрі справи». Whole words or stems, so «притулок»,
+     *  «потреби», «навколо», «фронтенд» stay good deeds. */
+    private val MILITARY = listOf("зсу", "fpv", "дрон\\p{L}*", "реб", "рэб", "бригад\\p{L}*", "батальйон\\p{L}*", "полк(у|ом|ові|и|ів)?", "азов\\p{L}*",
+        "фронт(у|ом|ові)?", "армі[яїюєй]\\p{L}*", "тоннік\\p{L}*", "дробовик\\p{L}*", "мавік\\p{L}*", "mavic", "starlink", "kolo", "коло",
+        "повернись живим", "come back alive", "притул[аиіо]").map { Regex("(?<![\\p{L}\\d])(?:$it)(?![\\p{L}\\d])", RegexOption.IGNORE_CASE) }
+    fun military(text: String): Boolean = MILITARY.any { it.containsMatchIn(text) }
 
     fun fromBank(category: String?): String? = category?.trim()?.lowercase()?.let { BANK[it] }
 

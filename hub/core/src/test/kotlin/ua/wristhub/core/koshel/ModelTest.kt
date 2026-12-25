@@ -25,4 +25,17 @@ class ModelTest {
     }
 
     @Test fun tokenNeverInData() = assertTrue("token" !in KoshelCodec.encode(full).lowercase())
+
+    @Test fun statementsRoundTrip() {
+        val k = Koshel(sources = listOf(IncomeSource("s1", "Тест-компанія", "USD", listOf("Тест ФОП"))),
+            statements = listOf(Statement("2026-11", "s1", "2026-12-18", "2026-11", "USD", 500_000,
+                listOf(StatementLine(LineKind.TAX, "Податок", 25_000), StatementLine(LineKind.COMPENSATION, "Спорт", 3_000, "health.sport")),
+                listOf(Detail("rate", "Ставка", 30.0, "$/год")))))
+        assertEquals(k, KoshelCodec.decode(KoshelCodec.encode(k)))
+    }
+
+    @Test fun oldJsonWithoutSourcesDecodes() {
+        val k = KoshelCodec.decode("""{"version":1,"ops":[]}""")!!
+        assertTrue(k.sources.isEmpty() && k.statements.isEmpty())
+    }
 }

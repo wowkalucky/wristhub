@@ -1,0 +1,99 @@
+package ua.wristhub
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.widget.LinearLayout
+import ua.wristhub.core.koshel.KIncome
+import ua.wristhub.core.koshel.KLife
+import ua.wristhub.core.koshel.LineKind
+import ua.wristhub.core.money.MoneyInput
+
+/** One income source: its gross by month, what was withheld, what reached the cards, details in time, statements. */
+class KoshelSourceActivity : Activity() {
+    private lateinit var ui: Ui
+    private lateinit var store: KoshelStore
+    private lateinit var body: LinearLayout
+    private lateinit var sourceId: String
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (!Lab.guard(this, "koshel")) return
+        ui = Ui(this); window.statusBarColor = ui.bg
+        store = KoshelStore(this)
+        sourceId = intent.getStringExtra(EXTRA) ?: return finish()
+        val name = store.load().sources.firstOrNull { it.id == sourceId }?.name ?: return finish()
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
+        root.addView(ui.header(this, R.mipmap.ic_koshel, name))
+        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(body)
+        setContentView(ui.page(root))
+    }
+
+    override fun onResume() { super.onResume(); if (::body.isInitialized) show() }
+
+    private fun card(title: String, fill: LinearLayout.() -> Unit) = body.addView(ui.cardBox().apply { addView(ui.label(title, 15f, bold = true)); fill() },
+        LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+    private fun line(text: String, color: Int = ui.text) = ui.label(text, 14.5f, color).apply { setPadding(0, ui.dp(3), 0, ui.dp(3)) }
+
+    private fun show() {
+        body.removeAllViews()
+        val k = store.load()
+        if (k.settings.hideIncome) { body.addView(ui.label("Доходи приховано.", 15f, ui.muted)); return }
+        val src = k.sources.firstOrNull { it.id == sourceId } ?: return finish()
+        val t = KoshelStore.today().toString()
+        val win = KLife.window(t)
+        val st = KIncome.source(k, store.entries(k, store.records(k), t), sourceId, win)
+        val months = win.filter { st.grossByMonth.containsKey(it) }
+        val year = st.grossByMonth.values.sum()
+        card("Нараховано за 12 міс") {
+            addView(ui.label(Fmt.uah(year), 22f, ui.ok, bold = true))
+            if (months.isNotEmpty()) addView(ui.label("у середньому ${Fmt.uah(year / months.size)} за місяць з випискою · ${months.size} міс", 13f, ui.muted))
+            if (st.noRate > 0) addView(ui.label("Без курсу на дату: ${st.noRate} випис. — не в сумах (онови «Курси»)", 12.5f, ui.warn))
+        }
+        if (months.size >= 2) card("По місяцях") {
+            addView(MonthBarsView(this@KoshelSourceActivity).apply {
+                money = true
+                bars = months.map { m -> MonthBarsView.Bar(m, listOf(android.graphics.Color.parseColor("#4CC38A") to st.grossByMonth.getValue(m) / 100_000f)) }
+            }, LinearLayout.LayoutParams(-1, ui.dp(150)))
+            addView(ui.label("тис. ₴", 12f, ui.muted))
+        }
+        card("Утримано й компенсовано за 12 міс") {
+            listOf(LineKind.TAX to "Податки й збори", LineKind.ARMY to "Допомога армії", LineKind.GOOD to "Добрі справи", LineKind.OTHER_DEDUCTION to "Інші утримання").forEach { (kd, n) ->
+                st.deductions[kd]?.takeIf { it > 0 }?.let { addView(line("$n  ${Fmt.uah(it)}")) }
+            }
+            if (st.compensations > 0) addView(line("Компенсації (зменшили витрати)  ${Fmt.uah(st.compensations)}", ui.ok))
+            val net = year - st.deductions.values.sum()
+            addView(line("Чистими (нараховано − утримано)  ${Fmt.uah(net)}", ui.text).apply { setPadding(0, ui.dp(8), 0, ui.dp(3)) })
+            addView(line("Дійшло на картки  ${Fmt.uah(st.paidOut)}", ui.muted))
+            if (st.bankTaxMonths > 0) addView(ui.label("Податки є і у виписках, і в банку (${st.bankTaxMonths} міс) — якщо це той самий податок, він рахується двічі: познач банківську операцію «не враховувати».", 12.5f, ui.warn))
+            if (src.payers.isEmpty()) addView(ui.label("Платників не задано — надходження джерела рахуються доходом удруге. ⚙ → «Джерела доходу».", 12.5f, ui.warn))
+        }
+        if (st.changes.isNotEmpty()) card("Деталі в часі") {
+            val labels = k.statements.filter { it.sourceId == sourceId }.flatMap { it.details }.associate { it.key to (it.label to it.unit) }
+            st.changes.forEach { (key, ch) ->
+                val (label, unit) = labels[key] ?: (key to "")
+                addView(ui.label(label + (if (unit.isNotEmpty()) ", $unit" else ""), 14f, bold = true).apply { setPadding(0, ui.dp(8), 0, ui.dp(2)) })
+                val shown = if (ch.size > 12) ch.takeLast(12) else ch
+                if (ch.size > shown.size) addView(ui.label("… ще ${ch.size - shown.size} змін раніше", 12f, ui.muted))
+                shown.forEach { (d, v) -> addView(line("${KFmt.dec(v, if (v % 1.0 == 0.0) 0 else 2)}  з ${Fmt.dm(d)}.${d.take(4)}")) }
+            }
+        }
+        val list = k.statements.filter { it.sourceId == sourceId }.sortedByDescending { it.date }
+        if (list.isNotEmpty()) card("Виписки · ${list.size}") {
+            list.take(24).forEach { s ->
+                val ded = s.lines.filter { it.kind != LineKind.COMPENSATION }.sumOf { it.amount }
+                val cur = if (s.currency == "USD") Fmt.usd(s.gross) else MoneyInput.uah(s.gross) + " " + s.currency
+                addView(line("${Fmt.dm(s.date)}.${s.date.take(4)}${s.period?.let { p -> " · за ${p.substring(5)}.${p.take(4)}" } ?: ""} — $cur" +
+                    if (ded > 0) " · чистими ${if (s.currency == "USD") Fmt.usd(s.gross - ded) else MoneyInput.uah(s.gross - ded)}" else ""))
+            }
+            if (list.size > 24) addView(ui.label("… і ще ${list.size - 24}", 12f, ui.muted))
+        }
+    }
+
+    companion object {
+        private const val EXTRA = "source"
+        fun open(ctx: Context, id: String) = ctx.startActivity(Intent(ctx, KoshelSourceActivity::class.java).putExtra(EXTRA, id))
+    }
+}

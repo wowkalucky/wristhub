@@ -47,10 +47,19 @@ class KoshelStore(ctx: Context) {
 
     /** Dollar-card operations get their hryvnias at НБУ of their day (the banks send only dollars for them). */
     fun load(): Koshel {
-        val k = KoshelCodec.decode(file.read()) ?: return Koshel()
+        val k = ua.wristhub.core.koshel.KMigrate.upgrade(KoshelCodec.decode(file.read()) ?: return Koshel())
         val book by lazy { ua.wristhub.core.money.RateBook(KursyStore(app).read()) }
         return ua.wristhub.core.koshel.KFx.uah(k) { date, cents -> book.on(date, ua.wristhub.core.money.RateSource.NBU)?.first?.let { ua.wristhub.core.money.RateBook.kop(cents, it) } }
     }
+
+    /** Statement currencies → hryvnias: UAH as is, USD at НБУ of the day; others without a rate. */
+    fun fx(): ua.wristhub.core.koshel.Fx {
+        val book = ua.wristhub.core.money.RateBook(KursyStore(app).read())
+        return { c, d, m -> when (c) { "UAH" -> m; "USD" -> book.on(d, ua.wristhub.core.money.RateSource.NBU)?.first?.let { ua.wristhub.core.money.RateBook.kop(m, it) }; else -> null } }
+    }
+
+    /** The cost of living's entries with statements priced in hryvnias. */
+    fun entries(k: Koshel, records: List<AppRecord> = records(k), today: String = today().toString()) = ua.wristhub.core.koshel.KLife.entries(k, records, today, fx())
 
     fun save(k: Koshel): Boolean {
         if (broken) File(app.filesDir, "koshel.json").delete()

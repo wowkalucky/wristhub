@@ -269,7 +269,7 @@ class MainActivity : Activity() {
                     if (k.ops.isEmpty() && k.manual.isEmpty()) "підключи банк або внеси витрату"
                     else {
                         val t = KoshelStore.today().toString()
-                        val s = ua.wristhub.core.koshel.KLife.summary(ua.wristhub.core.koshel.KLife.entries(k, st.records(k), t), ua.wristhub.core.koshel.KLife.window(t), t)
+                        val s = ua.wristhub.core.koshel.KLife.summary(st.entries(k, st.records(k), t), ua.wristhub.core.koshel.KLife.window(t), t)
                         "цей місяць ${Fmt.uah(s.thisMonth)} · середнє ${Fmt.uah(s.avg)}"
                     }
                 } }

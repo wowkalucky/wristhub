@@ -74,6 +74,18 @@ class KoshelSettingsActivity : Activity() {
                 startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), "Виписка Привату (Excel)"), REQ_PRIVAT)
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
         }
+        section("Джерела доходу").apply {
+            addView(ui.label("Роботодавець чи замовник: виписка дає дохід (нараховано), податки, донати й компенсації; його надходження на картки — «виплата джерела», не дохід удруге. Формат файлу — у довідці «?».", 12.5f, ui.muted))
+            k.sources.forEach { src ->
+                val n = k.statements.count { it.sourceId == src.id }
+                addView(ui.pill("${src.name} · ${src.currency} · виписок $n" + (if (src.hidden) " · сховане" else ""), false, 13.5f) { editSource(src.id) },
+                    LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
+            }
+            addView(ui.pill("Імпорт виписок…", k.sources.isEmpty(), 14f) {
+                startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), "Виписки джерела (JSON)"), REQ_INCOME)
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
+        }
         section("Мої рахунки").apply {
             addView(ui.label("Перекази на ці імена й IBAN — між своїми, не витрата. Ім'я з Монобанку додається само.", 12.5f, ui.muted))
             addView(ui.pill("Імена: " + (k.settings.myNames.joinToString(", ").ifEmpty { "—" }), false, 13f) { list("Імена (через кому)", k.settings.myNames) { v -> store.update { x -> x.copy(settings = x.settings.copy(myNames = v)) }; show() } },
@@ -142,6 +154,56 @@ class KoshelSettingsActivity : Activity() {
             .setNegativeButton("Скасувати", null).showStyled()
     }
 
+    private fun importIncome(uris: List<android.net.Uri>) {
+        Thread {
+            val lines = uris.map { uri ->
+                val file = runCatching { contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } }.getOrNull()
+                    ?: uri.lastPathSegment?.substringAfterLast('/') ?: "файл"
+                try {
+                    val text = contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
+                    val f = ua.wristhub.core.koshel.KIncome.parse(text).getOrElse { return@map "$file: ${it.message}" }
+                    var sum: ua.wristhub.core.koshel.ImportSummary? = null
+                    store.update { k -> ua.wristhub.core.koshel.KIncome.merge(k, f) { java.util.UUID.randomUUID().toString().take(8) }.also { sum = it.second }.first }
+                    val r = sum!!
+                    "$file: ${f.sourceName} — нових ${r.added}, замінено ${r.replaced}" + (if (r.sourceCreated) " · нове джерело" else "") +
+                        r.warnings.joinToString("") { "\n   · $it" }
+                } catch (e: Exception) { "$file: не вдалося прочитати (${e.message ?: e.javaClass.simpleName})" }
+            }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Імпорт виписок").setMessage(lines.joinToString("\n"))
+                    .setPositiveButton("Гаразд", null).showStyled()
+                show()
+            }
+        }.start()
+    }
+
+    private fun editSource(id: String) {
+        val src = store.load().sources.firstOrNull { it.id == id } ?: return
+        fun upd(change: (ua.wristhub.core.koshel.IncomeSource) -> ua.wristhub.core.koshel.IncomeSource) {
+            store.update { k -> k.copy(sources = k.sources.map { if (it.id == id) change(it) else it }) }; show()
+        }
+        val items = arrayOf("Назва: ${src.name}", "Валюта: ${src.currency}", "Платники: ${src.payers.joinToString(", ").ifEmpty { "—" }}",
+            if (src.hidden) "Показувати в списках" else "Сховати зі списків", "Видалити джерело з виписками")
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(src.name).setItems(items) { _, w ->
+            when (w) {
+                0 -> { val f = EditText(this).apply { setText(src.name); setTextColor(ui.text) }
+                    AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Назва джерела")
+                        .setView(LinearLayout(this).apply { setPadding(ui.dp(20), 0, ui.dp(20), 0); addView(f, LinearLayout.LayoutParams(-1, -2)) })
+                        .setPositiveButton("Зберегти") { _, _ -> f.text.toString().trim().takeIf { it.isNotEmpty() }?.let { n -> upd { it.copy(name = n) } } }
+                        .setNegativeButton("Скасувати", null).showStyled() }
+                1 -> { val cs = arrayOf("UAH", "USD")
+                    AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Валюта нарахування")
+                        .setItems(cs) { _, i -> upd { it.copy(currency = cs[i]) } }.showStyled() }
+                2 -> list("Платники (через кому): слова з опису надходження", src.payers) { v -> upd { it.copy(payers = v) } }
+                3 -> upd { it.copy(hidden = !it.hidden) }
+                4 -> AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setMessage("Видалити «${src.name}» і всі його виписки? Операції банку лишаться.")
+                    .setPositiveButton("Видалити") { _, _ -> store.update { k -> k.copy(sources = k.sources.filter { it.id != id }, statements = k.statements.filter { it.sourceId != id }) }; show() }
+                    .setNegativeButton("Скасувати", null).showStyled()
+            }
+        }.showStyled()
+    }
+
     private fun importPrivat(uri: android.net.Uri) {
         Thread {
             val msg = try {
@@ -168,8 +230,13 @@ class KoshelSettingsActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_PRIVAT) { if (resultCode == RESULT_OK) data?.data?.let { importPrivat(it) }; return }
+        if (requestCode == REQ_INCOME) {
+            if (resultCode != RESULT_OK || data == null) return
+            val uris = data.clipData?.let { c -> (0 until c.itemCount).map { c.getItemAt(it).uri } } ?: listOfNotNull(data.data)
+            importIncome(uris); return
+        }
         backup?.onResult(requestCode, resultCode, data)?.let { if (it) show() }
     }
 
-    companion object { private const val REQ_CAL = 73; private const val REQ_PRIVAT = 74 }
+    companion object { private const val REQ_CAL = 73; private const val REQ_PRIVAT = 74; private const val REQ_INCOME = 75 }
 }

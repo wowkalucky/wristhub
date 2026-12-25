@@ -6,14 +6,24 @@ import kotlin.math.roundToLong
 
 /** One line of the cost of living: a bank operation (refined by its app record), an unpaired app record or a manual one. */
 data class Entry(val id: String, val month: String, val date: String, val kop: Long, val category: String, val group: String,
-                 val source: String, val capital: Boolean, val transfer: Boolean, val title: String, val ignored: Boolean = false)
+                 val source: String, val capital: Boolean, val transfer: Boolean, val title: String, val ignored: Boolean = false,
+                 val kind: EntryKind = EntryKind.NORMAL, val sourceId: String? = null)
+
+/** NORMAL — as its sign says; REDUCTION — a compensation that lowers its category's spending; PAYOUT — money of an income source
+ * reaching a card (its income is the statement); NO_RATE — a statement line with no rate for its day, left out of every sum. */
+enum class EntryKind { NORMAL, REDUCTION, PAYOUT, NO_RATE }
+
+/** Currency [currency] amount [minor] on [date] → kopiyky; null without a rate. */
+typealias Fx = (currency: String, date: String, minor: Long) -> Long?
 
 /**
  * The cost of living: spending without own transfers, capital and ignored operations, over the 12 full months before
  * the current one; months «with data» — months with any entry. Incomes apart.
  */
 object KLife {
-    fun entries(k: Koshel, records: List<AppRecord>, today: String): List<Entry> {
+    private val UAH_ONLY: Fx = { c, _, m -> if (c == "UAH") m else null }
+
+    fun entries(k: Koshel, records: List<AppRecord>, today: String, fx: Fx = UAH_ONLY): List<Entry> {
         val pairing = KPairs.pair(k, records, today)
         val transfers = KTransfers.ids(k)
         val marks = k.marks.associateBy { it.opId }
@@ -21,10 +31,13 @@ object KLife {
             val linked = pairing.byOp[op.id]
             val cat = KClassify.category(k, op, linked)
             val transfer = op.id in transfers || cat.startsWith("transfer.own")
-            val shown = if (transfer) "transfer.own" else cat
+            val mark = marks[op.id]
+            // Money of an income source reaching a card: its income is the statement, this is only the way it came.
+            val payer = if (op.kop > 0 && mark?.transfer == null && mark?.category == null) KIncome.payer(k, op) else null
+            val shown = if (payer != null) "transfer.payout" else if (transfer) "transfer.own" else cat
             Entry(op.id, op.date.take(7), op.date, op.kop, shown, shown.substringBefore('.'), op.source.name.lowercase(),
-                marks[op.id]?.capital ?: (linked?.capital ?: false), transfer, linked?.title ?: (op.counter?.takeIf { it.isNotBlank() } ?: op.description),
-                marks[op.id]?.ignored == true)
+                mark?.capital ?: (linked?.capital ?: false), transfer || payer != null, linked?.title ?: (op.counter?.takeIf { it.isNotBlank() } ?: op.description),
+                mark?.ignored == true, if (payer != null) EntryKind.PAYOUT else EntryKind.NORMAL, payer?.id)
         }
         // A fund split: parts become entries of their own (capped at the operation), the operation keeps the rest.
         val splits = k.splits.associateBy { it.opId }
@@ -44,34 +57,63 @@ object KLife {
             Entry(r.ref, r.date.take(7), r.date, -r.kop, r.category, r.category.substringBefore('.'), r.app, r.capital, false, r.title)
         }
         val manual = k.manual.map { m -> Entry("manual:${m.id}", m.date.take(7), m.date, m.kop, m.category, m.category.substringBefore('.'), "manual", m.capital, false, m.note.ifEmpty { KCats.byId(m.category)?.name ?: m.category }) }
-        return split + apps + manual
+        return split + apps + manual + statements(k, fx)
+    }
+
+    /** A statement: its gross is income, its deductions are spending in their categories, its compensations lower spending. */
+    private fun statements(k: Koshel, fx: Fx): List<Entry> {
+        val names = k.sources.associate { it.id to it.name }
+        return k.statements.flatMap { st ->
+            val name = names[st.sourceId] ?: "Джерело"
+            val conv = (listOf(st.gross) + st.lines.map { it.amount }).map { fx(st.currency, st.date, it) }
+            val noRate = conv.any { it == null }
+            fun entry(i: String, kop: Long?, cat: String, title: String, kind: EntryKind) = Entry("st:${st.sourceId}:${st.id}$i", st.date.take(7), st.date,
+                if (noRate) 0 else kop!!, cat, cat.substringBefore('.'), "income", false, false, title, false, if (noRate) EntryKind.NO_RATE else kind, st.sourceId)
+            listOf(entry("", conv[0], "income.source", name, EntryKind.NORMAL)) + st.lines.mapIndexed { i, l ->
+                val kop = conv[i + 1]
+                when (l.kind) {
+                    LineKind.COMPENSATION -> entry("~$i", kop, l.category ?: "health.sport", "$name · ${l.label}", EntryKind.REDUCTION)
+                    else -> entry("~$i", kop?.let { -it }, when (l.kind) {
+                        LineKind.TAX -> "tax.all"; LineKind.ARMY -> "army.help"; LineKind.GOOD -> "good.deeds"; else -> l.category ?: "other.other"
+                    }, "$name · ${l.label}", EntryKind.NORMAL)
+                }
+            }
+        }
     }
 
     fun window(today: String): List<String> { val cur = YearMonth.from(LocalDate.parse(today)); return (12L downTo 1L).map { cur.minusMonths(it).toString() } }
 
-    private fun spending(e: Entry) = e.kop < 0 && !e.transfer && !e.capital && !e.ignored && e.group != "income"
-    private fun income(e: Entry) = e.kop > 0 && !e.transfer && !e.capital && !e.ignored
+    private fun spending(e: Entry) = e.kind == EntryKind.NORMAL && e.kop < 0 && !e.transfer && !e.capital && !e.ignored && e.group != "income"
+    private fun income(e: Entry) = e.kind == EntryKind.NORMAL && e.kop > 0 && !e.transfer && !e.capital && !e.ignored
+    /** What an entry adds to spending: a cost, a compensation (negative), else nothing. */
+    private fun cost(e: Entry): Long = when { spending(e) -> -e.kop; e.kind == EntryKind.REDUCTION && !e.ignored -> -e.kop; else -> 0 }
+    private fun data(e: Entry) = e.kind != EntryKind.NO_RATE
+    /** Months «with data» for spending: statements alone do not make a month (bank history may be shorter than statements). */
+    private fun spendData(e: Entry) = data(e) && e.source != "income"
+    private fun net(l: List<Entry>, key: (Entry) -> String): Map<String, Long> =
+        l.filter { cost(it) != 0L }.groupBy(key).mapValues { (_, g) -> g.sumOf(::cost) }.filterValues { it > 0 }
 
     data class Summary(val avg: Long, val thisMonth: Long, val vsAvgPct: Int?, val capitalYear: Long, val incomeAvg: Long, val months: Int)
 
     fun summary(entries: List<Entry>, window: List<String>, today: String): Summary {
-        val inWin = entries.filter { it.month in window && !it.ignored }
-        val months = inWin.map { it.month }.distinct().size
-        val spent = inWin.filter(::spending).sumOf { -it.kop }
-        val avg = if (months == 0) 0 else (spent.toDouble() / months).roundToLong()
+        val inWin = entries.filter { it.month in window && !it.ignored && data(it) }
+        val months = inWin.filter(::spendData).map { it.month }.distinct().size
+        val incomeMonths = inWin.map { it.month }.distinct().size
+        val spent = inWin.sumOf(::cost).coerceAtLeast(0)
+        val avg = if (spent == 0L) 0 else (spent.toDouble() / months.coerceAtLeast(1)).roundToLong()
         val cur = today.take(7)
-        val thisMonth = entries.filter { it.month == cur && spending(it) }.sumOf { -it.kop }
+        val thisMonth = entries.filter { it.month == cur }.sumOf(::cost).coerceAtLeast(0)
         val pct = if (avg > 0) Math.round((thisMonth - avg) * 100.0 / avg).toInt() else null
         val capital = inWin.filter { it.capital && it.kop < 0 && !it.transfer }.sumOf { -it.kop }
-        val incomeAvg = if (months == 0) 0 else (inWin.filter(::income).sumOf { it.kop }.toDouble() / months).roundToLong()
+        val incomeAvg = if (incomeMonths == 0) 0 else (inWin.filter(::income).sumOf { it.kop }.toDouble() / incomeMonths).roundToLong()
         return Summary(avg, thisMonth, pct, capital, incomeAvg, months)
     }
 
     /** Average per month over the months with any data — the same denominator everywhere, so parts add up to the whole. */
     private fun per(entries: List<Entry>, months: List<String>, only: (Entry) -> Boolean = { true }, key: (Entry) -> String): Map<String, Long> {
-        val inWin = entries.filter { it.month in months }
-        val n = inWin.map { it.month }.distinct().size.coerceAtLeast(1)
-        return inWin.filter { spending(it) && only(it) }.groupBy(key).mapValues { (_, l) -> (l.sumOf { -it.kop }.toDouble() / n).roundToLong() }
+        val inWin = entries.filter { it.month in months && data(it) }
+        val n = inWin.filter(::spendData).map { it.month }.distinct().size.coerceAtLeast(1)
+        return net(inWin.filter(only), key).mapValues { (_, v) -> (v.toDouble() / n).roundToLong() }
     }
 
     /** Average per month by group. */
@@ -82,14 +124,14 @@ object KLife {
 
     /** A month's spending by group, for the bars. */
     fun monthGroups(entries: List<Entry>, month: String): Map<String, Long> =
-        entries.filter { it.month == month && spending(it) }.groupBy { it.group }.mapValues { (_, l) -> l.sumOf { -it.kop } }
+        net(entries.filter { it.month == month }) { it.group }
 
     fun biggest(entries: List<Entry>, month: String, n: Int = 10): List<Entry> = entries.filter { it.month == month && spending(it) }.sortedBy { it.kop }.take(n)
 
     /** Categories that cost more in [month] than their average over [months], biggest rise first. */
     fun grew(entries: List<Entry>, month: String, months: List<String>): List<Pair<String, Long>> {
         val avg = per(entries, months - month, key = { it.category })
-        val now = entries.filter { it.month == month && spending(it) }.groupBy { it.category }.mapValues { (_, l) -> l.sumOf { -it.kop } }
+        val now = net(entries.filter { it.month == month }) { it.category }
         return now.map { (c, v) -> c to v - (avg[c] ?: 0) }.filter { it.second > 0 }.sortedByDescending { it.second }
     }
 

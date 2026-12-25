@@ -48,8 +48,9 @@ class KoshelActivity : Activity() {
     private fun card(title: String?, fill: LinearLayout.() -> Unit) = body.addView(ui.cardBox().apply { title?.let { addView(ui.label(it, 15f, bold = true)) }; fill() },
         LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
-    private fun tile(into: LinearLayout, title: String, big: String, small: String?, color: Int = ui.text) = into.addView(LinearLayout(this).apply {
+    private fun tile(into: LinearLayout, title: String, big: String, small: String?, color: Int = ui.text, onTap: (() -> Unit)? = null) = into.addView(LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
+        onTap?.let { tap -> isClickable = true; setOnClickListener { tap() } }
         addView(ui.label(title, 12.5f, ui.muted)); addView(ui.label(big, 20f, color, bold = true)); small?.let { addView(ui.label(it, 12.5f, ui.muted)) }
     }, LinearLayout.LayoutParams(0, -2, 1f))
 
@@ -63,7 +64,7 @@ class KoshelActivity : Activity() {
         eye.contentDescription = if (k.settings.hideIncome) "Показати доходи" else "Сховати доходи"
         val t = today()
         val records = store.records(k)
-        val entries = KLife.entries(k, records, t)
+        val entries = store.entries(k, records, t)
         if (entries.isEmpty()) {
             card(null) {
                 addView(ui.label("Підключи Монобанк (токен) чи імпортуй виписку Привату в ⚙ — операції розкладуться по категоріях самі. Витрати «Коліс», «Будов», «Осель» знайдуть свою пару у виписці. Готівку — «+ вручну».", 15f))
@@ -85,7 +86,8 @@ class KoshelActivity : Activity() {
             val nextMonth = java.time.YearMonth.parse(t.take(7)).plusMonths(1).toString()
             val expected = KPlans.expected(k, t.take(7)).let { cur -> if (cur > 0) "до кінця місяця ≈ ${Fmt.uah(cur)}" else null }
             addView(row({ tile(it, "Капітальні за рік", Fmt.uah(s.capitalYear), "окремо від ціни життя") },
-                { tile(it, "Доходи на місяць", if (k.settings.hideIncome) "•••••" else Fmt.uah(s.incomeAvg), if (k.settings.hideIncome) "приховано" else null, ui.ok) }))
+                { tile(it, "Доходи на місяць", if (k.settings.hideIncome) "•••••" else Fmt.uah(s.incomeAvg), if (k.settings.hideIncome) "приховано" else "джерела ›", ui.ok,
+                    if (k.settings.hideIncome) null else ({ startActivity(Intent(this@KoshelActivity, KoshelIncomeActivity::class.java)) })) }))
             val exp = KPlans.expected(k, nextMonth)
             if (exp > 0 || expected != null) addView(ui.label("Очікувано: " + listOfNotNull(expected, "${OForms.monthName(nextMonth)} ≈ ${Fmt.uah(exp)}".takeIf { exp > 0 }).joinToString(" · "), 13.5f).apply { setPadding(0, ui.dp(4), 0, 0) })
             KLife.coverage(k).filter { (b, n) -> n in 1 until s.months }.forEach { (b, n) ->
@@ -151,7 +153,7 @@ class KoshelActivity : Activity() {
         const val ACTION = "ua.wristhub.KOSHEL"
         private val COLORS = mapOf("home" to "#5B8DEF", "transport" to "#FF7A1A", "food" to "#4CC38A", "health" to "#F25F5C", "kids" to "#FFC940",
             "clothes" to "#C77DFF", "comm" to "#2EC4B6", "fun" to "#E9A6A6", "travel" to "#A3D9A5", "gifts" to "#FFA226", "tax" to "#E0E0E0",
-            "renovation" to "#B08968", "cash" to "#8D99AE", "people" to "#D4A5FF", "tech" to "#E85D9E", "shopping" to "#B8E04A", "other" to "#5C6670")
+            "renovation" to "#B08968", "cash" to "#8D99AE", "people" to "#D4A5FF", "good" to "#FFE66D", "army" to "#4F772D", "safety" to "#9D0208", "tech" to "#E85D9E", "shopping" to "#B8E04A", "other" to "#5C6670")
         fun colorOf(group: String): Int = Color.parseColor(COLORS[group] ?: "#5C6670")
         fun open(ctx: Context) = ctx.startActivity(Intent(ctx, KoshelActivity::class.java))
     }

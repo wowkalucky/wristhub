@@ -56,7 +56,7 @@ class KoshelOpsActivity : Activity() {
         body.removeAllViews()
         val k = store.load()
         val t = KoshelStore.today().toString()
-        if (recompute || cache == null) { val records = store.records(k); cache = KLife.entries(k, records, t) to KPairs.pair(k, records, t).byOp }
+        if (recompute || cache == null) { val records = store.records(k); cache = store.entries(k, records, t) to KPairs.pair(k, records, t).byOp }
         val (all, pairs) = cache!!
         val months = all.map { it.month }.distinct().sortedDescending()
         body.addView(android.widget.HorizontalScrollView(this).apply {

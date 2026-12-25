@@ -21,9 +21,28 @@ data class Koshel(
     val accounts: List<Account> = emptyList(),
     val settings: KSettings = KSettings(),
     val usd: Boolean? = null,
+    /** Where income comes from (an employer, a client) and its statements: the gross, what was withheld, details. */
+    val sources: List<IncomeSource> = emptyList(),
+    val statements: List<Statement> = emptyList(),
 )
 
 enum class Bank { MONO, PRIVAT, CASH }
+
+/** What a statement line does: withheld as a tax, a donation to the army, a good deed, another deduction — or a compensation that lowers spending. */
+@Serializable enum class LineKind { TAX, ARMY, GOOD, COMPENSATION, OTHER_DEDUCTION }
+
+/** [amount] > 0 in the statement's minor units; [kind] gives the sign. [category] — for OTHER_DEDUCTION and COMPENSATION. */
+@Serializable data class StatementLine(val kind: LineKind, val label: String, val amount: Long, val category: String? = null)
+
+/** Any number of a statement worth following in time (an hourly rate, hours worked). */
+@Serializable data class Detail(val key: String, val label: String, val value: Double, val unit: String = "")
+
+/** An income source; [payers] — words that mark its payouts in a bank statement (they are not income: the statement is). */
+@Serializable data class IncomeSource(val id: String, val name: String, val currency: String = "UAH", val payers: List<String> = emptyList(), val hidden: Boolean = false)
+
+/** One accrual of a source: [date] — its month in «Кошелі»; [period] — the month it is for; [gross] in minor units of [currency]. */
+@Serializable data class Statement(val id: String, val sourceId: String, val date: String, val period: String? = null, val currency: String,
+    val gross: Long, val lines: List<StatementLine> = emptyList(), val details: List<Detail> = emptyList(), val note: String = "")
 enum class PlanKind { MONTHLY, EVERY_N, ONCE }
 
 @Serializable

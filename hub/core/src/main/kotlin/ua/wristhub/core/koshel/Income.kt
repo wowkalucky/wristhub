@@ -1,0 +1,122 @@
+package ua.wristhub.core.koshel
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
+
+/** A parsed «wristhub-income» file: one source and its statements (their sourceId is filled in on merge). */
+data class ImportFile(val sourceName: String, val currency: String, val payers: List<String>, val statements: List<Statement>, val warnings: List<String>)
+/** A source over [months]: gross by month, what was withheld by kind, compensations, what reached cards; details over all time. */
+data class SourceStats(val grossByMonth: Map<String, Long>, val deductions: Map<LineKind, Long>, val compensations: Long, val paidOut: Long, val noRate: Int,
+                       val details: Map<String, List<Pair<String, Double>>>, val changes: Map<String, List<Pair<String, Double>>>, val bankTaxMonths: Int = 0)
+data class ImportSummary(val added: Int, val replaced: Int, val sourceCreated: Boolean, val warnings: List<String>)
+
+/**
+ * Income sources: statements in a universal JSON format (docs/income-format.md), merged without duplicates — a statement is
+ * (source, id); the id falls back to the period, then the date.
+ */
+object KIncome {
+    const val FORMAT = "wristhub-income"
+    /** Hryvnias as they are, dollars at НБУ — the rates «Курси» keep. */
+    val CURRENCIES = setOf("UAH", "USD")
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+    private fun JsonObject.long(k: String) = (this[k] as? JsonPrimitive)?.longOrNull
+
+    fun parse(text: String): Result<ImportFile> = runCatching {
+        val root = try { json.parseToJsonElement(text).jsonObject } catch (e: Exception) { error("це не JSON") }
+        require(root.str("format") == FORMAT) { "не той формат: чекаю «$FORMAT»" }
+        require(((root["version"] as? JsonPrimitive)?.intOrNull ?: 0) == 1) { "невідома версія формату" }
+        val src = root["source"] as? JsonObject ?: error("немає «source»")
+        val name = src.str("name")?.trim()?.takeIf { it.isNotEmpty() } ?: error("у джерела немає назви")
+        val currency = (src.str("currency") ?: "UAH").uppercase()
+        require(currency in CURRENCIES) { "валюта «$currency» не підтримується — лише UAH або USD" }
+        val payers = (src["payers"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content?.trim()?.takeIf { p -> p.isNotEmpty() } } ?: emptyList()
+        val warnings = mutableListOf<String>()
+        val sts = (root["statements"] as? JsonArray ?: error("немає «statements»")).mapIndexed { i, el ->
+            val o = el as? JsonObject ?: error("виписка ${i + 1}: не об'єкт")
+            val date = o.str("date")?.takeIf { Regex("""\d{4}-\d{2}-\d{2}""").matches(it) } ?: error("виписка ${i + 1}: дата має бути РРРР-ММ-ДД")
+            val period = o.str("period")?.takeIf { Regex("""\d{4}-\d{2}""").matches(it) }
+            val gross = o.long("gross") ?: error("виписка ${i + 1}: немає «gross»")
+            require(gross >= 0) { "виписка ${i + 1}: «gross» від'ємний" }
+            val lines = (o["lines"] as? JsonArray)?.mapIndexed { j, le ->
+                val l = le.jsonObject
+                val amount = l.long("amount") ?: error("виписка ${i + 1}, рядок ${j + 1}: немає «amount»")
+                require(amount > 0) { "виписка ${i + 1}, рядок ${j + 1}: «amount» має бути більше нуля" }
+                val kind = when (l.str("kind")?.lowercase()) {
+                    "tax" -> LineKind.TAX; "army" -> LineKind.ARMY; "good" -> LineKind.GOOD; "compensation" -> LineKind.COMPENSATION
+                    "other" -> LineKind.OTHER_DEDUCTION
+                    else -> { warnings += "виписка ${i + 1}: невідомий вид «${l.str("kind")}» — як «інше утримання»"; LineKind.OTHER_DEDUCTION }
+                }
+                StatementLine(kind, l.str("label") ?: "", amount, l.str("category"))
+            } ?: emptyList()
+            val details = (o["details"] as? JsonArray)?.mapNotNull { de ->
+                val d = de.jsonObject; val v = (d["value"] as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
+                val key = d.str("key") ?: return@mapNotNull null
+                Detail(key, d.str("label") ?: key, v, d.str("unit") ?: "")
+            } ?: emptyList()
+            val cur = (o.str("currency") ?: currency).uppercase()
+            require(cur in CURRENCIES) { "виписка ${i + 1}: валюта «$cur» не підтримується — лише UAH або USD" }
+            Statement(o.str("id")?.takeIf { it.isNotBlank() } ?: period ?: date, "", date, period, cur,
+                gross, lines, details, o.str("note") ?: "")
+        }
+        ImportFile(name, currency, payers, sts, warnings)
+    }
+
+    /** The source whose payer words are in the operation's description or counterparty (case aside); the first that fits. */
+    fun payer(k: Koshel, op: BankOp): IncomeSource? {
+        if (k.sources.isEmpty()) return null
+        val t = (op.description + " " + (op.counter ?: "")).lowercase()
+        // Only from the source's first statement on: earlier money has no statement, so it stays income.
+        return k.sources.firstOrNull { s -> s.payers.any { it.isNotBlank() && it.lowercase() in t } &&
+            k.statements.filter { it.sourceId == s.id }.minOfOrNull { it.date.take(7) }?.let { op.date.take(7) >= it } == true }
+    }
+
+    fun merge(k: Koshel, f: ImportFile, newId: () -> String): Pair<Koshel, ImportSummary> {
+        val existing = k.sources.firstOrNull { it.name.equals(f.sourceName, ignoreCase = true) }
+        val src = existing?.let { s -> s.copy(payers = s.payers + f.payers.filter { p -> s.payers.none { it.equals(p, ignoreCase = true) } }) }
+            ?: IncomeSource(newId(), f.sourceName, f.currency, f.payers.distinctBy { it.lowercase() })
+        val sources = if (existing == null) k.sources + src else k.sources.map { if (it.id == src.id) src else it }
+        var added = 0; var replaced = 0
+        val statements = k.statements.toMutableList()
+        for (s in f.statements.map { it.copy(sourceId = src.id) }) {
+            val i = statements.indexOfFirst { it.sourceId == s.sourceId && it.id == s.id }
+            if (i >= 0) { statements[i] = s; replaced++ } else { statements += s; added++ }
+        }
+        return k.copy(sources = sources, statements = statements.sortedBy { it.date }) to ImportSummary(added, replaced, existing == null, f.warnings)
+    }
+
+    /** month → source id («bank» for income not from a source) → kopiyky. */
+    fun byMonthBySource(entries: List<Entry>, months: List<String>): Map<String, Map<String, Long>> =
+        entries.filter { it.month in months && it.kind == EntryKind.NORMAL && it.kop > 0 && !it.transfer && !it.capital && !it.ignored }
+            .groupBy { it.month }.mapValues { (_, l) -> l.groupBy { if (it.category == "income.source") it.sourceId ?: "bank" else "bank" }.mapValues { (_, g) -> g.sumOf { it.kop } } }
+
+    fun source(k: Koshel, entries: List<Entry>, sourceId: String, months: List<String>): SourceStats {
+        val mine = entries.filter { it.sourceId == sourceId && it.month in months && !it.ignored }
+        val st = mine.filter { it.id.startsWith("st:") && it.kind != EntryKind.NO_RATE }
+        val gross = st.filter { it.category == "income.source" }.groupBy { it.month }.mapValues { (_, l) -> l.sumOf { it.kop } }
+        val ded = st.filter { it.kind == EntryKind.NORMAL && it.kop < 0 }.groupBy {
+            when (it.category) { "tax.all" -> LineKind.TAX; "army.help" -> LineKind.ARMY; "good.deeds" -> LineKind.GOOD; else -> LineKind.OTHER_DEDUCTION }
+        }.mapValues { (_, l) -> -l.sumOf { it.kop } }
+        val comp = st.filter { it.kind == EntryKind.REDUCTION }.sumOf { it.kop }
+        val paid = mine.filter { it.kind == EntryKind.PAYOUT }.sumOf { it.kop }
+        val noRate = mine.filter { it.kind == EntryKind.NO_RATE }.map { it.id.substringBefore('~') }.distinct().size
+        val series = k.statements.filter { it.sourceId == sourceId }.sortedBy { it.date }
+            .flatMap { s -> s.details.map { d -> d.key to (s.date to d.value) } }.groupBy({ it.first }, { it.second })
+        val changes = series.mapValues { (_, l) -> l.filterIndexed { i, p -> i == 0 || p.second != l[i - 1].second } }
+        val taxMonths = st.filter { it.category == "tax.all" }.map { it.month }.toSet()
+        // Only what looks like a tax on income (single tax, ESV, military levy — words or budget codes): land, property, fees, fines never
+        // duplicate a statement.
+        val incomeTax = Regex("""єдин\p{L}* податок|єсв|військов\p{L}* збір|18050\d{3}|71040\d{3}|11011\d{3}|yedynyi|single tax""", RegexOption.IGNORE_CASE)
+        val bankTax = entries.filter { it.month in taxMonths && it.category == "tax.all" && it.source != "income" && it.kind == EntryKind.NORMAL && it.kop < 0 && !it.ignored &&
+            incomeTax.containsMatchIn(it.title) }.map { it.month }.distinct().size
+        return SourceStats(gross, ded, comp, paid, noRate, series, changes, bankTax)
+    }
+}
