@@ -19,7 +19,7 @@ object Metrics {
     private fun owned(k: Kolesa, vehicleId: String?) =
         k.vehicles.filter { if (vehicleId == null) !it.sold else it.id == vehicleId }.map { it.id }.toSet()
 
-    private fun sum(k: Kolesa, recs: List<Rec>): SumUsd {
+    internal fun sum(k: Kolesa, recs: List<Rec>): SumUsd {
         val book = RateBook(k.rates)
         val us = recs.map { book.usd(it.date, it.kop, it.usdCents, k.mainRate) }
         return SumUsd(recs.sumOf { it.kop }, us.sumOf { it?.cents ?: 0 }, us.count { it == null })
@@ -79,7 +79,7 @@ object Metrics {
     private fun round1(x: Double) = Math.round(x * 10) / 10.0
 
     /** A ₴/$ pair on its own date: typed $ wins, the other side from the day's rate. */
-    private fun pair(k: Kolesa, date: String?, kop: Long?, usdCents: Long?): SumUsd {
+    internal fun pair(k: Kolesa, date: String?, kop: Long?, usdCents: Long?): SumUsd {
         if (kop == null && usdCents == null) return SumUsd(0, 0, 0)
         val rate = date?.let { RateBook(k.rates).on(it, k.mainRate)?.first }
         val uah = kop ?: rate?.let { RateBook.kop(usdCents!!, it) }
@@ -87,8 +87,8 @@ object Metrics {
         return SumUsd(uah ?: 0, usd ?: 0, if (uah == null || usd == null) 1 else 0)
     }
 
-    private operator fun SumUsd.plus(o: SumUsd) = SumUsd(kop + o.kop, usdCents + o.usdCents, noRate + o.noRate)
-    private operator fun SumUsd.minus(o: SumUsd) = SumUsd(kop - o.kop, usdCents - o.usdCents, noRate + o.noRate)
+    internal operator fun SumUsd.plus(o: SumUsd) = SumUsd(kop + o.kop, usdCents + o.usdCents, noRate + o.noRate)
+    internal operator fun SumUsd.minus(o: SumUsd) = SumUsd(kop - o.kop, usdCents - o.usdCents, noRate + o.noRate)
 
     fun ownership(k: Kolesa, vehicleId: String): Ownership? {
         val v = k.vehicles.firstOrNull { it.id == vehicleId && it.sold } ?: return null
