@@ -2,6 +2,10 @@ package ua.wristhub.core.oseli
 
 /** Changes of «Оселі» data; each returns the new state. */
 object OOps {
+    /** Home [id] dragged to [index] in the settings list (the tabs follow). */
+    fun moveHome(o: Oseli, id: String, index: Int): Oseli =
+        ua.wristhub.core.Reorder.moveTo(o.homes, o.homes.indexOfFirst { it.id == id }, index).let { if (it === o.homes) o else o.copy(homes = it) }
+
     fun addHome(o: Oseli, name: String, kind: Kind, newId: () -> String): Oseli {
         val h = Home(newId(), name.trim(), kind)
         return o.copy(homes = o.homes + h, types = o.types + OTemplates.types(h.id, kind, newId))

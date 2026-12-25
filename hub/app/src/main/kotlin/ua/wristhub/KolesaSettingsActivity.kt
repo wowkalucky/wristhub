@@ -37,8 +37,10 @@ class KolesaSettingsActivity : Activity() {
         val k = store.load()
 
         section("Транспорт").apply {
-            k.vehicles.forEach { v ->
-                addView(LinearLayout(this@KolesaSettingsActivity).apply {
+            if (k.vehicles.size > 1) addView(ui.label("Порядок тут — порядок вкладок: довгий натиск і перетягни.", 12.5f, ui.muted))
+            DragRows.add(this@KolesaSettingsActivity, ui, this, k.vehicles.map { it.id }, { id, i -> store.update { ua.wristhub.core.kolesa.KOps.moveVehicle(it, id, i) }; show() }) { i, grab ->
+                val v = k.vehicles[i]
+                LinearLayout(this@KolesaSettingsActivity).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(4))
                     addView(LinearLayout(this@KolesaSettingsActivity).apply {
                         orientation = LinearLayout.VERTICAL
@@ -46,9 +48,10 @@ class KolesaSettingsActivity : Activity() {
                         addView(ui.label(listOfNotNull(KFmt.kindName[v.kind], v.fuel?.let { KFmt.fuelName[it] }, v.boughtOn?.let { "з ${KFmt.dmy(it)}" },
                             v.soldOn?.let { "продано ${KFmt.dmy(it)}" }, "прихований".takeIf { v.hidden }).joinToString(" · "), 12.5f, ui.muted))
                         setOnClickListener { KForms.vehicle(this@KolesaSettingsActivity, ui, store, v, { show() }) }
+                        grab(this)
                     }, LinearLayout.LayoutParams(0, -2, 1f))
                     addView(ui.pill(if (v.sold) "Продано" else "Продаж…", false, 13f) { KForms.sell(this@KolesaSettingsActivity, ui, store, v) { show() } })
-                })
+                }
             }
             addView(ui.pill("+ транспорт", true, 14f) {
                 KForms.vehicle(this@KolesaSettingsActivity, ui, store, null, { show() }) { id -> store.setVehicle(id); KForms.templates(this@KolesaSettingsActivity, store, id) { show() } }
