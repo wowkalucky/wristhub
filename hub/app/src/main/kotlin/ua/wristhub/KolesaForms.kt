@@ -121,11 +121,13 @@ object KForms {
      * A record: refuel, charge, service, fine… [opId] — completing a planned operation (its reference moves);
      * [catHint] — the category to start with. A km below an earlier reading is shown and needs a second «Зберегти».
      */
-    fun record(a: Activity, ui: Ui, store: KolesaStore, rec: Rec?, vehicleId: String, catHint: String?, opId: String? = null, done: () -> Unit) {
+    /** [prefill]: a new record's fields given beforehand (from a «Кошелі» operation); [saved] gets the record once stored. */
+    fun record(a: Activity, ui: Ui, store: KolesaStore, rec: Rec?, vehicleId: String, catHint: String?, opId: String? = null,
+               prefill: Rec? = null, saved: (Rec) -> Unit = {}, done: () -> Unit) {
         val k = store.load()
         val v = k.vehicles.first { it.id == vehicleId }
         val today = KolesaStore.today().toString()
-        val start = rec ?: opId?.let { KOps.prefill(k, it, today) }
+        val start = rec ?: prefill ?: opId?.let { KOps.prefill(k, it, today) }
         var date = start?.date ?: today
         var cat = start?.catId ?: catHint ?: KDefaults.visible(k, v).first().id
         var deal = start?.dealId
@@ -280,7 +282,7 @@ object KForms {
             val q = num(qty.text.toString())?.takeIf { fuelRow.visibility == View.VISIBLE && it > 0 }
             val nr = Rec(rec?.id ?: newId(), vehicleId, date, am.kop, am.usdCents, cat, kmV, q, place.text.toString().trim(), note.text.toString().trim(), deal, rec?.opId)
             store.update { cur -> if (opId != null) KOps.done(cur, opId, nr) else KOps.saveRecord(cur, nr.copy(opPrevDate = rec?.opPrevDate, opPrevKm = rec?.opPrevKm)) }
-            d.dismiss(); done()
+            saved(nr); d.dismiss(); done()
         }
     }
 
@@ -443,6 +445,11 @@ object KForms {
         caption(ui, box, "Пробіг при купівлі, км")
         val (kmView, kmValue) = ui.odometerWheels(a, veh?.buyKm ?: 0L, null, "км") { v -> if (v == 0L) "не вказано" else KFmt.km(v) }
         box.addView(kmView)
+        // The estimate: what it would sell for now — the capital kilometre of a vehicle still owned.
+        val est = if (veh?.sold == true) null else {
+            caption(ui, box, "Орієнтовна ціна продажу зараз" + (veh?.estOn?.let { " · оцінка від ${KFmt.dmy(it)}" } ?: ""))
+            BuildsForms.twin(a, ui, box, "₴ або $ — для капітального кілометра", veh?.estKop, veh?.estUsdCents, usd = true)
+        }
         var hidden = veh?.hidden ?: false
         if (veh != null) box.addView(LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0)
@@ -463,9 +470,12 @@ object KForms {
             if (n.isEmpty()) { name.apply { error = "назва"; requestFocus() }; return@setOnClickListener }
             val price = MoneyInput.oneCurrency(uah.text.toString(), usd.text.toString())
             if (price == null) { usd.apply { error = "або гривні, або долари"; requestFocus() }; return@setOnClickListener }
+            val estimate = est?.let { (eu, ed) -> MoneyInput.oneCurrency(eu.text.toString(), ed.text.toString()) ?: run { ed.apply { error = "або гривні, або долари"; requestFocus() }; return@setOnClickListener } }
             val f = fuel.takeIf { kind == Kind.ICE || kind == Kind.HYBRID }
             val nv = (veh ?: Vehicle(newId(), n, kind)).copy(name = n, kind = kind, fuel = f, hidden = hidden, boughtOn = bought,
-                buyKop = price.kop, buyUsdCents = price.usdCents, buyKm = kmValue().takeIf { it > 0 })
+                buyKop = price.kop, buyUsdCents = price.usdCents, buyKm = kmValue().takeIf { it > 0 }).let { x ->
+                    if (estimate == null || (estimate.kop == x.estKop && estimate.usdCents == x.estUsdCents)) x
+                    else x.copy(estKop = estimate.kop, estUsdCents = estimate.usdCents, estOn = if (estimate.kop == null && estimate.usdCents == null) null else KolesaStore.today().toString()) }
             store.update { it.copy(vehicles = if (veh == null) it.vehicles + nv else it.vehicles.map { x -> if (x.id == nv.id) nv else x }) }
             d.dismiss(); done()
             if (veh == null) onNew(nv.id)

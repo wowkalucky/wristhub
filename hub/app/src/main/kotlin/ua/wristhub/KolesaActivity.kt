@@ -101,13 +101,7 @@ class KolesaActivity : Activity() {
 
     private fun row(vararg views: (LinearLayout) -> Unit) = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(6), 0, ui.dp(6)); views.forEach { it(this) } }
 
-    private val groupColor = mapOf(Group.USE to Color.parseColor("#4CC9F0"), Group.SERVICE to Color.parseColor("#FF7A1A"),
-        Group.MANDATORY to Color.parseColor("#B388FF"), Group.OWNERSHIP to Color.parseColor("#8D99A6"))
-    private val capitalColor = Color.parseColor("#5B8DEF")
-
-    /** Capital can be counted: a vehicle still owned with a purchase or «Купівля» records. */
-    private fun hasCapital(k: Kolesa, id: String?) = k.vehicles.filter { !it.sold && (id == null || it.id == id) }.any { v ->
-        v.buyKop != null || v.buyUsdCents != null || k.records.any { it.vehicleId == v.id && it.catId == "buy" } }
+    private fun hasCapital(k: Kolesa, id: String?) = KCharts.hasCapital(k, id)
 
     /** ₴ | $ and «капітальні» under the tabs. */
     private fun switches(k: Kolesa, id: String?, sold: Boolean) {
@@ -183,36 +177,9 @@ class KolesaActivity : Activity() {
         })
     }
 
-    /** The fact chart: whole history by group (capital its own colour), clipped where one month dwarfs the rest. */
-    fun factChart(k: Kolesa, id: String?, onTap: (String) -> Unit): android.view.View? {
-        val withCap = k.withCapital && hasCapital(k, id)
-        val ms = KFact.months(k, id, today(), withCap)
-        if (ms.isEmpty()) return null
-        val clip = KFact.clipAt(ms.map { if (k.inUsd) it.total.usdCents else it.total.kop })
-        val clipped = ArrayList<String>()
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        box.addView(MonthBarsView(this).apply {
-            money = true; highlight = today().substring(0, 7); yearLabels = ms.size > 24
-            bars = ms.map { m ->
-                val parts = Group.values().mapNotNull { g -> m.groups[g]?.let { groupColor.getValue(g) to KFmt.chart(k, it) } } +
-                    listOfNotNull((capitalColor to KFmt.chart(k, m.capital)).takeIf { it.second > 0f })
-                val total = parts.sumOf { it.second.toDouble() }.toFloat()
-                val cap = clip?.let { KFmt.chartMinor(k, it) }
-                if (cap != null && total > cap) { clipped += "${MonthBarsPainter.label(m.month)}: ${KFmt.money(k, m.total)}"; MonthBarsView.Bar(m.month, parts.map { it.first to it.second * cap / total }) }
-                else MonthBarsView.Bar(m.month, parts)
-            }
-            this.onTap = onTap
-        }, LinearLayout.LayoutParams(-1, ui.dp(170)).apply { topMargin = ui.dp(6) })
-        val present = Group.values().filter { g -> ms.any { it.groups[g] != null } }
-        box.addView(ui.legend(this, present.map { LegendItem(groupColor.getValue(it), KDefaults.groupName.getValue(it).lowercase()) } +
-            listOfNotNull(LegendItem(capitalColor, "капітальні").takeIf { ms.any { it.capital.kop != 0L || it.capital.usdCents != 0L } }),
-            notes = clipped.map { "$it — стовпчик обрізано" } + listOf(KFmt.unit(k))))
-        return box
-    }
-
     private fun factCard(k: Kolesa, id: String?) {
         val h = KFact.header(k, id, today())
-        val chart = factChart(k, id) { m -> KolesaListActivity.open(this, KolesaListActivity.RECORDS, id ?: return@factChart, m) }
+        val chart = KCharts.fact(this, ui, k, id, today()) { m -> if (id != null) KolesaListActivity.open(this, KolesaListActivity.RECORDS, id, m) }
         body.addView(ui.cardBox().apply {
             addView(LinearLayout(this@KolesaActivity).apply {
                 orientation = LinearLayout.VERTICAL
