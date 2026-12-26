@@ -223,6 +223,9 @@ class BuildsSettingsActivity : Activity() {
         if (ua.wristhub.core.builds.Dual.on(store.load())) v.addView(localB, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
         // Hidden, not dropped: the values stay in the fields and are saved back unchanged.
         if (store.load().hideBudget) { budget.visibility = android.view.View.GONE; reserve.visibility = android.view.View.GONE }
+        // The estimate: what the object would sell for now, even while it is being built — part of «Статки» in «Кошелі».
+        v.addView(ui.label("Орієнтовна ринкова ціна" + (o.estOn?.let { " · оцінка від ${it.substring(8, 10)}.${it.substring(5, 7)}.${it.substring(0, 4)}" } ?: ""), 12f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
+        val (estU, estD) = BuildsForms.twin(this, ui, v, "₴ або $ — для «Статків»", o.estKop, o.estUsdCents, usd = true)
         v.addView(ui.label("Приміщення: по рядку «назва площа» (напр. «Кухня 15,2»)", 12f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
         val rooms = field("", o.rooms.joinToString("\n") { it.name + (it.areaM2?.let { a -> " " + "%.1f".format(a).replace('.', ',') } ?: "") },
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply { minLines = 3 }
@@ -233,7 +236,10 @@ class BuildsSettingsActivity : Activity() {
                 val n = name.text.toString().trim().ifBlank { return@setPositiveButton }
                 val parsed = Input.rooms(rooms.text.toString(), o.rooms) { BuildsExpensesActivity.newId() }
                 val no = o.copy(name = n, areaM2 = area.text.toString().replace(',', '.').toDoubleOrNull(),
-                    budgetKop = Input.money(budget.text.toString()), reserveKop = Input.money(reserve.text.toString()), rooms = parsed, localRate = local)
+                    budgetKop = Input.money(budget.text.toString()), reserveKop = Input.money(reserve.text.toString()), rooms = parsed, localRate = local).let { x ->
+                        val e = ua.wristhub.core.money.MoneyInput.oneCurrency(estU.text.toString(), estD.text.toString())
+                        if (e == null || (e.kop == o.estKop && e.usdCents == o.estUsdCents)) x
+                        else x.copy(estKop = e.kop, estUsdCents = e.usdCents, estOn = if (e.kop == null && e.usdCents == null) null else BuildsStore.today().toString()) }
                 store.update { r -> r.copy(objects = if (r.objects.any { it.id == no.id }) r.objects.map { if (it.id == no.id) no.copy(hidden = it.hidden) else it } else r.objects + no,
                     stages = r.stages.map { s -> if (s.objId == no.id) s.copy(roomIds = s.roomIds.filter { id -> parsed.any { it.id == id } }) else s }).let { x -> if (o0 == null) PlanOps.standardStages(x, no.id) { BuildsExpensesActivity.newId() } else x } }  // a new object starts with the standard stages
                 show()

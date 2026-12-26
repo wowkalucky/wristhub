@@ -244,6 +244,11 @@ object OForms {
         val resB = BuildsForms.wide(ui, box); val capB = BuildsForms.wide(ui, box)
         val sinceB = BuildsForms.wide(ui, box); val untilB = BuildsForms.wide(ui, box)
         val hide = CheckBox(a).apply { text = "приховати (не показувати й не рахувати)"; isChecked = h.hidden; setTextColor(ui.text) }.also { box.addView(it) }
+        // The estimate: what it would sell for now — part of «Статки» in «Кошелі» (a rented home has none).
+        val est = if (h.kind == Kind.RENTED) null else {
+            box.addView(ui.label("Орієнтовна ринкова ціна" + (h.estOn?.let { " · оцінка від ${Fmt.dmy(it)}" } ?: ""), 12.5f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) })
+            BuildsForms.twin(a, ui, box, "₴ або $ — для «Статків»", h.estKop, h.estUsdCents, usd = true)
+        }
         fun show() {
             resB.text = "Мешканці: " + (residents.joinToString { "${it.count} з ${monthShort(it.from)}" }.ifEmpty { "1 (не задано)" })
             capB.text = "Капітальні: " + (capital.takeIf { it.isNotEmpty() }?.let { Fmt.uah(it.sumOf { c -> c.kop }) + " · ${it.size} зап." } ?: "—")
@@ -274,7 +279,11 @@ object OForms {
         show()
         dlg(a).setTitle("Оселя").setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Зберегти") { _, _ ->
-                store.update { OOps.saveHome(it, h.copy(name = name.text.toString().trim().ifEmpty { h.name }, residents = residents, capital = capital, since = since, until = until, hidden = hide.isChecked)) }
+                val e = est?.let { (u, d) -> ua.wristhub.core.money.MoneyInput.oneCurrency(u.text.toString(), d.text.toString()) }
+                val changed = e != null && (e.kop != h.estKop || e.usdCents != h.estUsdCents)
+                store.update { OOps.saveHome(it, h.copy(name = name.text.toString().trim().ifEmpty { h.name }, residents = residents, capital = capital, since = since, until = until, hidden = hide.isChecked,
+                    estKop = if (changed) e!!.kop else h.estKop, estUsdCents = if (changed) e!!.usdCents else h.estUsdCents,
+                    estOn = if (!changed) h.estOn else if (e!!.kop == null && e.usdCents == null) null else OseliStore.today().toString())) }
                 done()
             }
             .setNeutralButton("Видалити") { _, _ ->
