@@ -8,7 +8,7 @@ import ua.wristhub.core.oseli.Sign
 
 /** The spending of «Колеса», «Будови», «Оселі» as [AppRecord]s — read only; [usdKop]: hryvnias of dollars on a date. */
 object KSources {
-    private val KOLESA = mapOf(
+    internal val KOLESA = mapOf(
         "fuel" to "transport.fuel", "charge" to "transport.fuel",
         "park" to "transport.use", "wash" to "transport.use", "toll" to "transport.use",
         "service" to "transport.service", "repair" to "transport.service", "tires" to "transport.service", "parts" to "transport.service",
@@ -79,7 +79,7 @@ object KSources {
         return single + together + capital
     }
 
-    private fun chargeCat(name: String): String {
+    internal fun chargeCat(name: String): String {
         val n = name.lowercase()
         return when { "податок" in n || "земл" in n -> "tax.all"; "оренда" in n -> "home.rent"; else -> "home.utilities" }
     }
