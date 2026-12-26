@@ -27,7 +27,14 @@ object KClassify {
         if (op.kop < 0 && KCats.foundation(op.description + " " + (op.counter ?: ""))) return "army.help"
         jar(op.description)?.let { if (it !in ownJars(k)) return if (KCats.military(it)) "army.help" else "good.deeds" }
         op.mcc?.let { KCats.fromMcc(it) }?.let { return it }
-        KCats.fromBank(op.bankCategory)?.let { return if (it == "good.deeds" && KCats.military(op.description + " " + (op.counter ?: ""))) "army.help" else it }
+        KCats.fromBank(op.bankCategory)?.let { c ->
+            val text = op.description + " " + (op.counter ?: "")
+            return when {
+                c == "good.deeds" && KCats.military(text) -> "army.help"
+                op.bankCategory?.trim()?.lowercase() == "страхування" -> KCats.insurance(text)
+                else -> c
+            }
+        }
         KCats.fromText(op.description + " " + (op.counter ?: ""))?.let { return it }
         return if (op.kop > 0) "income.other" else "other.other"
     }

@@ -16,14 +16,16 @@ object MonthBarsPainter {
 
     /** Draws into [w]×[h]; returns the x-range of each bar (for taps). [scale] multiplies text and strokes. */
     fun draw(c: Canvas, w0: Float, h: Float, bars: List<MonthBarsView.Bar>, share: Boolean, highlight: String?, scale: Float, muted: Int, yearLabels: Boolean = false,
-             /** Running total on its own right-hand scale (an orange line over the bars). */ cum: List<Float>? = null): List<Pair<Float, Float>> {
+             /** Running total on its own right-hand scale (an orange line over the bars). */ cum: List<Float>? = null,
+             /** The average: a dashed line across the bars with its value. */ avg: Float? = null): List<Pair<Float, Float>> {
         if (bars.isEmpty()) return emptyList()
+        val months = bars.map { it.month }
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val labelH = 18f * scale; val topPad = 16f * scale; val left = 34f * scale
         val w = if (cum != null) w0 - 44f * scale else w0
         val plotH = h - labelH - topPad
         val totals = bars.map { b -> b.parts.sumOf { it.second.toDouble() }.toFloat() }
-        val max = if (share) 100f else (totals.maxOrNull() ?: 0f).coerceAtLeast(1f)
+        val max = if (share) 100f else maxOf(totals.maxOrNull() ?: 0f, avg ?: 0f).coerceAtLeast(1f)
         // grid + axis labels
         p.textSize = 10f * scale; p.color = muted; p.textAlign = Paint.Align.RIGHT
         val ticks = if (share) listOf(0f, 50f, 100f) else listOf(0f, max / 2, max)
@@ -35,7 +37,8 @@ object MonthBarsPainter {
         val slot = (w - left) / bars.size
         val bw = (slot * 0.72f).coerceAtLeast(2f)
         val ranges = mutableListOf<Pair<Float, Float>>()
-        val every = when { slot >= (if (yearLabels) 16f else 34f) * scale -> 1; slot >= 17f * scale -> 2; slot >= 11f * scale -> 3; else -> 6 }
+        // Labels are short numbers now («11», «26.1»): most bars get one; the overlap check below drops the rest.
+        val every = when { slot >= 14f * scale -> 1; slot >= 8f * scale -> 2; else -> 3 }
         bars.forEachIndexed { i, b ->
             val x0 = left + slot * i + (slot - bw) / 2
             ranges += (left + slot * i) to (left + slot * (i + 1))
@@ -56,6 +59,15 @@ object MonthBarsPainter {
                 p.style = Paint.Style.FILL
             }
         }
+        if (avg != null && avg > 0f && !share) {
+            val y = topPad + plotH - avg / max * plotH
+            p.color = Color.WHITE; p.alpha = 190; p.strokeWidth = 1.5f * scale; p.style = Paint.Style.STROKE
+            p.pathEffect = android.graphics.DashPathEffect(floatArrayOf(6f * scale, 4f * scale), 0f)
+            c.drawLine(left, y, w, y, p)
+            p.pathEffect = null; p.style = Paint.Style.FILL; p.alpha = 255
+            p.textSize = 10f * scale; p.textAlign = Paint.Align.RIGHT
+            c.drawText("сер. " + MoneyFmt.axis(avg), w, y - 3f * scale, p)
+        }
         if (cum != null && cum.size == bars.size) {
             val cmax = (cum.maxOrNull() ?: 0f).coerceAtLeast(1f)
             p.textSize = 10f * scale; p.textAlign = Paint.Align.LEFT; p.color = Color.parseColor("#FF7A1A")
@@ -72,7 +84,7 @@ object MonthBarsPainter {
         // Month labels: the highlighted one always, others by step, never overlapping, kept inside the view.
         p.textSize = 9.5f * scale; p.textAlign = Paint.Align.LEFT
         fun span(i: Int): Pair<Float, Float> {
-            val tw = p.measureText(label(bars[i].month, !yearLabels)); val cx = left + slot * i + slot / 2
+            val tw = p.measureText(ua.wristhub.core.MonthLabels.axis(months, i)); val cx = left + slot * i + slot / 2
             val x = (cx - tw / 2).coerceIn(left - 4f * scale, w - tw); return x to x + tw
         }
         val hi = bars.indexOfFirst { it.month == highlight }
@@ -85,7 +97,7 @@ object MonthBarsPainter {
         }
         taken.forEach { (i, sp) ->
             p.color = if (i == hi) Color.WHITE else muted
-            c.drawText(label(bars[i].month, !yearLabels), sp.first, h - 4f * scale, p)
+            c.drawText(ua.wristhub.core.MonthLabels.axis(months, i), sp.first, h - 4f * scale, p)
         }
         return ranges
     }
@@ -227,13 +239,13 @@ object CumulativePainter {
         p.textAlign = Paint.Align.RIGHT; c.drawText(tail, w, 13f * scale, p)
         // month labels by step
         p.textSize = 9.5f * scale; p.textAlign = Paint.Align.CENTER
-        val every = maxOf(1, Math.ceil((p.measureText("жов 26") + 8f * scale) / slot.toDouble()).toInt())
+        val every = maxOf(1, Math.ceil((p.measureText("26.10") + 8f * scale) / slot.toDouble()).toInt())
         cum.months.forEachIndexed { i, m ->
             if (i % every != 0 && m != highlight) return@forEachIndexed
             if (m != highlight && cum.months.indexOf(highlight).let { it >= 0 && Math.abs(it - i) < every }) return@forEachIndexed
             p.color = if (m == highlight) Color.WHITE else muted
-            val tw = p.measureText(MonthBarsPainter.label(m, !yearLabels))
-            c.drawText(MonthBarsPainter.label(m, !yearLabels), x(i).coerceIn(left + tw / 2 - 4f * scale, w - tw / 2), h - 4f * scale, p)
+            val tw = p.measureText(ua.wristhub.core.MonthLabels.axis(cum.months, i))
+            c.drawText(ua.wristhub.core.MonthLabels.axis(cum.months, i), x(i).coerceIn(left + tw / 2 - 4f * scale, w - tw / 2), h - 4f * scale, p)
         }
         return ranges
     }
@@ -262,6 +274,8 @@ class MonthBarsView(ctx: Context) : View(ctx) {
     var cumulative: Cumulative? = null; set(v) { field = v; invalidate() }
     /** Running total over the bars, on a right-hand scale. */
     var runningTotal: List<Float>? = null; set(v) { field = v; invalidate() }
+    /** A dashed average line over the bars (same units as the bars). */
+    var average: Float? = null; set(v) { field = v; invalidate() }
     private var downX = 0f; private var downY = 0f
     private var ranges: List<Pair<Float, Float>> = emptyList()
     private val density = ctx.resources.displayMetrics.density
@@ -271,7 +285,7 @@ class MonthBarsView(ctx: Context) : View(ctx) {
         if (sp != null) { MonthSplitPainter.draw(c, width.toFloat(), height.toFloat(), sp, density, Color.parseColor("#9AA4AF"), money, splitPaid); ranges = emptyList(); return }
         val cu = cumulative
         if (cu != null) { ranges = CumulativePainter.draw(c, width.toFloat(), height.toFloat(), cu, highlight, density, Color.parseColor("#9AA4AF"), yearLabels); return }
-        ranges = MonthBarsPainter.draw(c, width.toFloat(), height.toFloat(), bars, share, highlight, density, Color.parseColor("#9AA4AF"), yearLabels, runningTotal)
+        ranges = MonthBarsPainter.draw(c, width.toFloat(), height.toFloat(), bars, share, highlight, density, Color.parseColor("#9AA4AF"), yearLabels, runningTotal, average)
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
