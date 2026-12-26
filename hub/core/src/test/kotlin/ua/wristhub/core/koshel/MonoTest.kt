@@ -19,9 +19,9 @@ class MonoTest {
         val f = Fake(200 to res("mono-client-info.json"))
         val c = MonoApi(f) { "tkn" }.clientInfo()
         assertEquals("Тест Тестович", c.name)
-        assertEquals(listOf("accBlack", "accUsd"), c.accounts.map { it.id })
+        assertEquals(listOf("accBlack", "accCredit", "accUsd"), c.accounts.map { it.id })
         assertEquals("444111******1234", c.accounts[0].mask); assertEquals(980, c.accounts[0].currency)
-        assertTrue(c.accounts[0].sync); assertTrue(!c.accounts[1].sync) // non-hryvnia accounts start off
+        assertTrue(c.accounts[0].sync); assertTrue(!c.accounts[2].sync) // non-hryvnia accounts start off
         assertEquals("https://api.monobank.ua/personal/client-info", f.reqs.single().url)
         assertEquals("tkn", f.reqs.single().headers["X-Token"])
     }
@@ -74,5 +74,19 @@ class MonoTest {
         val other = BankOp("x", "b", 120, "2026-01-01", -7000, description = "Інше", hold = true, source = Bank.MONO)
         val k = KMerge.window(Koshel(ops = listOf(held, keep, other)), "a", 0, 1000, listOf(keep))
         assertEquals(setOf("k", "x"), k.ops.map { it.id }.toSet())
+    }
+
+    @Test fun clientInfoParsesBalancesAndJars() {
+        val c = MonoApi(Fake(200 to res("mono-client-info.json"))) { "tkn" }.clientInfo()
+        val credit = c.accounts.single { it.id == "accCredit" }
+        assertEquals(5_000_000L, credit.balance); assertEquals(10_000_000L, credit.creditLimit); assertTrue(credit.balanceAt != null)
+        val jar = c.jars.single(); assertEquals("Тест-банка", jar.title); assertEquals(1_234_500L, jar.balance); assertEquals(980, jar.currency)
+    }
+    @Test fun mergeBalancesKeepsOwnerFlags() {
+        val k = Koshel(accounts = listOf(Account("accBlack", Bank.MONO, "Моно чорна", sync = false, reserve = false)), jars = listOf(Jar("jar1", "Стара", balance = 1, reserve = false)))
+        val client = MonoClient("Т", listOf(Account("accBlack", Bank.MONO, "Інша назва", balance = 700, creditLimit = 0, balanceAt = 9)), listOf(Jar("jar1", "Тест-банка", balance = 500, at = 9), Jar("jar2", "Нова", balance = 300, at = 9)))
+        val m = KMerge.balances(k, client, 9)
+        val a = m.accounts.single(); assertEquals(700L, a.balance); assertEquals("Моно чорна", a.name); assertTrue(!a.sync); assertTrue(!a.reserve)
+        assertEquals(listOf(500L, 300L), m.jars.map { it.balance }); assertTrue(!m.jars[0].reserve); assertTrue(m.jars[1].reserve); assertEquals("Тест-банка", m.jars[0].title)
     }
 }

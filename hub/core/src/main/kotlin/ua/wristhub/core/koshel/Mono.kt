@@ -20,7 +20,7 @@ class MonoError(val code: Int) : Exception("Монобанк: HTTP $code") {
     val auth get() = code in 401..403
 }
 
-data class MonoClient(val name: String, val accounts: List<Account>)
+data class MonoClient(val name: String, val accounts: List<Account>, val jars: List<Jar> = emptyList())
 
 /** Monobank personal API (read only): accounts and statements. At most one call a minute — see [Limiter]. */
 class MonoApi(private val http: HttpTransport, private val token: () -> String) {
@@ -38,13 +38,18 @@ class MonoApi(private val http: HttpTransport, private val token: () -> String) 
 
     fun clientInfo(): MonoClient {
         val o = json.parseToJsonElement(get("/personal/client-info")).jsonObject
+        val now = System.currentTimeMillis() / 1000
         val accounts = ((o["accounts"] as? JsonArray) ?: JsonArray(emptyList())).map { it.jsonObject }.map { a ->
             val cur = a.int("currencyCode") ?: 980
             val mask = (a["maskedPan"] as? JsonArray)?.firstOrNull()?.let { (it as JsonPrimitive).content }
             val type = a.str("type") ?: ""
-            Account(a.str("id")!!, Bank.MONO, "Моно ${TYPES[type] ?: type}" + (if (cur != 980) " ${CUR[cur] ?: cur}" else ""), cur, true, mask, sync = cur == 980)
+            Account(a.str("id")!!, Bank.MONO, "Моно ${TYPES[type] ?: type}" + (if (cur != 980) " ${CUR[cur] ?: cur}" else ""), cur, true, mask, sync = cur == 980,
+                balance = a.long("balance"), creditLimit = a.long("creditLimit"), balanceAt = now)
         }
-        return MonoClient(o.str("name") ?: "", accounts)
+        val jars = ((o["jars"] as? JsonArray) ?: JsonArray(emptyList())).map { it.jsonObject }.mapNotNull { j ->
+            Jar(j.str("id") ?: return@mapNotNull null, j.str("title") ?: "Банка", j.int("currencyCode") ?: 980, j.long("balance") ?: 0, now)
+        }
+        return MonoClient(o.str("name") ?: "", accounts, jars)
     }
 
     /** Operations of one account in [from, to] (epoch seconds, ≤ 31 days + 1 h); [currency] — the account's. */
@@ -80,6 +85,17 @@ object MonoPlan {
 }
 
 object KMerge {
+    /** Balances of known accounts and jars refreshed (names, sync and «не рахувати» the owner set stay); new jars join. */
+    fun balances(k: Koshel, client: MonoClient, at: Long): Koshel {
+        val acc = client.accounts.associateBy { it.id }
+        val jars = client.jars.associateBy { it.id }
+        val known = k.jars.map { it.id }.toSet()
+        return k.copy(
+            accounts = k.accounts.map { a -> acc[a.id]?.let { n -> a.copy(balance = n.balance, creditLimit = n.creditLimit, balanceAt = at) } ?: a },
+            jars = k.jars.map { j -> jars[j.id]?.let { n -> j.copy(title = n.title, currency = n.currency, balance = n.balance, at = at) } ?: j } +
+                client.jars.filter { it.id !in known }.map { it.copy(at = at) })
+    }
+
     /** New operations join; ones already there (same id) are replaced — a hold that became final. */
     fun ops(k: Koshel, incoming: List<BankOp>): Koshel {
         val byId = incoming.associateBy { it.id }
