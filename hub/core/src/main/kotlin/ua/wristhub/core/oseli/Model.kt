@@ -33,6 +33,8 @@ data class Home(
     val capital: List<Capital> = emptyList(),
     val since: String? = null, val until: String? = null,
     val hidden: Boolean = false,
+    /** The estimated market value now, set on [estOn] — part of «Статки» (not for a rented home). */
+    val estKop: Long? = null, val estUsdCents: Long? = null, val estOn: String? = null,
 )
 
 @Serializable

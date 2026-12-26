@@ -89,13 +89,13 @@ object KLife {
 
     fun window(today: String): List<String> { val cur = YearMonth.from(LocalDate.parse(today)); return (12L downTo 1L).map { cur.minusMonths(it).toString() } }
 
-    private fun spending(e: Entry) = e.kind == EntryKind.NORMAL && e.kop < 0 && !e.transfer && !e.capital && !e.ignored && e.group != "income"
-    private fun income(e: Entry) = e.kind == EntryKind.NORMAL && e.kop > 0 && !e.transfer && !e.capital && !e.ignored
+    internal fun spending(e: Entry) = e.kind == EntryKind.NORMAL && e.kop < 0 && !e.transfer && !e.capital && !e.ignored && e.group != "income"
+    internal fun income(e: Entry) = e.kind == EntryKind.NORMAL && e.kop > 0 && !e.transfer && !e.capital && !e.ignored
     /** What an entry adds to spending: a cost, a compensation (negative), else nothing. */
-    private fun cost(e: Entry): Long = when { spending(e) -> -e.kop; e.kind == EntryKind.REDUCTION && !e.ignored -> -e.kop; else -> 0 }
-    private fun data(e: Entry) = e.kind != EntryKind.NO_RATE
+    internal fun cost(e: Entry): Long = when { spending(e) -> -e.kop; e.kind == EntryKind.REDUCTION && !e.ignored -> -e.kop; else -> 0 }
+    internal fun data(e: Entry) = e.kind != EntryKind.NO_RATE
     /** Months «with data» for spending: statements alone do not make a month (bank history may be shorter than statements). */
-    private fun spendData(e: Entry) = data(e) && e.source != "income"
+    internal fun spendData(e: Entry) = data(e) && e.source != "income"
     private fun net(l: List<Entry>, key: (Entry) -> String): Map<String, Long> =
         l.filter { cost(it) != 0L }.groupBy(key).mapValues { (_, g) -> g.sumOf(::cost) }.filterValues { it > 0 }
 

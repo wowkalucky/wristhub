@@ -1,0 +1,90 @@
+package ua.wristhub.core.koshel
+
+import ua.wristhub.core.builds.Defaults
+import ua.wristhub.core.builds.Obj
+import ua.wristhub.core.kolesa.Kind
+import ua.wristhub.core.kolesa.Kolesa
+import ua.wristhub.core.kolesa.Vehicle
+import ua.wristhub.core.oseli.Home
+import ua.wristhub.core.oseli.Oseli
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class WealthTest {
+    private val today = "2026-12-27"
+    private val usd = { c: Long -> c * 40 } // fictional 40 ₴/$
+    private val noRate = { _: Long -> null as Long? }
+    private fun w(k: Koshel, kol: Kolesa? = null, b: ua.wristhub.core.builds.Builds? = null, o: Oseli? = null, rate: (Long) -> Long? = usd) =
+        KWealth.compute(k, kol, b, o, today, rate)
+    private fun mono(id: String, bal: Long, limit: Long = 0, cur: Int = 980, reserve: Boolean = true, own: Boolean = true) =
+        Account(id, Bank.MONO, "Моно $id", cur, own, balance = bal, creditLimit = limit, balanceAt = 1, reserve = reserve)
+
+    @Test fun creditDebtLowersLiquid() {
+        val r = w(Koshel(accounts = listOf(mono("a", 10_000_00), mono("c", 4_000_00, limit = 10_000_00))))
+        assertEquals(10_000_00L - 6_000_00L, r.liquidKop)
+    }
+    @Test fun jarAndHandAssetCounted() {
+        val k = Koshel(jars = listOf(Jar("j", "Тест-банка", balance = 2_000_00)),
+            assets = listOf(Asset("s", "Готівка", AssetKind.CASH, "USD", listOf(AssetValue("2026-12-01", 100_00)))))
+        assertEquals(2_000_00L + 4_000_00L, w(k).liquidKop)
+    }
+    @Test fun setAsideStaysInWealthNotInReserves() {
+        val r = w(Koshel(accounts = listOf(mono("a", 1_000_00, reserve = false)), jars = listOf(Jar("j", "Ціль", balance = 500_00, reserve = false))))
+        assertEquals(1_500_00L, r.liquidKop); assertEquals(0L, r.reserveKop); assertTrue(r.liquid.all { it.counted && !it.reserve })
+    }
+    @Test fun debtCountsInReservesEvenSetAside() {
+        val r = w(Koshel(accounts = listOf(mono("a", 10_000_00), mono("c", 7_000_00, limit = 10_000_00, reserve = false))))
+        assertEquals(7_000_00L, r.reserveKop); assertEquals(7_000_00L, r.liquidKop)
+    }
+    @Test fun eurListedWithoutRate() {
+        val l = w(Koshel(accounts = listOf(mono("e", 100_00, cur = 978)))).liquid.single()
+        assertNull(l.kop); assertTrue(!l.counted)
+    }
+    @Test fun notOwnAccountsAndPrivatCardsAreNotLiquidLines() {
+        val k = Koshel(accounts = listOf(mono("x", 100_00, own = false), Account("p", Bank.PRIVAT, "Приват")))
+        assertTrue(w(k).liquid.isEmpty())
+    }
+    @Test fun objectsByEstimate() {
+        val kol = Kolesa(vehicles = listOf(Vehicle("v", "Седан", Kind.EV, estUsdCents = 10_000_00, estOn = "2026-12-01"),
+            Vehicle("s", "Старий", Kind.ICE, soldOn = "2025-01-01", estKop = 1), Vehicle("h", "Схований", Kind.ICE, hidden = true, estKop = 1)))
+        val o = Oseli(homes = listOf(Home("d", "Дім", ua.wristhub.core.oseli.Kind.HOUSE, estKop = 2_000_000_00, estOn = "2026-12-01"),
+            Home("r", "Орендована", ua.wristhub.core.oseli.Kind.RENTED, estKop = 1)))
+        val b = Defaults.empty().copy(objects = listOf(Obj("f", "Квартира", estUsdCents = 50_000_00, estOn = "2026-11-01")))
+        val r = w(Koshel(), kol, b, o)
+        assertEquals(setOf("Седан", "Дім", "Квартира"), r.illiquid.map { it.name }.toSet())
+        assertEquals(400_000_00L + 2_000_000_00L + 2_000_000_00L, r.illiquidKop)
+    }
+    @Test fun noEstimateNotCounted() {
+        val r = w(Koshel(), Kolesa(vehicles = listOf(Vehicle("v", "Седан", Kind.EV))))
+        val l = r.illiquid.single(); assertNull(l.kop); assertTrue(!l.counted); assertEquals(0L, r.illiquidKop)
+    }
+    @Test fun usdEstimateWithoutRateNotCounted() {
+        val r = w(Koshel(), Kolesa(vehicles = listOf(Vehicle("v", "Седан", Kind.EV, estUsdCents = 100_00, estOn = "2026-12-01"))), rate = noRate)
+        assertTrue(!r.illiquid.single().counted); assertEquals(0L, r.illiquidKop)
+    }
+    @Test fun staleFlags() {
+        val k = Koshel(assets = listOf(Asset("s", "Депозит", AssetKind.DEPOSIT, values = listOf(AssetValue("2026-09-27", 1)))))
+        assertTrue(w(k).liquid.single().stale)
+        assertTrue(!w(Koshel(assets = listOf(Asset("s", "Депозит", AssetKind.DEPOSIT, values = listOf(AssetValue("2026-09-28", 1)))))).liquid.single().stale)
+        val kol = Kolesa(vehicles = listOf(Vehicle("v", "Седан", Kind.EV, estKop = 1, estOn = "2026-06-27")))
+        assertTrue(w(Koshel(), kol).illiquid.single().stale)
+    }
+    @Test fun doublesAcrossApps() {
+        val o = Oseli(homes = listOf(Home("g", "Тест-гараж", ua.wristhub.core.oseli.Kind.OTHER, estKop = 1)))
+        val b = Defaults.empty().copy(objects = listOf(Obj("g2", "тест-гараж", estKop = 1)))
+        assertEquals(setOf("тест-гараж"), w(Koshel(), null, b, o).doubles)
+    }
+    @Test fun snapshotReplacesOnlyCurrentMonth() {
+        val k = Koshel(wealth = listOf(WealthSnap("2026-11", 1, 1), WealthSnap("2026-12", 5, 5)))
+        val r = Wealth(listOf(WealthLine("x", "x", "mono", 300, "", null, false, true, true)), emptyList())
+        val s = KWealth.snapshot(k, r, today).wealth
+        assertEquals(listOf(WealthSnap("2026-11", 1, 1), WealthSnap("2026-12", 300, 0)), s)
+        assertEquals(listOf("2026-11", "2026-12", "2027-01"), KWealth.snapshot(Koshel(wealth = s), r, "2027-01-02").wealth.map { it.month })
+    }
+    @Test fun changeAgainstPreviousMonth() {
+        val k = Koshel(wealth = listOf(WealthSnap("2026-11", 100, 50), WealthSnap("2026-12", 120, 80)))
+        assertEquals(50L, KWealth.change(k, today)); assertNull(KWealth.change(Koshel(wealth = listOf(WealthSnap("2026-12", 1, 1))), today))
+    }
+}
