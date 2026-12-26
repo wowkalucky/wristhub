@@ -71,15 +71,16 @@ class KoshelActivity : Activity() {
         Thread {
             val broken = store.broken
             val t = today()
+            val wealth = if (broken) null else store.wealth().also { store.snapshot(it) }
             val snap = if (broken) null else store.life()
             val k = snap?.first; val life = snap?.second
             val nextMonth = java.time.YearMonth.parse(t.take(7)).plusMonths(1).toString()
             val plans = k?.let { KPlans.expected(it, t.take(7)) to KPlans.expected(it, nextMonth) }
-            runOnUiThread { if (!isDestroyed && g == gen) render(broken, k, life, plans, t) }
+            runOnUiThread { if (!isDestroyed && g == gen) render(broken, k, life, plans, t, wealth) }
         }.start()
     }
 
-    private fun render(broken: Boolean, k0: Koshel?, life: ua.wristhub.core.koshel.Life?, plans: Pair<Long, Long>?, t: String) {
+    private fun render(broken: Boolean, k0: Koshel?, life: ua.wristhub.core.koshel.Life?, plans: Pair<Long, Long>?, t: String, wealth: ua.wristhub.core.koshel.Wealth?) {
         body.removeAllViews()
         if (broken || k0 == null || life == null) { body.addView(ui.label("Файл даних «Кошелів» пошкоджено — він збережений окремо. Віднови з експорту в ⚙.", 15f, ui.warn)); return }
         val k = k0
@@ -118,6 +119,7 @@ class KoshelActivity : Activity() {
                 addView(ui.label("${if (b == ua.wristhub.core.koshel.Bank.PRIVAT) "Приват" else "Моно"}: дані лише за $n міс — середнє приблизне", 12f, ui.warn))
             }
         }
+        if (wealth != null) wealthCards(k, wealth, entries, win, t)
         doubtful(life.pairing)
         bars(entries, win)
         groups(entries, win)
@@ -130,6 +132,35 @@ class KoshelActivity : Activity() {
         })
         KoshelSync.status(this).takeIf { it.isNotEmpty() }?.let { body.addView(ui.label("Монобанк: $it", 12f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) }) }
         tourAfterShow()
+    }
+
+    /** «Статки» and «Стійкість» on the home: the pulse; the «Статки» screen goes deeper. */
+    private fun wealthCards(k: Koshel, w: ua.wristhub.core.koshel.Wealth, entries: List<Entry>, win: List<String>, t: String) {
+        val open = { KoshelWealthActivity.open(this) }
+        if (k.settings.hideIncome) { card("Статки", "wealth") { addView(ui.label("приховано", 14f, ui.muted)); setOnClickListener { open() } }; return }
+        val usd = KoshelUsd.on(k)
+        card("Статки", "wealth") {
+            addView(row({ tile(it, "Разом", Fmt.uah(w.totalKop), (if (usd) KoshelUsd.of(this@KoshelActivity, w.totalKop) + " · " else "") +
+                    (ua.wristhub.core.koshel.KWealth.change(k, t)?.let { c -> (if (c >= 0) "+" else "−") + Fmt.uah(Math.abs(c)) + " за місяць" } ?: "перший місяць"), ui.accent, open) },
+                { tile(it, "Ліквідні · неліквідні", Fmt.uah(w.liquidKop), Fmt.uah(w.illiquidKop) + " в об'єктах", ui.text, open) }))
+            val stale = (w.liquid + w.illiquid).count { it.stale }; val none = w.illiquid.count { it.note == "без оцінки" }
+            listOfNotNull(stale.takeIf { it > 0 }?.let { "застарілих значень: $it" }, none.takeIf { it > 0 }?.let { "без оцінки: $it" },
+                "можливо, двічі: ${w.doubles.joinToString()}".takeIf { w.doubles.isNotEmpty() }).takeIf { it.isNotEmpty() }?.let {
+                addView(ui.label(it.joinToString(" · "), 12f, ui.warn)) }
+            setOnClickListener { open() }
+        }
+        val avg = KLife.summary(entries, win, t).avg
+        val cut = ua.wristhub.core.koshel.KReserve.cuttable(k.settings)
+        val basic = ua.wristhub.core.koshel.KReserve.basicAvg(entries, win, cut)
+        val burn = ua.wristhub.core.koshel.KBurn.over(entries, win)
+        card("Стійкість", "reserve") {
+            addView(row({ tile(it, "Запасів вистачить", ua.wristhub.core.koshel.KReserve.months(w.liquidKop, avg)?.let { m -> KoshelWealthActivity.lasts(m) } ?: "—",
+                    ua.wristhub.core.koshel.KReserve.months(w.liquidKop, basic)?.let { m -> "лише базове — ${KoshelWealthActivity.lasts(m)}" } ?: "немає ліквідних запасів", ui.accent, open) },
+                { tile(it, "Проїдаємо", burn?.ratio?.let { r -> "${Math.round(r * 100)} %" } ?: "—", burn?.ratio?.let { "доходу; решта — заощадження" } ?: "потрібні доходи й витрати", ui.text, open) }))
+            ua.wristhub.core.koshel.KReserve.cuts(entries, win, cut).take(3).takeIf { it.isNotEmpty() }?.let { cuts ->
+                addView(ui.label("урізати в скруту: " + cuts.joinToString(" · ") { (g, v) -> "${KCats.groupName(g)} ${Fmt.uah(v)}" }, 12.5f, ui.muted)) }
+            setOnClickListener { open() }
+        }
     }
 
     private fun doubtful(pairing: ua.wristhub.core.koshel.Pairing) {

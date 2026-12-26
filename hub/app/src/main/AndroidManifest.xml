@@ -97,6 +97,7 @@
         <activity android:name=".KoshelOpsActivity" android:label="Кошелі" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".KoshelGroupActivity" android:label="Кошелі" android:exported="false" />
         <activity android:name=".KoshelIncomeActivity" android:label="Кошелі" android:exported="false" />
+        <activity android:name=".KoshelWealthActivity" android:label="Кошелі" android:exported="false" />
         <activity android:name=".KoshelSourceActivity" android:label="Кошелі" android:exported="false" />
         <activity android:name=".KoshelPlansActivity" android:label="Кошелі" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".KoshelSettingsActivity" android:label="Кошелі" android:exported="false" android:windowSoftInputMode="adjustResize" />
