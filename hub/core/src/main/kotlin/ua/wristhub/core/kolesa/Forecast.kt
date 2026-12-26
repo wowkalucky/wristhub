@@ -18,6 +18,11 @@ sealed class Soon {
     data class Payment(val deal: KDeal, val planned: Planned, val kop: Long, override val date: String?, override val vehicleId: String, val overdue: Boolean) : Soon()
 }
 
+/** A day of the expected quarter: the sum due, operations with unknown sums, whether something overdue lands here. */
+data class DayLoad(val kop: Long, val unknown: Int, val overdue: Boolean)
+/** The next 90 days: [days] by date, [start] — Monday of today's week (the heatmap's first column). */
+data class Quarter(val sumKop: Long, val events: Int, val unknown: Int, val undated: Int, val days: Map<String, DayLoad>, val nearest: List<Soon>, val start: String)
+
 object KForecast {
     private val usage = setOf("fuel", "charge")
     private const val PAST = 6L
@@ -99,4 +104,32 @@ object KForecast {
         fun late(s: Soon) = when (s) { is Soon.OpDue -> s.due.state == DueState.OVERDUE; is Soon.Payment -> s.overdue }
         return (ops + pays).sortedWith(compareBy({ if (late(it)) 0 else 1 }, { it.date ?: "9999" }))
     }
+
+    /** Operations and payments of the next 90 days placed on their days; overdue ones on today, undated ones only counted. */
+    fun quarter(k: Kolesa, vehicleId: String?, today: String): Quarter {
+        val end = LocalDate.parse(today).plusDays(90).toString()
+        val ids = owned(k, vehicleId).map { it.id }.toSet()
+        val days = HashMap<String, DayLoad>()
+        fun add(d: String, kop: Long?, overdue: Boolean) = days.merge(d, DayLoad(kop ?: 0, if (kop == null) 1 else 0, overdue)) { a, b ->
+            DayLoad(a.kop + b.kop, a.unknown + b.unknown, a.overdue || b.overdue) }
+        var events = 0; var unknown = 0; var undated = 0
+        k.ops.filter { it.on && it.vehicleId in ids }.forEach { op ->
+            val due = Dues.of(k, op, today); val v = opKop(k, op)
+            // Overdue (by time or by km, even with a later time target): this occurrence is due today, the series goes on after it.
+            val dates = if (due.state == DueState.OVERDUE) listOf(today) + Dues.next(k, op, today, end).drop(1) else Dues.next(k, op, today, end)
+            if (due.date == null && due.state != DueState.OVERDUE) { undated++; return@forEach }
+            dates.forEachIndexed { i, d -> add(d, v, i == 0 && due.state == DueState.OVERDUE); events++; if (v == null) unknown++ }
+        }
+        payments(k, vehicleId, today).forEach { (_, p, v) ->
+            val d = p.date ?: return@forEach
+            if (d > end) return@forEach
+            add(maxOf(d, today), v, d < today); events++
+        }
+        val start = LocalDate.parse(today).with(java.time.DayOfWeek.MONDAY).toString()
+        return Quarter(window(k, vehicleId, today, 90), events, unknown, undated, days, soon(k, vehicleId, today).take(3), start)
+    }
+
+    /** The expected half of [months]: today's month and later, no fact. */
+    fun ahead(k: Kolesa, vehicleId: String?, today: String): List<KMonth> =
+        months(k, vehicleId, today).filter { it.month >= today.substring(0, 7) }.map { it.copy(factKop = 0) }
 }

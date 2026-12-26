@@ -15,6 +15,16 @@ class ModelTest {
         ops = listOf(Op("o", "v", "Олива", "service", everyKm = 10_000, everyMonths = 12, lastDate = "2026-03-01", lastKm = 50_000)),
         deals = listOf(KDeal("d", "v", "Лізинг", catId = "credit", totalUsdCents = 3_000_00, planned = listOf(Planned("2026-06-01", usdCents = 500_00)))))
 
+    @Test fun oldFileDecodesWithDefaults() {
+        val old = KolesaCodec.decode("""{"version":1,"vehicles":[{"id":"v","name":"Тест-авто","kind":"EV"}]}""")!!
+        assertNull(old.vehicles.single().estKop); assertNull(old.vehicles.single().estOn)
+        assertEquals("UAH", old.currency); assertFalse(old.withCapital); assertTrue(old.skipOps.isEmpty()); assertFalse(old.inUsd)
+    }
+    @Test fun newFieldsRoundTrip() {
+        val n = k.copy(vehicles = listOf(bus.copy(estKop = 500_000_00, estUsdCents = 12_000_00, estOn = "2026-03-01")),
+            currency = "USD", withCapital = true, skipOps = setOf("p:1"))
+        assertEquals(n, KolesaCodec.decode(KolesaCodec.encode(n))); assertTrue(n.inUsd)
+    }
     @Test fun codecRoundTrip() = assertEquals(k, KolesaCodec.decode(KolesaCodec.encode(k)))
     @Test fun decodeGarbageIsNull() { assertNull(KolesaCodec.decode("{oops")); assertNull(KolesaCodec.decode(null)) }
     @Test fun emptyHasCategories() = assertTrue(Kolesa().categories.any { it.id == "fuel" })

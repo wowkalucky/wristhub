@@ -66,4 +66,43 @@ class KForecastTest {
         assertEquals(listOf("2027-03-01", "2027-04-01", "2027-05-01"), s.map { it.date })
         assertEquals(true, s[0] is Soon.OpDue); assertEquals(true, s[1] is Soon.Payment)
     }
+
+    private val qd = "2026-12-24"
+    private fun q(vararg ops: Op, deals: List<KDeal> = emptyList()) = KForecast.quarter(Kolesa(vehicles = listOf(car), ops = ops.toList(), deals = deals), "v", qd)
+
+    @Test fun quarterPlacesOpsOnDueDays() {
+        val r = q(Op("a", "v", "Фільтр", "parts", dueDate = "2027-01-13", estimateKop = 700_00))
+        assertEquals(700_00L, r.days["2027-01-13"]?.kop); assertEquals(1, r.events); assertEquals(700_00L, r.sumKop)
+    }
+    @Test fun quarterOverdueLandsOnToday() {
+        val r = q(Op("a", "v", "Фільтр", "parts", dueDate = "2026-12-01", estimateKop = 700_00))
+        assertEquals(true, r.days[qd]?.overdue); assertEquals(700_00L, r.days[qd]?.kop)
+    }
+    @Test fun quarterCountsUndated() {
+        val r = q(Op("a", "v", "Ремінь", "parts", dueKm = 90_000, estimateKop = 700_00))
+        assertEquals(1, r.undated); assertEquals(0, r.events); assertEquals(true, r.days.isEmpty())
+    }
+    @Test fun quarterUnknownSum() {
+        val r = q(Op("a", "v", "Фільтр", "parts", dueDate = "2027-01-05"))
+        assertEquals(1, r.days["2027-01-05"]?.unknown); assertEquals(1, r.unknown); assertEquals(0L, r.days["2027-01-05"]?.kop)
+    }
+    @Test fun quarterIncludesPayments() {
+        val d = KDeal("d", "v", "Кредит", catId = "credit", totalKop = 1_000_00, planned = listOf(Planned("2027-01-20", kop = 1_000_00)))
+        val r = q(deals = listOf(d))
+        assertEquals(1_000_00L, r.days["2027-01-20"]?.kop); assertEquals(1, r.events)
+    }
+    @Test fun quarterStartsOnMonday() = assertEquals("2026-12-21", q().start)
+    @Test fun aheadHasNoFact() {
+        val k = Kolesa(vehicles = listOf(car), ops = listOf(wipers), records = listOf(fuel("2027-03-01", 1_000_00)))
+        val a = KForecast.ahead(k, "v", today)
+        assertEquals("2027-03", a.first().month); assertEquals(true, a.all { it.factKop == 0L && it.month >= "2027-03" })
+    }
+
+    @Test fun quarterKmOverdueWithFutureDateLandsOnToday() {
+        val k = Kolesa(vehicles = listOf(car), readings = listOf(Reading("r", "v", "2026-01-01", 61_000)),
+            ops = listOf(Op("o", "v", "Олива", "service", everyKm = 10_000, everyMonths = 12, lastDate = "2026-03-01", lastKm = 50_000, estimateKop = 2_000_00)))
+        val r = KForecast.quarter(k, "v", qd)
+        assertEquals(true, r.days[qd]?.overdue); assertEquals(2_000_00L, r.days[qd]?.kop); assertEquals(1, r.events)
+        assertEquals(null, r.days["2027-03-01"])
+    }
 }

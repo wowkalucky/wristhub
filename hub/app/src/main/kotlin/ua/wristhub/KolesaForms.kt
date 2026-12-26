@@ -23,6 +23,7 @@ import ua.wristhub.core.kolesa.Reading
 import ua.wristhub.core.kolesa.Rec
 import ua.wristhub.core.kolesa.Templates
 import ua.wristhub.core.kolesa.Vehicle
+import ua.wristhub.core.kolesa.inUsd
 import ua.wristhub.core.money.DealBook
 import ua.wristhub.core.money.MoneyInput
 import ua.wristhub.core.money.Planned
@@ -41,6 +42,24 @@ object KFmt {
     /** Today's main rate (НБУ when the city has none). */
     fun rate(k: Kolesa, today: String): Double? = RateBook(k.rates).let { it.today(k.mainRate, today) ?: it.today(RateSource.NBU, today) }
     fun usdOf(k: Kolesa, kop: Long, today: String): String = rate(k, today)?.let { "≈ " + usd(RateBook.cents(kop, it)) } ?: "$ —"
+
+    /** A fact sum in the main currency (the ₴/$ switch); $ with records lacking a rate gets «*». */
+    fun money(k: Kolesa, s: ua.wristhub.core.kolesa.SumUsd): String =
+        if (!k.inUsd) uah(s.kop) else if (s.noRate > 0 && s.usdCents == 0L && s.kop != 0L) "$ —" else usd(s.usdCents) + if (s.noRate > 0) "*" else ""
+    /** The other currency, for the second line when «Подвійний облік» is on. */
+    fun moneyOther(k: Kolesa, s: ua.wristhub.core.kolesa.SumUsd): String =
+        if (k.inUsd) uah(s.kop) else if (s.noRate > 0 && s.usdCents == 0L && s.kop != 0L) "$ —" else usd(s.usdCents)
+    /** An expected ₴ sum in the main currency: $ at today's rate. */
+    fun moneyKop(k: Kolesa, kop: Long, today: String): String = if (!k.inUsd) uah(kop) else rate(k, today)?.let { usd(RateBook.cents(kop, it)) } ?: "$ —"
+    /** A kilometre in the main currency: «1,62 ₴», or «$0,036» from historic rates ([usd] — $ per km; null — unknown). */
+    fun perKm(k: Kolesa, kop: Long, usd: Double?, noRate: Int = 0): String =
+        if (!k.inUsd) dec(kop / 100.0, 2) + " ₴" else usd?.let { "$" + dec(it, 3) + if (noRate > 0) "*" else "" } ?: "$ —"
+    /** A chart value: thousands of ₴, or plain $ (expected ₴ converted at today's rate). */
+    fun chart(k: Kolesa, s: ua.wristhub.core.kolesa.SumUsd): Float = if (k.inUsd) s.usdCents / 100f else s.kop / 100_000f
+    /** [minor] in the main currency's minor units (kopecks or cents) as a chart value. */
+    fun chartMinor(k: Kolesa, minor: Long): Float = if (k.inUsd) minor / 100f else minor / 100_000f
+    fun chartKop(k: Kolesa, kop: Long, today: String): Float = if (!k.inUsd) kop / 100_000f else rate(k, today)?.let { RateBook.cents(kop, it) / 100f } ?: 0f
+    fun unit(k: Kolesa) = if (k.inUsd) "$" else "тис. ₴"
 
     val kindName = mapOf(Kind.ICE to "ДВЗ", Kind.EV to "Електро", Kind.HYBRID to "Гібрид", Kind.MOTO to "Мото")
     val fuelName = mapOf(Fuel.PETROL to "Бензин", Fuel.DIESEL to "Дизель", Fuel.GAS to "Газ")
@@ -103,11 +122,13 @@ object KForms {
      * A record: refuel, charge, service, fine… [opId] — completing a planned operation (its reference moves);
      * [catHint] — the category to start with. A km below an earlier reading is shown and needs a second «Зберегти».
      */
-    fun record(a: Activity, ui: Ui, store: KolesaStore, rec: Rec?, vehicleId: String, catHint: String?, opId: String? = null, done: () -> Unit) {
+    /** [prefill]: a new record's fields given beforehand (from a «Кошелі» operation); [saved] gets the record once stored. */
+    fun record(a: Activity, ui: Ui, store: KolesaStore, rec: Rec?, vehicleId: String, catHint: String?, opId: String? = null,
+               prefill: Rec? = null, saved: (Rec) -> Unit = {}, done: () -> Unit) {
         val k = store.load()
         val v = k.vehicles.first { it.id == vehicleId }
         val today = KolesaStore.today().toString()
-        val start = rec ?: opId?.let { KOps.prefill(k, it, today) }
+        val start = rec ?: prefill ?: opId?.let { KOps.prefill(k, it, today) }
         var date = start?.date ?: today
         var cat = start?.catId ?: catHint ?: KDefaults.visible(k, v).first().id
         var deal = start?.dealId
@@ -262,7 +283,7 @@ object KForms {
             val q = num(qty.text.toString())?.takeIf { fuelRow.visibility == View.VISIBLE && it > 0 }
             val nr = Rec(rec?.id ?: newId(), vehicleId, date, am.kop, am.usdCents, cat, kmV, q, place.text.toString().trim(), note.text.toString().trim(), deal, rec?.opId)
             store.update { cur -> if (opId != null) KOps.done(cur, opId, nr) else KOps.saveRecord(cur, nr.copy(opPrevDate = rec?.opPrevDate, opPrevKm = rec?.opPrevKm)) }
-            d.dismiss(); done()
+            saved(nr); d.dismiss(); done()
         }
     }
 
@@ -425,6 +446,11 @@ object KForms {
         caption(ui, box, "Пробіг при купівлі, км")
         val (kmView, kmValue) = ui.odometerWheels(a, veh?.buyKm ?: 0L, null, "км") { v -> if (v == 0L) "не вказано" else KFmt.km(v) }
         box.addView(kmView)
+        // The estimate: what it would sell for now — the capital kilometre of a vehicle still owned.
+        val est = if (veh?.sold == true) null else {
+            caption(ui, box, "Орієнтовна ціна продажу зараз" + (veh?.estOn?.let { " · оцінка від ${KFmt.dmy(it)}" } ?: ""))
+            BuildsForms.twin(a, ui, box, "₴ або $ — для капітального кілометра", veh?.estKop, veh?.estUsdCents, usd = true)
+        }
         var hidden = veh?.hidden ?: false
         if (veh != null) box.addView(LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0)
@@ -445,9 +471,12 @@ object KForms {
             if (n.isEmpty()) { name.apply { error = "назва"; requestFocus() }; return@setOnClickListener }
             val price = MoneyInput.oneCurrency(uah.text.toString(), usd.text.toString())
             if (price == null) { usd.apply { error = "або гривні, або долари"; requestFocus() }; return@setOnClickListener }
+            val estimate = est?.let { (eu, ed) -> MoneyInput.oneCurrency(eu.text.toString(), ed.text.toString()) ?: run { ed.apply { error = "або гривні, або долари"; requestFocus() }; return@setOnClickListener } }
             val f = fuel.takeIf { kind == Kind.ICE || kind == Kind.HYBRID }
             val nv = (veh ?: Vehicle(newId(), n, kind)).copy(name = n, kind = kind, fuel = f, hidden = hidden, boughtOn = bought,
-                buyKop = price.kop, buyUsdCents = price.usdCents, buyKm = kmValue().takeIf { it > 0 })
+                buyKop = price.kop, buyUsdCents = price.usdCents, buyKm = kmValue().takeIf { it > 0 }).let { x ->
+                    if (estimate == null || (estimate.kop == x.estKop && estimate.usdCents == x.estUsdCents)) x
+                    else x.copy(estKop = estimate.kop, estUsdCents = estimate.usdCents, estOn = if (estimate.kop == null && estimate.usdCents == null) null else KolesaStore.today().toString()) }
             store.update { it.copy(vehicles = if (veh == null) it.vehicles + nv else it.vehicles.map { x -> if (x.id == nv.id) nv else x }) }
             d.dismiss(); done()
             if (veh == null) onNew(nv.id)
