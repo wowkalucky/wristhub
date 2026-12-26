@@ -26,6 +26,12 @@ import ua.wristhub.core.kolesa.inUsd
  * year, this month's spending, odometer, cost per km, consumption, the upcoming operations and payments, months.
  */
 class KolesaActivity : Activity() {
+    private var tourPage: android.widget.ScrollView? = null
+    /** The guide over this screen: once by itself, again from the help's «Показати гід». */
+    private val tour by lazy { HubTour(this, ui, "kolesa", ua.wristhub.core.kolesa.KolesaGuide.TOUR_VERSION, ua.wristhub.core.kolesa.KolesaGuide.tour) { tourPage } }
+    private fun tourAfterShow() { val forced = intent?.getBooleanExtra(HubTour.EXTRA, false) == true; intent?.removeExtra(HubTour.EXTRA); tour.onShown(forced) }
+    @Deprecated("Deprecated in Java") override fun onBackPressed() { if (!tour.back()) @Suppress("DEPRECATION") super.onBackPressed() }
+    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); intent = i }
     private lateinit var ui: Ui
     private lateinit var store: KolesaStore
     private lateinit var body: LinearLayout
@@ -41,13 +47,14 @@ class KolesaActivity : Activity() {
             settings = { startActivity(Intent(this, KolesaSettingsActivity::class.java)) }))
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(body)
-        setContentView(ui.page(root))
+        tourPage = ui.page(root); setContentView(tourPage)
         KolesaJob.schedule(this); KursyJob.schedule(this)
     }
 
     override fun onResume() {
         super.onResume()
         show()
+        tourAfterShow()
         quickAdd()
         if (KursyJob.needed(this)) Thread { KursyJob.run(this); runOnUiThread { if (!isDestroyed) show() } }.start()
     }
@@ -106,6 +113,7 @@ class KolesaActivity : Activity() {
     /** ₴ | $ and «капітальні» under the tabs. */
     private fun switches(k: Kolesa, id: String?, sold: Boolean) {
         body.addView(LinearLayout(this).apply {
+            HubTour.mark(this, "switches")
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(10), 0, 0)
             addView(ui.pill("₴", !k.inUsd, 13f) { store.update { it.copy(currency = "UAH") }; show() }, LinearLayout.LayoutParams(ui.dp(48), -2).apply { rightMargin = ui.dp(4) })
             addView(ui.pill("$", k.inUsd, 13f) { store.update { it.copy(currency = "USD") }; show() }, LinearLayout.LayoutParams(ui.dp(48), -2))
@@ -140,7 +148,7 @@ class KolesaActivity : Activity() {
     private fun factCard(k: Kolesa, id: String?) {
         val h = KFact.header(k, id, today())
         val chart = KCharts.fact(this, ui, k, id, today()) { m -> if (id != null) KolesaListActivity.open(this, KolesaListActivity.RECORDS, id, m) }
-        body.addView(ui.cardBox().apply {
+        body.addView(HubTour.mark(ui.cardBox(), "fact").apply {
             addView(LinearLayout(this@KolesaActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(ui.label("Факт" + if (id != null) " ›" else "", 15f, ui.muted))
@@ -181,7 +189,7 @@ class KolesaActivity : Activity() {
     private fun expectedCard(k: Kolesa, id: String?) {
         val t = today()
         val q = KForecast.quarter(k, id, t)
-        body.addView(ui.cardBox().apply {
+        body.addView(HubTour.mark(ui.cardBox(), "expected").apply {
             addView(ui.label("Очікувані · 90 днів" + if (id != null) " ›" else "", 15f, ui.muted))
             addView(ui.label("≈ ${KFmt.moneyKop(k, q.sumKop, t)} · ${q.events} ${events(q.events)}", 18f, bold = true))
             val notes = listOfNotNull(q.unknown.takeIf { it > 0 }?.let { "ще $it без суми" }, q.undated.takeIf { it > 0 }?.let { "$it без дати" })
@@ -215,6 +223,7 @@ class KolesaActivity : Activity() {
 
     private fun quick(v: Vehicle) {
         body.addView(LinearLayout(this).apply {
+            HubTour.mark(this, "quick")
             orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(12), 0, 0); isBaselineAligned = false
             val quick = when (v.kind) { Kind.EV -> listOf("charge" to "+ зарядка"); Kind.HYBRID -> listOf("fuel" to "+ пальне", "charge" to "+ зарядка"); else -> listOf("fuel" to "+ заправка") }
             quick.forEach { (c, n) -> addView(ui.pill(n, true, 14f) { KForms.record(this@KolesaActivity, ui, store, null, v.id, c) { show() } }.fit(14f), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) }) }
@@ -225,8 +234,8 @@ class KolesaActivity : Activity() {
 
     private fun one(k: Kolesa, v: Vehicle) {
         switches(k, v.id, false)
-        body.addView(KCharts.panel(this, ui, store, k, v, today(), { KolesaListActivity.open(this, KolesaListActivity.MILEAGE, v.id) },
-            { KolesaListActivity.open(this, KolesaListActivity.KM, v.id) }) { show() })
+        body.addView(HubTour.mark(KCharts.panel(this, ui, store, k, v, today(), { KolesaListActivity.open(this, KolesaListActivity.MILEAGE, v.id) },
+            { KolesaListActivity.open(this, KolesaListActivity.KM, v.id) }) { show() }, "panel"))
         quick(v)
         factCard(k, v.id)
         expectedCard(k, v.id)

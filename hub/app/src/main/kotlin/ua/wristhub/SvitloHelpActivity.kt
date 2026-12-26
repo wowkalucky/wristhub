@@ -38,7 +38,16 @@ class SvitloHelpActivity : Activity() {
             TOPIC_KOSHEL -> ua.wristhub.core.koshel.KoshelGuide.help
             else -> Guide.help
         }
-        // «Світло»: the guide over the real screen starts from here.
+        // Every app's guide over its real screen starts from here.
+        val tourApp: Class<*>? = when (intent.getStringExtra(EXTRA_TOPIC)) {
+            TOPIC_KOLESA -> KolesaActivity::class.java; TOPIC_KOSHEL -> KoshelActivity::class.java; TOPIC_OSELI -> OseliActivity::class.java
+            TOPIC_REMONTY -> BuildsActivity::class.java; TOPIC_BOXES -> BoxesActivity::class.java; TOPIC_TARIFY -> TarifyActivity::class.java
+            TOPIC_KURSY -> KursyActivity::class.java; else -> null
+        }
+        if (tourApp != null) root.addView(ui.pill("Показати гід", true, 15f) {
+            startActivity(Intent(this, tourApp).putExtra(HubTour.EXTRA, true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            finish()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
         if (intent.getStringExtra(EXTRA_TOPIC) == null) root.addView(ui.pill("Показати гід", true, 15f) {
             startActivity(Intent(this, SvitloActivity::class.java).putExtra(SvitloActivity.EXTRA_GUIDE, true)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))

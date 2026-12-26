@@ -39,8 +39,12 @@ class BoxesActivity : Activity() {
     /** Non-null while the settings page is shown in place of the month (back closes it). */
     private var closeSettings: (() -> Unit)? = null
 
+    /** The guide over the month page: once by itself, again from the help's «Показати гід». */
+    private val tour by lazy { HubTour(this, ui, "boxes", ua.wristhub.core.boxes.BoxesGuide.TOUR_VERSION, ua.wristhub.core.boxes.BoxesGuide.tour) { mainPage as? android.widget.ScrollView } }
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); intent = i; if (i.getBooleanExtra(HubTour.EXTRA, false)) { i.removeExtra(HubTour.EXTRA); tour.onShown(true) } }
+
     @Deprecated("Back closes the settings page first")
-    override fun onBackPressed() { closeSettings?.invoke() ?: @Suppress("DEPRECATION") super.onBackPressed() }
+    override fun onBackPressed() { if (tour.back()) return; closeSettings?.invoke() ?: @Suppress("DEPRECATION") super.onBackPressed() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,6 +66,7 @@ class BoxesActivity : Activity() {
         // …unless the widget asked for a particular one.
         intent.getStringExtra(EXTRA_MONTH)?.let { runCatching { YearMonth.parse(it) }.getOrNull() }?.let { month = it }
         show()
+        tour.onShown(intent.getBooleanExtra(HubTour.EXTRA, false).also { intent.removeExtra(HubTour.EXTRA) })
         if ((BoxesSecrets.open(this)?.complete == true) && store.mayTryCabinet()) fetchCabinet(silent = true)
     }
 
@@ -125,7 +130,7 @@ class BoxesActivity : Activity() {
         body.addView(notice)
 
         // Total and price
-        body.addView(ui.cardBox().apply {
+        body.addView(HubTour.mark(ui.cardBox(), "month").apply {
             val fromCabinet = store.cabinet[key]
             addView(LinearLayout(this@BoxesActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -159,7 +164,7 @@ class BoxesActivity : Activity() {
 
         // One card: per box — reading, kWh, ₴, share of the month and payments; tap a box to record a payment.
         rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        body.addView(ui.cardBox().apply { addView(ui.label(if (s.closed) "Нараховано" else "Попередній розрахунок", 15f, ui.muted)); addView(rows) })
+        body.addView(HubTour.mark(ui.cardBox(), "boxes").apply { addView(ui.label(if (s.closed) "Нараховано" else "Попередній розрахунок", 15f, ui.muted)); addView(rows) })
         refreshPreview()
 
         // Chart in three zoom levels — month (split by box) › year (12 months) › all history; swipe ← / → or the pills switch.
@@ -377,7 +382,7 @@ class BoxesActivity : Activity() {
             addView(ui.label(title, 15f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
             addView(ui.label(sum, 18f, bold = true).apply { fontFeatureSettings = "tnum" })
         })
-        holder.addView(ui.label("Увесь гараж ›", 17f, ui.accent, bold = true).apply {
+        holder.addView(HubTour.mark(ui.label("Увесь гараж ›", 17f, ui.accent, bold = true), "garage").apply {
             setPadding(0, ui.dp(10), ui.dp(16), ui.dp(4))
             setOnClickListener { commitFields(); BoxActivity.openGarage(this@BoxesActivity, key) }
         }, LinearLayout.LayoutParams(-2, -2))

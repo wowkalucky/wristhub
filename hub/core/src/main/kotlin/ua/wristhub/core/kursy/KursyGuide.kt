@@ -1,9 +1,18 @@
 package ua.wristhub.core.kursy
 
+import ua.wristhub.core.TourStep
 import ua.wristhub.core.svitlo.HelpSection
 
 /** «Курси» instruction. */
 object KursyGuide {
+    /** Bump to show a substantially changed guide once more. */
+    const val TOUR_VERSION = 1
+    val tour = listOf(
+        TourStep("rates", "Курс сьогодні", "НБУ й готівковий у містах, зміна до вчора; тап — історія за 30 днів, 90 днів чи рік.", "about"),
+        TourStep("settings", "Налаштування — ⚙", "Які міста показувати, ярлик на робочий стіл.", "settings"),
+        TourStep("help", "Якщо забудеш", "«?» — детальна інструкція, а на її початку — «Показати гід».", "about"),
+    )
+
     val help = listOf(
         HelpSection("about", "Що це", listOf(
             "«Курси» — курс долара сьогодні: офіційний НБУ і готівковий у містах — Франківськ, Полтава, Харків (з Мінфіну, автоматично) і Коломия (вписується вручну).",

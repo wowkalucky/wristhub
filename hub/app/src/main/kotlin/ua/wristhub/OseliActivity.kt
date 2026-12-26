@@ -22,6 +22,11 @@ import ua.wristhub.core.oseli.Sign
  * expected next; months as bars coloured by type; the types with their averages. «Внести місяць» and «+ Нарахування».
  */
 class OseliActivity : Activity() {
+    private var tourPage: android.widget.ScrollView? = null
+    /** The guide over this screen: once by itself, again from the help's «Показати гід». */
+    private val tour by lazy { HubTour(this, ui, "oseli", ua.wristhub.core.oseli.OseliGuide.TOUR_VERSION, ua.wristhub.core.oseli.OseliGuide.tour) { tourPage } }
+    private fun tourAfterShow() { val forced = intent?.getBooleanExtra(HubTour.EXTRA, false) == true; intent?.removeExtra(HubTour.EXTRA); tour.onShown(forced) }
+    @Deprecated("Deprecated in Java") override fun onBackPressed() { if (!tour.back()) @Suppress("DEPRECATION") super.onBackPressed() }
     private lateinit var ui: Ui
     private lateinit var store: OseliStore
     private lateinit var body: LinearLayout
@@ -37,7 +42,7 @@ class OseliActivity : Activity() {
             settings = { startActivity(Intent(this, OseliSettingsActivity::class.java)) }))
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(body)
-        setContentView(ui.page(root))
+        tourPage = ui.page(root); setContentView(tourPage)
         OseliJob.schedule(this)
     }
 
@@ -45,6 +50,7 @@ class OseliActivity : Activity() {
         super.onResume()
         if (!::body.isInitialized) return
         show()
+        tourAfterShow()
         // «Внести місяць · <оселя>» desktop shortcut: straight to the month (once per launch).
         intent?.getStringExtra(OseliSettingsActivity.EXTRA_MONTH_HOME)?.let { id -> intent.removeExtra(OseliSettingsActivity.EXTRA_MONTH_HOME); OseliMonthActivity.open(this, id) }
     }
@@ -108,7 +114,7 @@ class OseliActivity : Activity() {
 
     private fun summary(o: Oseli, ids: Set<String>, sel: String) {
         val months = OAnalysis.window(o, ids)
-        body.addView(ui.cardBox().apply {
+        body.addView(HubTour.mark(ui.cardBox(), "summary").apply {
             if (months.isEmpty()) { addView(ui.label("Ще немає нарахувань. «Внести місяць» — усі типи поспіль, з рахунків чи з голови.", 14f, ui.muted)); return@apply }
             val s = OAnalysis.summary(o, ids, months)
             addView(ui.label("Утримання за ${months.size} міс (${OForms.monthShort(months.first())} — ${OForms.monthShort(months.last())})", 12.5f, ui.muted))
@@ -140,7 +146,7 @@ class OseliActivity : Activity() {
         if (months.size < 2) return
         val totals = OAnalysis.monthTotals(o, ids, months)
         val expTypes = o.types.filter { it.homeId in ids && it.sign == Sign.EXPENSE }
-        body.addView(ui.cardBox().apply {
+        body.addView(HubTour.mark(ui.cardBox(), "chart").apply {
             addView(ui.label("По місяцях", 15f, bold = true))
             addView(MonthBarsView(this@OseliActivity).apply {
                 money = true
@@ -157,7 +163,7 @@ class OseliActivity : Activity() {
         val ts = o.types.filter { it.homeId in ids && !it.hidden }
         val avgs = ts.associateWith { OAnalysis.typeAvg(o, it.id, months) }.filterValues { it != null }.mapValues { it.value!! }
         val total = avgs.filterKeys { it.sign == Sign.EXPENSE }.values.sum().coerceAtLeast(1)
-        body.addView(ui.cardBox().apply {
+        body.addView(HubTour.mark(ui.cardBox(), "types").apply {
             addView(ui.label("Типи · середнє на місяць", 15f, bold = true))
             avgs.entries.sortedWith(compareBy({ it.key.sign }, { -it.value })).forEach { (t, avg) ->
                 addView(LinearLayout(this@OseliActivity).apply {
@@ -178,6 +184,7 @@ class OseliActivity : Activity() {
     private fun actions(o: Oseli, sel: String) {
         val homeId = if (sel == OseliStore.ALL) null else sel
         body.addView(LinearLayout(this).apply {
+            HubTour.mark(this, "month")
             orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(12), 0, 0)
             if (homeId != null) addView(ui.pill("Внести місяць", true, 14f) { OseliMonthActivity.open(this@OseliActivity, homeId) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(8) })
             addView(ui.pill("+ Нарахування", homeId == null, 14f) { addCharge(o, homeId) }, LinearLayout.LayoutParams(0, -2, 1f))

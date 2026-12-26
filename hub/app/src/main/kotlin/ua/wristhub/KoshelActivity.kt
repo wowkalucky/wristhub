@@ -18,6 +18,12 @@ import ua.wristhub.core.koshel.Koshel
  * as bars by group, groups with their share, capital apart, income (or hidden), what is expected, possible pairs.
  */
 class KoshelActivity : Activity() {
+    private var tourPage: android.widget.ScrollView? = null
+    /** The guide over this screen: once by itself, again from the help's «Показати гід». */
+    private val tour by lazy { HubTour(this, ui, "koshel", ua.wristhub.core.koshel.KoshelGuide.TOUR_VERSION, ua.wristhub.core.koshel.KoshelGuide.tour) { tourPage } }
+    private fun tourAfterShow() { val forced = intent?.getBooleanExtra(HubTour.EXTRA, false) == true; intent?.removeExtra(HubTour.EXTRA); tour.onShown(forced) }
+    @Deprecated("Deprecated in Java") override fun onBackPressed() { if (!tour.back()) @Suppress("DEPRECATION") super.onBackPressed() }
+    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); intent = i }
     private lateinit var ui: Ui
     private lateinit var store: KoshelStore
     private lateinit var body: LinearLayout
@@ -35,7 +41,7 @@ class KoshelActivity : Activity() {
             settings = { startActivity(Intent(this, KoshelSettingsActivity::class.java)) }))
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(body)
-        setContentView(ui.page(root))
+        tourPage = ui.page(root); setContentView(tourPage)
         KoshelSync.schedule(this)
     }
 
@@ -43,7 +49,8 @@ class KoshelActivity : Activity() {
 
     private fun today() = KoshelStore.today().toString()
 
-    private fun card(title: String?, fill: LinearLayout.() -> Unit) = body.addView(ui.cardBox().apply { title?.let { addView(ui.label(it, 15f, bold = true)) }; fill() },
+    private fun card(title: String?, tourKey: String? = null, fill: LinearLayout.() -> Unit) = body.addView(ui.cardBox().apply {
+        tourKey?.let { HubTour.mark(this, it) }; title?.let { addView(ui.label(it, 15f, bold = true)) }; fill() },
         LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
     private fun tile(into: LinearLayout, title: String, big: String, small: String?, color: Int = ui.text, onTap: (() -> Unit)? = null) = into.addView(LinearLayout(this).apply {
@@ -93,9 +100,9 @@ class KoshelActivity : Activity() {
         val period = store.period
         val win = period.months(t)
         val s = KLife.summary(entries, win, t)
-        body.addView(KoshPeriod.bar(this, ui, store, KLife.years(entries), entries.map { it.month }) { show() })
+        body.addView(HubTour.mark(KoshPeriod.bar(this, ui, store, KLife.years(entries), entries.map { it.month }) { show() }, "period"))
         val usd = KoshelUsd.on(k)
-        card("Ціна життя") {
+        card("Ціна життя", "life") {
             addView(ui.label("${KoshPeriod.label(period)} · середнє за ${s.months} міс з даними", 12.5f, ui.muted))
             addView(row({ tile(it, "На місяць", Fmt.uah(s.avg), if (usd) KoshelUsd.of(this@KoshelActivity, s.avg) else null, ui.accent) },
                 { if (KoshPeriod.hasNow(period, t)) tile(it, "Цей місяць досі", Fmt.uah(s.thisMonth), s.vsAvgPct?.let { p -> (if (p >= 0) "+" else "−") + Math.abs(p) + " % до середнього" })
@@ -115,12 +122,14 @@ class KoshelActivity : Activity() {
         bars(entries, win)
         groups(entries, win)
         body.addView(LinearLayout(this).apply {
+            HubTour.mark(this, "actions")
             orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(12), 0, 0)
             addView(ui.pill("Операції", true, 14f) { KoshelOpsActivity.open(this@KoshelActivity, null) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(8) })
             addView(ui.pill("Плани", false, 14f) { startActivity(Intent(this@KoshelActivity, KoshelPlansActivity::class.java)) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(8) })
             addView(ui.pill("+ вручну", false, 14f) { KoshForms.manual(this@KoshelActivity, ui, store, null) { show() } }, LinearLayout.LayoutParams(0, -2, 1f))
         })
         KoshelSync.status(this).takeIf { it.isNotEmpty() }?.let { body.addView(ui.label("Монобанк: $it", 12f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) }) }
+        tourAfterShow()
     }
 
     private fun doubtful(pairing: ua.wristhub.core.koshel.Pairing) {
@@ -138,7 +147,7 @@ class KoshelActivity : Activity() {
     private fun bars(entries: List<Entry>, win: List<String>) {
         val months = win.filter { m -> entries.any { it.month == m } }
         if (months.size < 2) return
-        card("По місяцях") {
+        card("По місяцях", "bars") {
             val groups = KCats.GROUPS.map { it.first }.filter { it != "transfer" && it != "income" }
             addView(MonthBarsView(this@KoshelActivity).apply {
                 money = true
@@ -153,7 +162,7 @@ class KoshelActivity : Activity() {
         val g = KLife.byGroup(entries, win)
         if (g.isEmpty()) return
         val total = g.values.sum().coerceAtLeast(1)
-        card("Куди йдуть гроші · на місяць") {
+        card("Куди йдуть гроші · на місяць", "groups") {
             g.entries.sortedByDescending { it.value }.forEach { (gr, v) ->
                 addView(LinearLayout(this@KoshelActivity).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(8)); isClickable = true

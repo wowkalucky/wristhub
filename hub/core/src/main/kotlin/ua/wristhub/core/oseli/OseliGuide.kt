@@ -1,9 +1,21 @@
 package ua.wristhub.core.oseli
 
+import ua.wristhub.core.TourStep
 import ua.wristhub.core.svitlo.HelpSection
 
 /** «Оселі» instruction: what each screen shows and where the numbers come from. */
 object OseliGuide {
+    /** Bump to show a substantially changed guide once more. */
+    const val TOUR_VERSION = 1
+    val tour = listOf(
+        TourStep("summary", "Скільки коштує оселя", "Середнє утримання на місяць і що очікується далі — для обраної оселі чи всіх разом.", "numbers"),
+        TourStep("month", "Внести місяць", "Показники лічильників і рахунки місяця одним екраном; суми рахуються з тарифів.", "month"),
+        TourStep("chart", "По місяцях", "Стовпчики за типами витрат — видно сезонність опалення й світла.", "numbers"),
+        TourStep("types", "Типи", "Середнє на місяць по кожному типу; тап — його історія.", "types"),
+        TourStep("settings", "Налаштування — ⚙", "Оселі (порядок вкладок перетягуванням), типи витрат, події, календар і резервна копія.", "types"),
+        TourStep("help", "Якщо забудеш", "«?» — детальна інструкція, а на її початку — «Показати гід».", "about"),
+    )
+
     val help = listOf(
         HelpSection("about", "Що це", listOf(
             "«Оселі» — ціна утримання житла: скільки коштує жити в кожній оселі щомісяця й за рік, з чого це складається і скільки чекати далі. Оселя — квартира, будинок, дача, орендоване житло.",

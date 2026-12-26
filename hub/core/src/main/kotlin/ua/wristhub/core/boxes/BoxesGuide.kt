@@ -1,9 +1,20 @@
 package ua.wristhub.core.boxes
 
+import ua.wristhub.core.TourStep
 import ua.wristhub.core.svitlo.HelpSection
 
 /** «Бокси» instruction: what each screen shows and how the data moves — cabinet → phone → widget / watch. */
 object BoxesGuide {
+    /** Bump to show a substantially changed guide once more. */
+    const val TOUR_VERSION = 1
+    val tour = listOf(
+        TourStep("month", "Місяць гаража", "Загальне споживання й ціна кіловата за місяць — з них рахується частка кожного бокса.", "month"),
+        TourStep("boxes", "Бокси", "Скільки спожив і має сплатити кожен бокс; тап — його сторінка.", "month"),
+        TourStep("garage", "Увесь гараж", "Нараховано й сплачено за всі місяці разом.", "month"),
+        TourStep("settings", "Налаштування — ⚙", "Бокси, дані кабінету обленерго, віджет і годинник.", "cabinet"),
+        TourStep("help", "Якщо забудеш", "«?» — детальна інструкція, а на її початку — «Показати гід».", "about"),
+    )
+
     val help = listOf(
         HelpSection("about", "Що це", listOf(
             "«Бокси» ділять рахунок гаража за електрику між боксами: загальні кВт·год з кабінету обленерго, показники сублічильників кожного боксу, ціна — і кожен бачить свою частку, оплати й борг.",

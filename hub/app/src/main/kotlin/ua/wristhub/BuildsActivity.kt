@@ -33,6 +33,12 @@ object RFmt {
  * months, today's rates and the next deal payments. Every ₴ figure has its dollars under it.
  */
 class BuildsActivity : Activity() {
+    private var tourPage: android.widget.ScrollView? = null
+    /** The guide over this screen: once by itself, again from the help's «Показати гід». */
+    private val tour by lazy { HubTour(this, ui, "remonty", ua.wristhub.core.builds.BuildsGuide.TOUR_VERSION, ua.wristhub.core.builds.BuildsGuide.tour) { tourPage } }
+    private fun tourAfterShow() { val forced = intent?.getBooleanExtra(HubTour.EXTRA, false) == true; intent?.removeExtra(HubTour.EXTRA); tour.onShown(forced) }
+    @Deprecated("Deprecated in Java") override fun onBackPressed() { if (!tour.back()) @Suppress("DEPRECATION") super.onBackPressed() }
+    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); intent = i }
     private lateinit var ui: Ui
     private lateinit var store: BuildsStore
     private lateinit var body: LinearLayout
@@ -56,13 +62,14 @@ class BuildsActivity : Activity() {
             help = { SvitloHelpActivity.open(this, null, SvitloHelpActivity.TOPIC_REMONTY) }, settings = { BuildsSettingsActivity.open(this) }))
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(body)
-        setContentView(ui.page(root))
+        tourPage = ui.page(root); setContentView(tourPage)
         RatesJob.schedule(this)
     }
 
     override fun onResume() {
         super.onResume()
         show()
+        tourAfterShow()
         if (RatesJob.needed(this)) Thread { RatesJob.run(this); runOnUiThread { if (!isDestroyed) show() } }.start()
     }
 
@@ -101,7 +108,7 @@ class BuildsActivity : Activity() {
         val hasCapital = r.stages.any { it.id in capStages && it.budget.isNotEmpty() } || r.expenses.any { it.stageId in capStages } || r.deals.any { it.stageId in capStages }
 
         // Where to go next.
-        if (!report) into.addView(ui.pill("+ витрата", true, 15f) { BuildsExpensesActivity.open(this@BuildsActivity, obj = objId, add = true) },
+        if (!report) into.addView(HubTour.mark(ui.pill("+ витрата", true, 15f) { BuildsExpensesActivity.open(this@BuildsActivity, obj = objId, add = true) }, "actions"),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
         if (!report) into.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -132,7 +139,7 @@ class BuildsActivity : Activity() {
         })
 
         // Paid / committed / expected against the budget; the reserve.
-        into.addView(ui.cardBox().apply {
+        into.addView(HubTour.mark(ui.cardBox(), "summary").apply {
             fun row(name: String, kop: Long, usd: String, color: Int = ui.text, bold: Boolean = false, note: String? = null) = addView(LinearLayout(this@BuildsActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(4), 0, ui.dp(4))
                 // A long name's qualifier goes under it, grey, so the sum keeps its room.
@@ -230,7 +237,7 @@ class BuildsActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
         // Today's rates; the main one marked, tap to make another main, «ввести» for a manual one.
-        if (dual) into.addView(ui.cardBox().apply {
+        if (dual) into.addView(HubTour.mark(ui.cardBox(), "rate").apply {
             addView(ui.label("Курс $ сьогодні", 15f, ui.muted))
             val book = RateBook(r.rates)
             val local = r.objects.firstOrNull { it.id == objId }?.localRate ?: RateSource.IF
@@ -298,7 +305,7 @@ class BuildsActivity : Activity() {
         // Next payments under deals.
         val next = r.deals.filter { d -> objId == null || d.objId == objId || r.stages.any { it.id == d.stageId && it.objId == objId } }
             .flatMap { d -> Money.openPlanned(d, r, today).filter { it.first.date != null }.map { d to it } }.sortedBy { it.second.first.date }.take(5)
-        if (next.isNotEmpty()) into.addView(ui.cardBox().apply {
+        if (next.isNotEmpty()) into.addView(HubTour.mark(ui.cardBox(), "payments").apply {
             addView(ui.label("Найближчі платежі", 15f, ui.muted))
             next.forEach { (d, open) ->
                 val (p, kop) = open

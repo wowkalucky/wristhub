@@ -15,6 +15,12 @@ import ua.wristhub.core.money.RateSource
 
 /** «Курси»: the dollar today — НБУ and every city — at a glance; a tap opens a source's history. */
 class KursyActivity : Activity() {
+    private var tourPage: android.widget.ScrollView? = null
+    /** The guide over this screen: once by itself, again from the help's «Показати гід». */
+    private val tour by lazy { HubTour(this, ui, "kursy", ua.wristhub.core.kursy.KursyGuide.TOUR_VERSION, ua.wristhub.core.kursy.KursyGuide.tour) { tourPage } }
+    private fun tourAfterShow() { val forced = intent?.getBooleanExtra(HubTour.EXTRA, false) == true; intent?.removeExtra(HubTour.EXTRA); tour.onShown(forced) }
+    @Deprecated("Deprecated in Java") override fun onBackPressed() { if (!tour.back()) @Suppress("DEPRECATION") super.onBackPressed() }
+    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); intent = i }
     private lateinit var ui: Ui
     private lateinit var store: KursyStore
     private lateinit var body: LinearLayout
@@ -38,13 +44,14 @@ class KursyActivity : Activity() {
             settings = { startActivity(Intent(this, KursySettingsActivity::class.java)) }))
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(body)
-        setContentView(ui.page(root))
+        tourPage = ui.page(root); setContentView(tourPage)
         KursyJob.schedule(this)
     }
 
     override fun onResume() {
         super.onResume()
         show()
+        tourAfterShow()
         if (KursyJob.needed(this)) refresh()
     }
 
@@ -63,7 +70,7 @@ class KursyActivity : Activity() {
         val today = KursyStore.today().toString()
         val cards = Kursy.cards(store.read(), today, store.shown)
         cards.forEach { c ->
-            body.addView(ui.cardBox().apply {
+            body.addView(HubTour.mark(ui.cardBox(), "rates").apply {
                 isClickable = true; setOnClickListener { KursyHistoryActivity.open(this@KursyActivity, c.source) }
                 addView(LinearLayout(this@KursyActivity).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
