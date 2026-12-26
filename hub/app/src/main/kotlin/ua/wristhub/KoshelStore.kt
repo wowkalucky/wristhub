@@ -108,6 +108,24 @@ class KoshelStore(ctx: Context) {
         return v
     }
 
+    /** «Статки»: liquid money and the objects of «Колеса», «Будови», «Оселі» (switched on) at their estimates; $ at today's НБУ. */
+    fun wealth(k: Koshel = load()): ua.wristhub.core.koshel.Wealth {
+        val t = today().toString()
+        val rate = RateBook(KursyStore(app).read()).today(RateSource.NBU, t)
+        val kol = try { if (Lab.on(app, "kolesa")) KolesaStore(app).load() else null } catch (e: Exception) { null }
+        val bld = try { if (Lab.on(app, "remonty")) BuildsStore(app, readOnly = true).load() else null } catch (e: Exception) { null }
+        val os = try { if (Lab.on(app, "oseli")) OseliStore(app).load() else null } catch (e: Exception) { null }
+        return ua.wristhub.core.koshel.KWealth.compute(k, kol, bld, os, t) { cents -> rate?.let { RateBook.kop(cents, it) } }
+    }
+
+    /** This month's snapshot, written only when it changed (a write would invalidate the shared analysis). */
+    fun snapshot(w: ua.wristhub.core.koshel.Wealth) {
+        val t = today().toString(); val m = t.substring(0, 7)
+        val cur = load().wealth.firstOrNull { it.month == m }
+        if (cur != null && cur.liquidKop == w.liquidKop && cur.illiquidKop == w.illiquidKop) return
+        update { ua.wristhub.core.koshel.KWealth.snapshot(it, w, t) }
+    }
+
     companion object {
         fun today(): LocalDate = LocalDate.now(OutageCalendar.KYIV)
         @Volatile private var snapshot: Pair<String, Pair<Koshel, ua.wristhub.core.koshel.Life>>? = null
@@ -205,8 +223,9 @@ object KoshelSync {
                 store.update { k ->
                     val known = k.accounts.associateBy { it.id }
                     // A card gone from the bank (closed) stays — its history and own transfers keep their meaning — just not synced.
-                    k.copy(accounts = k.accounts.map { a -> if (a.bank == Bank.MONO && client.accounts.none { it.id == a.id }) a.copy(sync = false) else a } +
-                        client.accounts.filter { it.id !in known }, settings = k.settings.copy(myNames = (k.settings.myNames + client.name).filter { it.isNotBlank() }.distinct()))
+                    ua.wristhub.core.koshel.KMerge.balances(k.copy(accounts = k.accounts.map { a -> if (a.bank == Bank.MONO && client.accounts.none { it.id == a.id }) a.copy(sync = false) else a } +
+                        client.accounts.filter { it.id !in known }, settings = k.settings.copy(myNames = (k.settings.myNames + client.name).filter { it.isNotBlank() }.distinct())),
+                        client, System.currentTimeMillis() / 1000)
                 }
                 val now = System.currentTimeMillis() / 1000
                 q = store.load().accounts.filter { it.bank == Bank.MONO && it.sync }.flatMap { a ->
