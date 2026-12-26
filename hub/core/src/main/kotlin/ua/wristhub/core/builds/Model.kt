@@ -35,7 +35,9 @@ data class Obj(val id: String, val name: String, val areaM2: Double? = null, val
                /** Left out of the dashboard tabs; its data stays (settings, export). */
                val hidden: Boolean = false,
                /** The object's «Локальний» course: the city rate it goes by (Франківськ — automatic, Коломия — typed in). */
-               val localRate: RateSource = RateSource.IF)
+               val localRate: RateSource = RateSource.IF,
+               /** The estimated market value now («орієнтовна ринкова ціна»), set on [estOn] — part of «Статки». */
+               val estKop: Long? = null, val estUsdCents: Long? = null, val estOn: String? = null)
 
 @Serializable
 data class Room(val id: String, val name: String, val areaM2: Double? = null)

@@ -24,6 +24,8 @@ data class Koshel(
     /** Where income comes from (an employer, a client) and its statements: the gross, what was withheld, details. */
     val sources: List<IncomeSource> = emptyList(),
     val statements: List<Statement> = emptyList(),
+    /** Monobank jars, hand assets and the monthly «Статки» snapshots. */
+    val jars: List<Jar> = emptyList(), val assets: List<Asset> = emptyList(), val wealth: List<WealthSnap> = emptyList(),
 )
 
 enum class Bank { MONO, PRIVAT, CASH }
@@ -47,7 +49,29 @@ enum class PlanKind { MONTHLY, EVERY_N, ONCE }
 
 @Serializable
 data class Account(val id: String, val bank: Bank, val name: String, val currency: Int = 980, val own: Boolean = true,
-                   val mask: String? = null, val sync: Boolean = true, val syncedTo: Long? = null)
+                   val mask: String? = null, val sync: Boolean = true, val syncedTo: Long? = null,
+                   /** Monobank: balance and credit limit in the account's minor units, when fetched ([balanceAt], epoch s); [reserve] — counts in reserves. */
+                   val balance: Long? = null, val creditLimit: Long? = null, val balanceAt: Long? = null, val reserve: Boolean = true)
+
+/** A Monobank jar: its balance (minor units of [currency]) as of [at]; [reserve] — counts in reserves. */
+@Serializable
+data class Jar(val id: String, val title: String, val currency: Int = 980, val balance: Long = 0, val at: Long? = null, val reserve: Boolean = true)
+
+/** What a hand asset is: cash, a deposit, an account the banks don't show (the FOP account), other. */
+@Serializable enum class AssetKind { CASH, DEPOSIT, ACCOUNT, OTHER }
+
+/** A hand asset's value on a day, in minor units of the asset's currency. */
+@Serializable data class AssetValue(val date: String, val amount: Long)
+
+/** Money a bank does not show — typed by hand with a date; each update adds a value, the latest counts. */
+@Serializable
+data class Asset(val id: String, val name: String, val kind: AssetKind, val currency: String = "UAH", val values: List<AssetValue> = emptyList(),
+                 val reserve: Boolean = true, val hidden: Boolean = false) {
+    val latest: AssetValue? get() = values.maxByOrNull { it.date }
+}
+
+/** «Статки» of a month: liquid and illiquid totals (₴), with a note of what changed in how it is counted. */
+@Serializable data class WealthSnap(val month: String, val liquidKop: Long, val illiquidKop: Long, val note: String = "")
 
 /** A bank operation; [kop] in hryvnias with a sign (spending < 0); [origAmount] in [origCurrency] when not UAH. */
 @Serializable
@@ -92,6 +116,8 @@ data class KSettings(
     val sources: Map<String, Boolean> = mapOf("kolesa" to true, "builds" to true, "oseli" to true),
     val hideIncome: Boolean = false, val calendar: Boolean = true, val remindDays: Int = 3,
     val myNames: List<String> = emptyList(), val myIbans: List<String> = emptyList(),
+    /** Spending groups the owner counts as cuttable in hard times; null — the defaults ([KReserve.DEFAULT_CUTTABLE]). */
+    val cuttable: Set<String>? = null,
 )
 
 object KoshelCodec {
