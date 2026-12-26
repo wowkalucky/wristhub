@@ -86,6 +86,7 @@ class KolesaListActivity : Activity() {
     private fun records(k: Kolesa) {
         val v = k.vehicles.first { it.id == vid }
         val t = today()
+        if (!v.sold) body.addView(KCharts.panel(this, ui, store, k, v, t, { open(this, MILEAGE, vid) }, { open(this, KM, vid) }) { show() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
         body.addView(ui.pill("+ запис", true, 14f) { KForms.record(this, ui, store, null, vid, null) { show() } }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
         KCharts.fact(this, ui, k, vid, t) { m -> anchors[m]?.let { a -> (page as? android.widget.ScrollView)?.smoothScrollTo(0, a.top + body.top) } }?.let { chart ->
             body.addView(ui.cardBox().apply { addView(chart) })
@@ -129,74 +130,78 @@ class KolesaListActivity : Activity() {
                 if (isDestroyed) return@runOnUiThread
                 val list = list.filter { it.opId !in handled }
                 if (list.isEmpty()) { pending = null; return@runOnUiThread }
+                val cats = k.categories.associate { it.id to it.name }
+                val groups = ua.wristhub.core.kolesa.KolesaInbox.groups(list)
                 box.visibility = android.view.View.VISIBLE
-                box.addView(ui.label("З Кошелів: ${list.size} без запису", 15f, ui.accent))
-                box.addView(ui.label("Транспортні витрати з банку, яких тут немає. «+ запис» — запише й зв'яже, щоб не рахувалося двічі.", 12.5f, ui.muted))
-                list.take(20).forEach { op ->
+                box.addView(ui.label("З Кошелів · ${list.size} без запису", 15f, ui.accent, bold = true))
+                box.addView(ui.label("Витрати на авто, які банк бачив, а тут їх немає. «Записати» — додасть записи й зв'яже з операціями (рахуються один раз); «не авто» — сховати отримувача з цього списку.", 12.5f, ui.muted))
+                groups.forEach { g ->
+                    val ops = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
                     val row = LinearLayout(this)
                     box.addView(row.apply {
-                        orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(4))
+                        orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(10), 0, ui.dp(2))
                         addView(LinearLayout(this@KolesaListActivity).apply {
                             orientation = LinearLayout.VERTICAL
-                            addView(ui.label("${KFmt.dm(op.date)} · ${KFmt.uah(op.kop)}", 15f))
-                            addView(ui.label(op.title, 12.5f, ui.muted))
+                            addView(ui.label(g.title + if (g.ops.size > 1) " ›" else "", 15f))
+                            addView(ui.label("${g.ops.size} · ${KFmt.uah(g.kop)} → ${cats[g.catId] ?: g.catId}", 12.5f, ui.muted))
+                            setOnClickListener { ops.visibility = if (ops.visibility == android.view.View.GONE) android.view.View.VISIBLE else android.view.View.GONE }
                         }, LinearLayout.LayoutParams(0, -2, 1f))
-                        addView(ui.pill("+ запис", true, 13f) {
-                            if (op.opId in handled) return@pill
-                            val pre = ua.wristhub.core.kolesa.Rec("", vid, op.date, op.kop, catId = op.catId, place = op.title.take(40))
-                            KForms.record(this@KolesaListActivity, ui, store, null, vid, op.catId, prefill = pre,
-                                saved = { r -> handled += op.opId; row.visibility = android.view.View.GONE; Thread { ks.update { ua.wristhub.core.kolesa.KolesaInbox.link(it, op.opId, r.id) }; runOnUiThread { if (!isDestroyed) show() } }.start() }) { }
+                        addView(ui.pill("записати", true, 13f) {
+                            if (g.ops.all { it.opId in handled }) return@pill
+                            val one = g.ops.size == 1
+                            if (one) {
+                                val op = g.ops.single()
+                                val pre = ua.wristhub.core.kolesa.Rec("", vid, op.date, op.kop, catId = op.catId, place = g.title.take(40))
+                                KForms.record(this@KolesaListActivity, ui, store, null, vid, op.catId, prefill = pre,
+                                    saved = { r -> handled += op.opId; row.visibility = android.view.View.GONE; ops.visibility = android.view.View.GONE
+                                        Thread { ks.update { ua.wristhub.core.kolesa.KolesaInbox.link(it, op.opId, r.id) }; runOnUiThread { if (!isDestroyed) show() } }.start() }) { }
+                            } else android.app.AlertDialog.Builder(this@KolesaListActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                                .setMessage("Записати ${g.ops.size} ${opsWord(g.ops.size)} «${g.title}» як «${cats[g.catId] ?: g.catId}»? Кожна стане записом зі своєю датою й сумою; виправити можна потім.")
+                                .setPositiveButton("Записати") { _, _ ->
+                                    handled += g.ops.map { it.opId }; row.visibility = android.view.View.GONE; ops.visibility = android.view.View.GONE
+                                    val recs = g.ops.map { op -> op to ua.wristhub.core.kolesa.Rec(KForms.newId(), vid, op.date, op.kop, catId = op.catId, place = g.title.take(40)) }
+                                    Thread {
+                                        store.update { cur -> recs.fold(cur) { acc, (_, r) -> ua.wristhub.core.kolesa.KOps.saveRecord(acc, r) } }
+                                        ks.update { cur -> recs.fold(cur) { acc, (op, r) -> ua.wristhub.core.kolesa.KolesaInbox.link(acc, op.opId, r.id) } }
+                                        runOnUiThread { if (!isDestroyed) show() }
+                                    }.start()
+                                }.setNegativeButton("Скасувати", null).show()
                         }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(6) })
-                        addView(ui.pill("не авто", false, 13f) { store.update { it.copy(skipOps = it.skipOps + op.opId) }; show() })
+                        addView(ui.pill("не авто", false, 13f) { store.update { it.copy(skipOps = it.skipOps + g.ops.map { o -> o.opId }) }; show() })
                     })
+                    g.ops.forEach { op -> ops.addView(ui.label("   ${KFmt.dmy(op.date)} · ${KFmt.uah(op.kop)}", 13f, ui.muted).apply { setPadding(0, ui.dp(2), 0, ui.dp(2)) }) }
+                    box.addView(ops)
                 }
-                if (list.size > 20) box.addView(ui.label("… ще ${list.size - 20}", 12.5f, ui.muted))
                 scrollToPending(); pending = null
             }
         }.start()
     }
 
+    private fun opsWord(n: Int) = when { n % 10 == 1 && n % 100 != 11 -> "операцію"; n % 10 in 2..4 && n % 100 !in 12..14 -> "операції"; else -> "операцій" }
+
     private fun mileage(k: Kolesa) {
         val v = k.vehicles.first { it.id == vid }
         val t = today()
+        body.addView(KCharts.panel(this, ui, store, k, v, t, null, { open(this, KM, vid) }) { show() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
         body.addView(ui.pill("+ пробіг", true, 14f) { KForms.reading(this, ui, store, null, vid) { show() } }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
-        val odo = Mileage.at(k, vid, t, t)
-        val start = v.buyKm ?: Mileage.points(k, vid).firstOrNull()?.second
-        val since = v.boughtOn ?: Mileage.points(k, vid).firstOrNull()?.first
-        val life = if (odo != null && start != null && since != null) java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(since), java.time.LocalDate.parse(t)).takeIf { it >= 14 }?.let { (odo - start).toDouble() / it } else null
-        body.addView(ui.cardBox().apply {
-            addView(ui.label("Одометр ≈ " + (odo?.let { KFmt.km(it) } ?: "—"), 18f, bold = true))
-            if (odo != null && start != null) addView(ui.label((if (v.boughtOn != null) "від купівлі " else "від першого показу ") + KFmt.km(odo - start), 14f))
-            addView(ui.label(listOfNotNull(Mileage.speed(k, vid, t)?.let { "≈ ${Math.round(it)} км/день зараз" }, life?.let { "≈ ${Math.round(it)} км/день за весь час" }).joinToString(" · ").ifEmpty { "мало показів — впиши пробіг" }, 13f, ui.muted))
-        })
         val ms = Mileage.monthly(k, vid, t)
-        if (ms.isNotEmpty()) {
-            val byMonth = ms.associateBy { it.month }
-            val years = (ms.first().month.take(4).toInt()..t.take(4).toInt()).toList()
-            body.addView(ui.cardBox().apply {
-                addView(ui.label("Км на день по місяцях", 15f, ui.muted))
-                val hint = ui.label("тап на місяць — його пробіг; сірі — пробіг невідомий", 12.5f, ui.muted)
-                addView(HeatmapView(this@KolesaListActivity).apply {
-                    color = ui.accent
-                    rowLabels = years.map { it.toString() }
-                    colLabels = listOf("с", "л", "б", "к", "т", "ч", "л", "с", "в", "ж", "л", "г")
-                    rows = years.map { y -> (1..12).map { m -> byMonth["%d-%02d".format(y, m)]?.let { mk -> mk.perDay?.let { HeatmapView.Cell(it.toFloat()) } ?: HeatmapView.Cell(0f, HeatmapView.State.UNKNOWN) } } }
-                    onTap = { r, c -> byMonth["%d-%02d".format(years[r], c + 1)]?.let { mk ->
-                        hint.text = "${MonthBarsPainter.label(mk.month)}: " + (mk.km?.let { (if (mk.exact) "" else "≈ ") + KFmt.km(it) + " · ≈ ${Math.round(mk.perDay!!)} км/день" } ?: "пробіг невідомий") } }
-                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
-                addView(hint)
-            })
-            body.addView(ui.cardBox().apply {
-                addView(ui.label("Км за місяць", 15f, ui.muted))
-                addView(MonthBarsView(this@KolesaListActivity).apply {
-                    highlight = t.substring(0, 7); yearLabels = ms.size > 24
-                    bars = ms.map { MonthBarsView.Bar(it.month, listOf((if (it.exact) ui.accent else ui.muted) to (it.km ?: 0L).toFloat())) }
-                }, LinearLayout.LayoutParams(-1, ui.dp(150)).apply { topMargin = ui.dp(6) })
-            })
-        }
+        if (ms.isNotEmpty()) body.addView(ui.cardBox().apply {
+            addView(ui.label("Щомісячний пробіг, км", 15f, ui.muted))
+            val known = ms.filter { it.km != null && it.month < t.substring(0, 7) }
+            addView(MonthBarsView(this@KolesaListActivity).apply {
+                highlight = t.substring(0, 7); yearLabels = ms.size > 24
+                bars = ms.map { MonthBarsView.Bar(it.month, listOf((if (it.exact) ui.accent else ui.muted) to (it.km ?: 0L).toFloat())) }
+                average = known.takeIf { it.isNotEmpty() }?.let { l -> l.sumOf { it.km!! }.toFloat() / l.size }
+                onTap = { m -> ms.firstOrNull { it.month == m }?.let { mk -> android.widget.Toast.makeText(this@KolesaListActivity,
+                    "${ua.wristhub.core.MonthLabels.axis(listOf(mk.month), 0)}: " + (mk.km?.let { (if (mk.exact) "" else "≈ ") + KFmt.km(it) + " · ≈ ${Math.round(mk.perDay!!)} км/день" } ?: "пробіг невідомий"),
+                    android.widget.Toast.LENGTH_SHORT).show() } }
+            }, LinearLayout.LayoutParams(-1, ui.dp(170)).apply { topMargin = ui.dp(6) })
+            addView(ui.legend(this@KolesaListActivity, listOf(LegendItem(ui.accent, "між показами"), LegendItem(ui.muted, "приблизно (за звичною швидкістю)")), columns = 1,
+                notes = listOf("пунктир — середнє за повні місяці; тап на місяць — його пробіг")))
+        })
         val reads = k.readings.filter { it.vehicleId == vid }.sortedByDescending { it.date }
         if (reads.isNotEmpty()) body.addView(ui.cardBox().apply {
-            addView(ui.label("Покази одометра", 15f, ui.muted))
+            addView(ui.label("Історія показів", 15f, ui.muted))
             reads.forEach { r -> addView(line(KFmt.dmy(r.date), "", KFmt.km(r.km)) { KForms.reading(this@KolesaListActivity, ui, store, r, vid) { show() } }) }
         })
     }

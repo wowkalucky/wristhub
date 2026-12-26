@@ -117,47 +117,6 @@ class KolesaActivity : Activity() {
         })
     }
 
-    private fun col(title: String, big: String, vararg small: Pair<String, Int>, onClick: (() -> Unit)?) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(ui.label(title, 12.5f, ui.muted)); addView(ui.label(big, 20f, bold = true))
-        small.forEach { (t, c) -> if (t.isNotEmpty()) addView(ui.label(t, 12.5f, c)) }
-        onClick?.let { f -> setOnClickListener { f() } }
-    }
-
-    /** Card 1: technical (odometer, km a day, consumption) and economic (the kilometre). */
-    private fun pulse(k: Kolesa, v: Vehicle) {
-        val t = today()
-        val odo = Mileage.at(k, v.id, t, t)
-        val speed = Mileage.speed(k, v.id, t)
-        val p100 = Metrics.per100(k, v.id, t)
-        val cons = listOfNotNull(p100.liters?.let { KFmt.dec(it, 1) + " л" }, p100.kwh?.let { KFmt.dec(it, 1) + " кВт·год" }).joinToString(" · ")
-        val clean = Metrics.cleanCostPerKmKop(k, v.id, t); val full = Metrics.costPerKmKop(k, v.id, t)
-        val cleanUsd = Metrics.cleanCostPerKmUsd(k, v.id, t); val fullUsd = Metrics.costPerKmUsd(k, v.id, t)
-        val capOn = k.withCapital && hasCapital(k, v.id)
-        val cap = if (capOn) Metrics.capitalPerKmKop(k, v.id, t) else null
-        body.addView(ui.cardBox().apply {
-            addView(LinearLayout(this@KolesaActivity).apply {
-                orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false
-                addView(col("Одометр", odo?.let { "≈ " + KFmt.km(it) } ?: "—",
-                    (speed?.let { "≈ ${Math.round(it)} км/день ›" } ?: "впиши пробіг ›") to ui.accent,
-                    (if (cons.isEmpty()) "" else "≈ $cons / 100 км") to ui.muted) { KolesaListActivity.open(this@KolesaActivity, KolesaListActivity.MILEAGE, v.id) },
-                    LinearLayout.LayoutParams(0, -2, 1f))
-                val right = when {
-                    cap == null -> col("Кілометр · чистий", clean?.let { KFmt.perKm(k, it, cleanUsd) } ?: "—",
-                        (full?.let { "повний ${KFmt.perKm(k, it, fullUsd)} ›" } ?: "після ${Metrics.MIN_KM} км") to ui.muted) { KolesaListActivity.open(this@KolesaActivity, KolesaListActivity.KM, v.id) }
-                    cap.gap == CapitalGap.NO_ESTIMATE -> col("Кілометр · капітальний", "—", "впиши орієнтовну ціну продажу ›" to ui.accent) {
-                        KForms.vehicle(this@KolesaActivity, ui, store, v, { show() }) }
-                    cap.gap == CapitalGap.FEW_KM -> col("Кілометр · капітальний", "—", "після ${Metrics.MIN_KM} км" to ui.muted) { KolesaListActivity.open(this@KolesaActivity, KolesaListActivity.KM, v.id) }
-                    else -> col("Кілометр · капітальний", cap.perKmKop?.let { KFmt.perKm(k, it, cap.usdPerKm, cap.noRate) } ?: "—",
-                        (clean?.let { "чистий ${KFmt.perKm(k, it, cleanUsd)} ›" } ?: "") to ui.muted,
-                        (cap.estOn?.let { "оцінка від ${it.substring(5, 7)}.${it.substring(0, 4)}" + if (Metrics.estimateStale(v, t)) " · онови" else "" } ?: "") to
-                            (if (Metrics.estimateStale(v, t)) ui.warn else ui.muted)) { KolesaListActivity.open(this@KolesaActivity, KolesaListActivity.KM, v.id) }
-                }
-                addView(right, LinearLayout.LayoutParams(0, -2, 1f))
-            })
-        })
-    }
-
     /** «Усі»: a row per vehicle still owned. */
     private fun fleet(k: Kolesa) {
         val t = today()
@@ -185,9 +144,11 @@ class KolesaActivity : Activity() {
             addView(LinearLayout(this@KolesaActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(ui.label("Факт" + if (id != null) " ›" else "", 15f, ui.muted))
-                addView(ui.label("цей місяць ${KFmt.money(k, h.thisMonth)}" + (h.avg12?.let { " · сер. ${KFmt.money(k, it)}/міс" } ?: "") +
-                    if (k.withCapital && hasCapital(k, id)) " · без капітальних" else "", 15f))
-                if (dual) addView(ui.label("цей місяць ${KFmt.moneyOther(k, h.thisMonth)}" + (h.avg12?.let { " · сер. ${KFmt.moneyOther(k, it)}/міс" } ?: ""), 12.5f, ui.muted))
+                addView(LinearLayout(this@KolesaActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM
+                    addView(ui.label(KFmt.money(k, h.thisMonth), 21f, ui.accent, bold = true))
+                    addView(ui.label("  цей місяць" + (if (dual) " · ${KFmt.moneyOther(k, h.thisMonth)}" else ""), 13f, ui.muted))
+                })
                 if (id != null) setOnClickListener { KolesaListActivity.open(this@KolesaActivity, KolesaListActivity.RECORDS, id) }
             })
             chart?.let { addView(it) } ?: addView(ui.label("записів ще немає", 14f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) })
@@ -264,10 +225,11 @@ class KolesaActivity : Activity() {
 
     private fun one(k: Kolesa, v: Vehicle) {
         switches(k, v.id, false)
-        pulse(k, v)
+        body.addView(KCharts.panel(this, ui, store, k, v, today(), { KolesaListActivity.open(this, KolesaListActivity.MILEAGE, v.id) },
+            { KolesaListActivity.open(this, KolesaListActivity.KM, v.id) }) { show() })
+        quick(v)
         factCard(k, v.id)
         expectedCard(k, v.id)
-        quick(v)
     }
 
     private fun all(k: Kolesa) {

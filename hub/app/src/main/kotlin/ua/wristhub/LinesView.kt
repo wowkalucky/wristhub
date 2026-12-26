@@ -33,7 +33,7 @@ class LinesView(ctx: Context) : View(ctx) {
         fun y(v: Float) = bottom - (v - lo) / (hi - lo) * (bottom - top)
         listOf(lo, (lo + hi) / 2, hi).forEach { v -> c.drawLine(left, y(v), width.toFloat(), y(v), axis); c.drawText(format(v), 0f, y(v) + 4 * d, text) }
         val step = maxOf(1, n / 6)
-        months.forEachIndexed { i, m -> if (i % step == 0 || i == n - 1) { val l = MonthBarsPainter.label(m); val w = text.measureText(l); c.drawText(l, (x(i) - w / 2).coerceIn(left - 6 * d, width - w), height - 2 * d, text) } }
+        months.forEachIndexed { i, m -> if (i % step == 0 || i == n - 1) { val l = ua.wristhub.core.MonthLabels.axis(months, i); val w = text.measureText(l); c.drawText(l, (x(i) - w / 2).coerceIn(left - 6 * d, width - w), height - 2 * d, text) } }
         series.forEach { s ->
             line.color = s.color; dot.color = s.color
             val p = Path(); var open = false
