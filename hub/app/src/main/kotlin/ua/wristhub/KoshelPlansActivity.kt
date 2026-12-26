@@ -18,7 +18,7 @@ class KoshelPlansActivity : Activity() {
         ui = Ui(this); window.statusBarColor = ui.bg
         store = KoshelStore(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
-        root.addView(ui.header(this, R.mipmap.ic_koshel, "Плани", extras = listOf(ui.pill("+", true, 18f) { KoshForms.plan(this, ui, store, null) { show() } })))
+        root.addView(ui.header(this, R.mipmap.ic_koshel, "Плани", extras = listOf(ui.pill("+", true, 18f) { KoshForms.plan(this, ui, store, null) { loaded = false; show() } })))
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(body)
         setContentView(ui.page(root))
@@ -27,6 +27,7 @@ class KoshelPlansActivity : Activity() {
     /** The apps' expectations, loaded off the main thread once per open (three stores and «Тарифи»). */
     private var appLines: List<ua.wristhub.core.koshel.ExpLine> = emptyList()
     private var loaded = false
+    private var loading = false
 
     override fun onResume() { super.onResume(); loaded = false; if (::body.isInitialized) show() }
 
@@ -39,7 +40,7 @@ class KoshelPlansActivity : Activity() {
         val t = KoshelStore.today()
         val sug = KPlans.suggestions(k, t.toString())
         if (sug.isNotEmpty()) card("Схоже на регулярні") {
-            sug.forEach { (who, kop) -> addView(ui.pill("$who ≈ ${Fmt.uah(kop)} — додати", false, 13f) { KoshForms.plan(this@KoshelPlansActivity, ui, store, null, who to kop) { show() } },
+            sug.forEach { (who, kop) -> addView(ui.pill("$who ≈ ${Fmt.uah(kop)} — додати", false, 13f) { KoshForms.plan(this@KoshelPlansActivity, ui, store, null, who to kop) { loaded = false; show() } },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) }) }
         }
         val dues = KPlans.dues(k, t.withDayOfMonth(1).toString(), t.plusMonths(3).toString())
@@ -53,7 +54,7 @@ class KoshelPlansActivity : Activity() {
             if (apps.isNotEmpty()) addView(ui.label("Плани й очікуване з «Коліс», «Осель», «Будов» (джерела — в ⚙). Виконане там зникає саме.", 12f, ui.muted))
             rows.sortedBy { it.sort }.forEach { r -> addView(ui.label(r.text, 14f, r.color).apply { setPadding(0, ui.dp(3), 0, ui.dp(3)) }) }
         }
-        if (!loaded) Thread { val l = store.expected(k); runOnUiThread { if (!isDestroyed) { appLines = l; loaded = true; show() } } }.start()
+        if (!loaded && !loading) { loading = true; Thread { val l = try { store.expected(k) } catch (e: Exception) { emptyList() }; runOnUiThread { loading = false; if (!isDestroyed) { appLines = l; loaded = true; show() } } }.start() }
         card("Плани") {
             if (k.plans.isEmpty()) addView(ui.label("Ще немає. «+» угорі — інтернет, страховка, абонемент, відпустка…", 13.5f, ui.muted))
             k.plans.forEach { p ->
@@ -61,7 +62,7 @@ class KoshelPlansActivity : Activity() {
                 addView(LinearLayout(this@KoshelPlansActivity).apply {
                     orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(7), 0, ui.dp(7)); isClickable = true
                     addView(ui.label("${p.title} — ${Fmt.uah(Math.abs(p.kop))}", 15f)); addView(ui.label("$how · ${KoshForms.catName(p.category)}", 12f, ui.muted))
-                    setOnClickListener { KoshForms.plan(this@KoshelPlansActivity, ui, store, p) { show() } }
+                    setOnClickListener { KoshForms.plan(this@KoshelPlansActivity, ui, store, p) { loaded = false; show() } }
                 })
             }
         }

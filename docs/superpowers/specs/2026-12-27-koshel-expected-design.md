@@ -16,8 +16,12 @@ forecast their objects; their expectations flow into «Кошелі» the way th
 - **Window:** this month (from today) and the next two.
 - **One line per item:** date (or month for averages), app, object · title, ₴, category (the same mapping as records:
   Колеса `KSources` map, Оселі `chargeCat`, Будови `renovation.all`), capital flag, average flag.
-- **No double counting with plans:** an expected line in the same month as a plan due (paid or not) within ±5 % of its sum is
-  dropped (the plan stays; a paid plan means the app's item is already paid).
+- **No double counting with plans:** an expected line in the same month as a plan due (paid or not) within ±5 % of its sum
+  and about the same thing (same spending group, or a title word in common) is dropped — the closest sum wins; the plan
+  stays (a paid plan means the app's item is already paid).
+- **Irregular «Оселі» types** (a yearly tax) come as their monthly share, marked «≈ за середнім».
+- **Dollars:** «Будови» and «Колеса» deal payments use the app's own rate (as the app shows them); with no rate today a
+  dollar payment is listed «сума ?», not dropped.
 - **Done disappears by itself:** operation done in «Колеса», month entered in «Оселі», payment paid in «Будови» — the
   domain forecast no longer has it. Paid by bank but not entered in the app stays expected until stage 6.
 - **Where:** the home «Очікувано» line (this month's rest and next month, with the split «плани · Оселі · Колеса ·

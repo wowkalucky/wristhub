@@ -79,7 +79,7 @@ class KoshelActivity : Activity() {
             val k = snap?.first; val life = snap?.second
             val nextMonth = java.time.YearMonth.parse(t.take(7)).plusMonths(1).toString()
             val plans = k?.let { KPlans.expected(it, t.take(7)) to KPlans.expected(it, nextMonth) }
-            val apps = if (broken) emptyList() else store.expected(k!!)
+            val apps = if (broken || k == null) emptyList() else try { store.expected(k) } catch (e: Exception) { emptyList() }
             runOnUiThread { if (!isDestroyed && g == gen) { appsExpected = apps; render(broken, k, life, plans, t, wealth) } }
         }.start()
     }

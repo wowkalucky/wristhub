@@ -75,4 +75,25 @@ class ExpectedTest {
         assertEquals(1, KExpected.withoutPlans(listOf(line), listOf(far)).size)
         assertTrue(KExpected.withoutPlans(listOf(line), listOf(near.copy(paidBy = "op"))).isEmpty()) // paid by plan already — not expected twice
     }
+
+    @Test fun planMatchesItsOwnThingNotAnySum() {
+        val rubbish = ExpLine("oseli-exp:s:2026-12", "oseli", null, "2026-12", 290_00, "Оселі · Тест · Вивіз сміття", "home.utilities", false, false)
+        val net = ExpLine("oseli-exp:n:2026-12", "oseli", null, "2026-12", 300_00, "Оселі · Тест · Інтернет", "home.utilities", false, false)
+        val plan = KPlans.Due(Plan("p", "Інтернет", "comm.internet", -300_00, PlanKind.MONTHLY), "2026-12-10", -300_00, null)
+        assertEquals(listOf(rubbish), KExpected.withoutPlans(listOf(rubbish, net), listOf(plan)))
+        val fuel = ExpLine("kolesa-use:v:2026-12", "kolesa", null, "2026-12", 12_000_00, "Колеса · Седан · пальне й зарядка", "transport.fuel", true, false)
+        val rent = ExpLine("oseli-exp:r:2026-12", "oseli", null, "2026-12", 12_000_00, "Оселі · Тест · Оренда", "home.rent", false, false)
+        val rentPlan = KPlans.Due(Plan("q", "Оренда", "home.rent", -12_300_00, PlanKind.MONTHLY), "2026-12-12", -12_300_00, null)
+        assertEquals(listOf(fuel), KExpected.withoutPlans(listOf(fuel, rent), listOf(rentPlan)))
+    }
+    @Test fun kolesaDollarDealWithoutRateListedWithoutSum() {
+        val d = KDeal("d", "v", "Кредит $", catId = "credit", totalUsdCents = 1_000_00, planned = listOf(Planned("2027-01-05", usdCents = 500_00)))
+        val l = KExpected.kolesa(Kolesa(vehicles = listOf(car), deals = listOf(d)), today, ms)
+        assertEquals(1, l.size); assertNull(l.single().kop)
+    }
+    @Test fun oseliIrregularIsAnAverage() {
+        val o = Oseli(homes = listOf(Home("h", "Тест-оселя", ua.wristhub.core.oseli.Kind.HOUSE)), types = listOf(CType("t", "h", "Земельний податок", basis = Basis.FIXED, irregular = true)))
+        val l = KExpected.oseli(o, listOf(ua.wristhub.core.oseli.Expected("t", "2026-12", 300_00, "")), ms)
+        assertTrue(l.single().average)
+    }
 }

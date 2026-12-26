@@ -1,6 +1,5 @@
 package ua.wristhub.core.koshel
 
-import java.time.LocalDate
 import java.time.YearMonth
 import ua.wristhub.core.builds.Builds
 import ua.wristhub.core.builds.Money
@@ -42,6 +41,13 @@ object KExpected {
             out += ExpLine("kolesa-pay:${d.id}:${p.date}", "kolesa", date, date.substring(0, 7), v, "Колеса · ${names[d.vehicleId]} · ${d.title}",
                 KSources.KOLESA[d.catId] ?: "transport.credit", false, false)
         }
+        // No rate today: dollar payments of a deal cannot be weighed — listed without a sum, not dropped.
+        if (ua.wristhub.core.money.RateBook(k.rates).today(k.mainRate, today) == null) k.deals.filter { it.vehicleId in ids }.forEach { d ->
+            d.planned.filter { it.kop == null && it.usdCents != null && it.date != null && it.date >= today && it.date.substring(0, 7) in months }.forEach { p ->
+                out += ExpLine("kolesa-pay:${d.id}:${p.date}", "kolesa", p.date, p.date!!.substring(0, 7), null, "Колеса · ${names[d.vehicleId]} · ${d.title}",
+                    KSources.KOLESA[d.catId] ?: "transport.credit", false, false)
+            }
+        }
         val now = today.substring(0, 7)
         vs.forEach { v ->
             val avg = KForecast.usageMonthly(k, v.id, today) ?: return@forEach
@@ -63,7 +69,7 @@ object KExpected {
             val t = types.getValue(e.typeId)
             val day = t.payDay?.let { d -> YearMonth.parse(e.month).let { m -> m.atDay(minOf(d, m.lengthOfMonth())).toString() } }
             ExpLine("oseli-exp:${t.id}:${e.month}", "oseli", day, e.month, e.kop, "Оселі · ${homes.getValue(t.homeId).name} · ${t.name}",
-                KSources.chargeCat(t.name), t.basis != Basis.FIXED, false)
+                KSources.chargeCat(t.name), t.basis != Basis.FIXED || t.irregular, false)
         }
     }
 
@@ -78,26 +84,33 @@ object KExpected {
             // No rate today: dollar payments cannot be weighed against what was paid — listed without a sum, not dropped.
             val noRate = ua.wristhub.core.money.RateBook(r.rates).today(r.mainRate, today) == null
             val dollars = if (!noRate) emptyList() else d.planned.filter { it.kop == null && it.usdCents != null && it.date != null && it.date >= today && it.date.substring(0, 7) in months }
-                .map { p -> ExpLine("builds-pay:${d.id}:${p.date}", "builds", p.date, p.date!!.substring(0, 7), null, "Будови · ${obj?.let { names[it] } ?: ""} · ${d.title}", "renovation.all", false, capital) }
+                .map { p -> ExpLine("builds-pay:${d.id}:${p.date}", "builds", p.date, p.date!!.substring(0, 7), null, listOfNotNull("Будови", obj?.let { names[it] }, d.title).joinToString(" · "), "renovation.all", false, capital) }
             dollars + Money.openPlanned(d, r, today).mapNotNull { (p, v) ->
                 val date = maxOf(p.date ?: return@mapNotNull null, today)
                 if (date.substring(0, 7) !in months) return@mapNotNull null
-                val kop = v
-                ExpLine("builds-pay:${d.id}:${p.date}", "builds", date, date.substring(0, 7), kop, "Будови · ${obj?.let { names[it] } ?: ""} · ${d.title}",
+                ExpLine("builds-pay:${d.id}:${p.date}", "builds", date, date.substring(0, 7), v, listOfNotNull("Будови", obj?.let { names[it] }, d.title).joinToString(" · "),
                     "renovation.all", false, capital)
             }
         }
     }
 
-    /** Lines a plan already covers (same month, paid or not, sum within 5 %) are dropped: the plan stays, nothing counts twice. */
+    /** Words of a title worth comparing: lowercase, 4+ letters, no app or object part. */
+    private fun words(s: String) = KClassify.norm(s.substringAfterLast(" · ")).split(' ').filter { it.length >= 4 }.toSet()
+
+    /**
+     * Lines a plan already covers are dropped — the plan stays, nothing counts twice. Covered: same month, the plan paid or
+     * not, sum within 5 %, and the same thing — the same spending group or a word of the title in common; the closest sum wins.
+     */
     fun withoutPlans(lines: List<ExpLine>, dues: List<KPlans.Due>): List<ExpLine> {
         val free = dues.toMutableList()
         return lines.filter { l ->
             val kop = l.kop ?: return@filter true
-            val hit = free.firstOrNull { it.date.substring(0, 7) == l.month && Math.abs(Math.abs(it.kop) - kop) <= Math.abs(it.kop) * 0.05 }
+            val hit = free.filter { d ->
+                d.date.substring(0, 7) == l.month && Math.abs(Math.abs(d.kop) - kop) <= Math.abs(d.kop) * 0.05 &&
+                    (d.plan.category.substringBefore('.') == l.category.substringBefore('.') || (words(d.plan.title) intersect words(l.title)).isNotEmpty())
+            }.minByOrNull { Math.abs(Math.abs(it.kop) - kop) }
             if (hit != null) { free.remove(hit); false } else true
         }
     }
 
-    @Suppress("unused") private fun day(s: String) = LocalDate.parse(s)
 }
