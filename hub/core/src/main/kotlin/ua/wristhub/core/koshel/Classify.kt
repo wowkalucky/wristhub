@@ -11,7 +11,10 @@ data class AppRecord(val ref: String, val app: String, val date: String, val mon
  */
 object KClassify {
     /** Lower case, no digits or punctuation, single spaces: «Сільпо #123  Київ» → «сільпо київ». */
-    fun norm(s: String): String = s.lowercase().replace(Regex("[^\\p{L}\\s'’-]"), " ").replace(Regex("\\s+"), " ").trim()
+    fun norm(s: String): String = s.lowercase().replace(NOT_LETTERS, " ").replace(SPACES, " ").trim()
+    // Compiled once: they were compiled twice for every operation.
+    private val NOT_LETTERS = Regex("[^\\p{L}\\s'’-]")
+    private val SPACES = Regex("\\s+")
 
     private fun key(op: BankOp) = norm(op.counter?.takeIf { it.isNotBlank() } ?: op.description)
 

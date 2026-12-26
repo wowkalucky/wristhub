@@ -37,7 +37,7 @@ class KoshelIncomeActivity : Activity() {
         val k = store.load()
         if (k.settings.hideIncome) { body.addView(ui.label("Доходи приховано (👁 на головному екрані «Кошелів»).", 15f, ui.muted)); return }
         val t = KoshelStore.today().toString()
-        val entries = store.entries(k, store.records(k), t)
+        val entries = store.life().second.entries
         val period = store.period
         val win = period.months(t)
         val s = KLife.summary(entries, win, t)

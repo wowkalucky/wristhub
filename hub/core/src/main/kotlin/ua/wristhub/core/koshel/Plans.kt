@@ -38,14 +38,19 @@ object KPlans {
     fun dues(k: Koshel, from: String, to: String): List<Due> {
         val f = LocalDate.parse(from); val t = LocalDate.parse(to)
         val spends = k.ops.filter { it.kop < 0 }
+        // Each operation's day parsed once (it was parsed for every operation of every due).
+        val day = spends.map { LocalDate.parse(it.date).toEpochDay() }
         val used = mutableSetOf<String>()
         return k.plans.flatMap { p -> dates(p, f, t).map { p to it } }.sortedBy { it.second }.map { (p, d) ->
             val words = p.match?.lowercase()?.takeIf { it.isNotBlank() }
-            val paid = spends.filter { it.id !in used }.firstOrNull { op ->
-                val days = Math.abs(ChronoUnit.DAYS.between(d, LocalDate.parse(op.date)))
+            val de = d.toEpochDay()
+            val paid = spends.indices.firstOrNull { i ->
+                val op = spends[i]
+                if (op.id in used) return@firstOrNull false
+                val days = Math.abs(day[i] - de)
                 if (words != null) days <= 10 && (op.description.lowercase().contains(words) || op.counter?.lowercase()?.contains(words) == true)
                 else days <= 5 && Math.abs(-op.kop - Math.abs(p.kop)) <= Math.abs(p.kop) * 0.05
-            }?.id
+            }?.let { spends[it].id }
             paid?.let { used += it }
             Due(p, d.toString(), p.kop, paid)
         }

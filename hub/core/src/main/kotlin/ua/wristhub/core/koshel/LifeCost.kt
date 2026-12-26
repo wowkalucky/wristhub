@@ -5,6 +5,9 @@ import java.time.YearMonth
 import kotlin.math.roundToLong
 
 /** One line of the cost of living: a bank operation (refined by its app record), an unpaired app record or a manual one. */
+/** [KLife.analyse]: the entries and the pairing behind them. */
+data class Life(val entries: List<Entry>, val pairing: Pairing)
+
 data class Entry(val id: String, val month: String, val date: String, val kop: Long, val category: String, val group: String,
                  val source: String, val capital: Boolean, val transfer: Boolean, val title: String, val ignored: Boolean = false,
                  val kind: EntryKind = EntryKind.NORMAL, val sourceId: String? = null)
@@ -23,9 +26,12 @@ typealias Fx = (currency: String, date: String, minor: Long) -> Long?
 object KLife {
     private val UAH_ONLY: Fx = { c, _, m -> if (c == "UAH") m else null }
 
-    fun entries(k: Koshel, records: List<AppRecord>, today: String, fx: Fx = UAH_ONLY): List<Entry> {
-        val pairing = KPairs.pair(k, records, today)
+    fun entries(k: Koshel, records: List<AppRecord>, today: String, fx: Fx = UAH_ONLY): List<Entry> = analyse(k, records, today, fx).entries
+
+    /** Entries and the pairing they came from, in one pass (screens need both; each is not cheap over thousands of operations). */
+    fun analyse(k: Koshel, records: List<AppRecord>, today: String, fx: Fx = UAH_ONLY): Life {
         val transfers = KTransfers.ids(k)
+        val pairing = KPairs.pair(k, records, today, transfers)
         val marks = k.marks.associateBy { it.opId }
         val bank = k.ops.map { op ->
             val linked = pairing.byOp[op.id]
@@ -57,7 +63,7 @@ object KLife {
             Entry(r.ref, r.date.take(7), r.date, -r.kop, r.category, r.category.substringBefore('.'), r.app, r.capital, false, r.title)
         }
         val manual = k.manual.map { m -> Entry("manual:${m.id}", m.date.take(7), m.date, m.kop, m.category, m.category.substringBefore('.'), "manual", m.capital, false, m.note.ifEmpty { KCats.byId(m.category)?.name ?: m.category }) }
-        return split + apps + manual + statements(k, fx)
+        return Life(split + apps + manual + statements(k, fx), pairing)
     }
 
     /** A statement: its gross is income, its deductions are spending in their categories, its compensations lower spending. */

@@ -43,11 +43,11 @@ class KoshelStore(ctx: Context) {
     private val file = ua.wristhub.core.SafeJsonFile(File(app.filesDir, "koshel.json")) { KoshelCodec.decode(it) != null }
     private val p = app.getSharedPreferences("koshel", Context.MODE_PRIVATE)
 
-    val broken: Boolean get() { file.read(); return file.broken }
+    val broken: Boolean get() { file.decoded { KoshelCodec.decode(it) }; return file.broken }
 
     /** Dollar-card operations get their hryvnias at НБУ of their day (the banks send only dollars for them). */
     fun load(): Koshel {
-        val k = ua.wristhub.core.koshel.KMigrate.upgrade(KoshelCodec.decode(file.read()) ?: return Koshel())
+        val k = ua.wristhub.core.koshel.KMigrate.upgrade(file.decoded { KoshelCodec.decode(it) } ?: return Koshel())
         val book by lazy { ua.wristhub.core.money.RateBook(KursyStore(app).read()) }
         return ua.wristhub.core.koshel.KFx.uah(k) { date, cents -> book.on(date, ua.wristhub.core.money.RateSource.NBU)?.first?.let { ua.wristhub.core.money.RateBook.kop(cents, it) } }
     }
@@ -74,7 +74,7 @@ class KoshelStore(ctx: Context) {
     }
 
     fun update(change: (Koshel) -> Koshel): Boolean {
-        val ok = file.update { text -> KoshelCodec.encode(change(KoshelCodec.decode(text) ?: Koshel())) }
+        val ok = file.update { text -> KoshelCodec.encode(change(file.decoded { KoshelCodec.decode(it) } ?: KoshelCodec.decode(text) ?: Koshel())) }
         if (ok) Thread { KoshelCalendar(app).sync() }.start()
         return ok
     }
@@ -93,7 +93,25 @@ class KoshelStore(ctx: Context) {
         return out
     }
 
-    companion object { fun today(): LocalDate = LocalDate.now(OutageCalendar.KYIV) }
+    /**
+     * The data and its analysis (entries, pairing), kept while nothing they come from changed: «Кошелі», «Курси» and the
+     * source apps' files, today, which apps are on. Every Кошелі screen and the hub's summary share one computation.
+     */
+    fun life(): Pair<Koshel, ua.wristhub.core.koshel.Life> {
+        val t = today().toString()
+        val key = listOf("koshel", "kursy", "kolesa", "remonty", "oseli").joinToString("|") { n -> File(app.filesDir, "$n.json").let { "${it.lastModified()}:${it.length()}" } } +
+            "|$t|" + listOf("kolesa", "remonty", "oseli").joinToString("") { if (Lab.on(app, it)) "1" else "0" }
+        snapshot?.let { (k0, v) -> if (k0 == key) return v }
+        val k = load()
+        val v = k to ua.wristhub.core.koshel.KLife.analyse(k, records(k), t, fx())
+        snapshot = key to v
+        return v
+    }
+
+    companion object {
+        fun today(): LocalDate = LocalDate.now(OutageCalendar.KYIV)
+        @Volatile private var snapshot: Pair<String, Pair<Koshel, ua.wristhub.core.koshel.Life>>? = null
+    }
 }
 
 /** The Monobank token lives only on this phone, encrypted with an Android Keystore key — never in data, backups or logs. */

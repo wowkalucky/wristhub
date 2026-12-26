@@ -34,9 +34,9 @@ class KursyStore(ctx: Context) {
     fun read(): List<DayRate> = readOrNull() ?: emptyList()
 
     /** null when the file is broken: callers then keep their own rates instead of losing them. */
-    fun readOrNull(): List<DayRate>? { val t = file.read(); return if (file.broken) null else KursyCodec.decode(t) ?: emptyList() }
+    fun readOrNull(): List<DayRate>? { val v = file.decoded { KursyCodec.decode(it) }; return if (file.broken) null else v ?: emptyList() }
 
-    val broken: Boolean get() { file.read(); return file.broken }
+    val broken: Boolean get() { file.decoded { KursyCodec.decode(it) }; return file.broken }
 
     /** Joins [rates] in (a rate typed by hand stays); nothing new — nothing written. False when it could not be stored. */
     fun add(rates: List<DayRate>): Boolean {

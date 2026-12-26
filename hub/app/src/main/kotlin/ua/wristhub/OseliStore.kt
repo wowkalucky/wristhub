@@ -25,10 +25,10 @@ class OseliStore(ctx: Context) {
     private val file = ua.wristhub.core.SafeJsonFile(File(app.filesDir, "oseli.json")) { OseliCodec.decode(it) != null }
     private val p = app.getSharedPreferences("oseli", Context.MODE_PRIVATE)
 
-    val broken: Boolean get() { file.read(); return file.broken }
+    val broken: Boolean get() { file.decoded { OseliCodec.decode(it) }; return file.broken }
 
     fun load(): Oseli {
-        val o = OseliCodec.decode(file.read()) ?: Oseli()
+        val o = file.decoded { OseliCodec.decode(it) } ?: Oseli()
         // «Подвійний облік у USD» decided once: on where dollars were already entered, off for new data.
         if (o.usd == null && file.read() != null) { val on = ODual.has(o); update { it.copy(usd = it.usd ?: on) }; return o.copy(usd = on) }
         return o

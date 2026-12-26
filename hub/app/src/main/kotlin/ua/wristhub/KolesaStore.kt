@@ -31,13 +31,13 @@ class KolesaStore(ctx: Context) {
     private val file = ua.wristhub.core.SafeJsonFile(File(app.filesDir, "kolesa.json")) { KolesaCodec.decode(it) != null }
     private val p = app.getSharedPreferences("kolesa", Context.MODE_PRIVATE)
 
-    val broken: Boolean get() { file.read(); return file.broken }
+    val broken: Boolean get() { file.decoded { KolesaCodec.decode(it) }; return file.broken }
 
     private val kursy = KursyStore(app)
 
     /** Rates from «Курси»; the file's own (from before 0.11.0) fill only days «Курси» lack and move there; a broken «Курси» — the file's own. */
     fun load(): Kolesa {
-        var k = KolesaCodec.decode(file.read()) ?: Kolesa()
+        var k = file.decoded { KolesaCodec.decode(it) } ?: Kolesa()
         // «Подвійний облік у USD» decided once: on where dollars were already entered, off for new data.
         if (k.usd == null) { val on = ua.wristhub.core.kolesa.KDual.has(k); k = k.copy(usd = on); if (file.read() != null) update { it.copy(usd = it.usd ?: on) } }
         val shared = kursy.readOrNull() ?: return k
@@ -54,7 +54,7 @@ class KolesaStore(ctx: Context) {
 
     /** Replaces everything (import, undo); a broken file is set aside for good. */
     fun save(k: Kolesa): Boolean {
-        val fileRates = KolesaCodec.decode(file.read())?.rates ?: emptyList()
+        val fileRates = file.decoded { KolesaCodec.decode(it) }?.rates ?: emptyList()
         if (broken) File(app.filesDir, "kolesa.json").delete()
         val shared = kursy.readOrNull()
         val ok = file.write(if (shared == null) KolesaCodec.encode(k) else encode(ua.wristhub.core.kursy.Kursy.model(shared, fileRates), k, fileRates))
