@@ -16,10 +16,20 @@ class SafeJsonFile(private val file: File, private val valid: (String) -> Boolea
 
     private val lock: Any get() = synchronized(locks) { locks.getOrPut(file.absolutePath) { Any() } }
 
+    private val key = file.absolutePath
+    /** The file's version: last change and size. */
+    private fun stamp() = file.lastModified() to file.length()
+    /** [valid] runs once per file version: our own writes and an unchanged file are not checked again. */
+    private fun checked(t: String): Boolean {
+        val st = stamp()
+        if (synchronized(locks) { okStamps[key] } == st) return true
+        return valid(t).also { ok -> if (ok) synchronized(locks) { okStamps[key] = st } }
+    }
+
     fun read(): String? = synchronized(lock) {
         if (!file.exists()) return null
         val t = file.readText()
-        if (valid(t)) { broken = false; return t }
+        if (checked(t)) { broken = false; return t }
         if (!broken) {
             broken = true
             val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
@@ -30,12 +40,27 @@ class SafeJsonFile(private val file: File, private val valid: (String) -> Boolea
 
     /** false when refused (the file on disk is unreadable and kept as it is). */
     fun write(text: String): Boolean = synchronized(lock) {
-        if (file.exists() && !valid(file.readText())) { broken = true; return false }
+        if (file.exists() && !checked(file.readText())) { broken = true; return false }
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.writeText(text)
         if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
         broken = false
+        synchronized(locks) { okStamps[key] = stamp(); decodedCache.remove(key) }
         true
+    }
+
+    /**
+     * The file decoded by [decode], kept while the file is unchanged (one decoder per file); null when missing,
+     * unreadable or not decodable. The result is shared: keep it immutable.
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun <T> decoded(decode: (String) -> T?): T? = synchronized(lock) {
+        if (!file.exists()) return null
+        val st = stamp()
+        synchronized(locks) { decodedCache[key] }?.let { (s0, v) -> if (s0 == st) return v as T? }
+        val v = read()?.let(decode)
+        if (v != null) synchronized(locks) { decodedCache[key] = st to v }
+        v
     }
 
     /** Read-modify-write under the same lock. */
@@ -46,5 +71,9 @@ class SafeJsonFile(private val file: File, private val valid: (String) -> Boolea
         write(next)
     }
 
-    companion object { private val locks = HashMap<String, Any>() }
+    companion object {
+        private val locks = HashMap<String, Any>()
+        private val okStamps = HashMap<String, Pair<Long, Long>>()
+        private val decodedCache = HashMap<String, Pair<Pair<Long, Long>, Any>>()
+    }
 }

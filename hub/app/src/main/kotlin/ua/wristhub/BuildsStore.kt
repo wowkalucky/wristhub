@@ -32,7 +32,7 @@ class BuildsStore(ctx: Context, private val readOnly: Boolean = false) {
     private val file = ua.wristhub.core.SafeJsonFile(File(app.filesDir, "remonty.json")) { BuildsCodec.decode(it) != null }
     private val p = app.getSharedPreferences("remonty", Context.MODE_PRIVATE)
 
-    val broken: Boolean get() { file.read(); return file.broken }
+    val broken: Boolean get() { file.decoded { BuildsCodec.decode(it) }; return file.broken }
 
     /** The object «Будови» works on — remembered between screens and launches; the first one when none (or gone). */
     fun objOf(r: Builds): String? = ua.wristhub.core.builds.BuildsScope.current(r, p.getString("obj", null))
@@ -46,7 +46,7 @@ class BuildsStore(ctx: Context, private val readOnly: Boolean = false) {
      * the file's own rates, so dollars never vanish.
      */
     fun load(): Builds {
-        var r = ua.wristhub.core.builds.Defaults.upgrade(ua.wristhub.core.builds.Acquisition.ensure(BuildsCodec.decode(file.read()) ?: Defaults.empty()))
+        var r = ua.wristhub.core.builds.Defaults.upgrade(ua.wristhub.core.builds.Acquisition.ensure(file.decoded { BuildsCodec.decode(it) } ?: Defaults.empty()))
         // «Подвійний облік у USD» decided once: on where dollars were already entered, off for new data.
         if (r.usd == null) { val on = ua.wristhub.core.builds.Dual.has(r); r = r.copy(usd = on); if (!readOnly && file.read() != null) update { it.copy(usd = it.usd ?: on) } }
         val shared = kursy.readOrNull() ?: return r
@@ -63,7 +63,7 @@ class BuildsStore(ctx: Context, private val readOnly: Boolean = false) {
     }
 
     fun save(r: Builds): Boolean {
-        val fileRates = BuildsCodec.decode(file.read())?.rates ?: emptyList()
+        val fileRates = file.decoded { BuildsCodec.decode(it) }?.rates ?: emptyList()
         val shared = kursy.readOrNull() ?: return file.write(BuildsCodec.encode(r))
         return file.write(encode(ua.wristhub.core.kursy.Kursy.model(shared, fileRates), r, fileRates))
     }

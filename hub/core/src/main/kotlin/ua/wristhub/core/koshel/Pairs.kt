@@ -26,14 +26,15 @@ object KPairs {
 
     private fun isGroup(r: AppRecord) = r.ref.startsWith("oseli-month:")
 
-    fun pair(k: Koshel, records: List<AppRecord>, today: String): Pairing {
+    /** [own]: the own-transfer ids when the caller has them already ([KTransfers.ids] is not cheap). */
+    fun pair(k: Koshel, records: List<AppRecord>, today: String, own: Set<String> = KTransfers.ids(k)): Pairing {
         val rejected = k.links.filter { !it.confirmed }.map { it.opId to it.ref }.toSet()
         val byRef = records.associateBy { it.ref }
         val byOp = mutableMapOf<String, AppRecord>()
-        k.links.filter { it.confirmed }.forEach { l -> byRef[l.ref]?.let { r -> if (k.ops.any { it.id == l.opId }) byOp[l.opId] = r } }
+        val ids = k.ops.mapTo(HashSet()) { it.id }
+        k.links.filter { it.confirmed }.forEach { l -> byRef[l.ref]?.let { r -> if (l.opId in ids) byOp[l.opId] = r } }
         val usedRefs = byOp.values.map { it.ref }.toMutableSet()
         // Money between one's own accounts is never an app record (a person can still link one by hand).
-        val own = KTransfers.ids(k)
         val freeOps = k.ops.filter { it.id !in byOp && it.id !in own }
         val freeRecs = records.filter { it.ref !in usedRefs }
         val cand = freeRecs.associateWith { r -> freeOps.filter { op -> (op.id to r.ref) !in rejected && close(op, r) } }

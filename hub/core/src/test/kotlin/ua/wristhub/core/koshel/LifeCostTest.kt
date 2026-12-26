@@ -122,4 +122,14 @@ class LifeCostTest {
         assertEquals(10000L, KLife.summary(e(k), KLife.window(today), today).avg)
         assertTrue(e(k).none { it.kop > 0 })
     }
+
+    // Performance: one pass gives the entries and the pairing the screens also need (no second KPairs.pair).
+    @Test fun analyseGivesEntriesAndPairing() {
+        val o = op("2026-11-05", -50000, mcc = null)
+        val r = AppRecord("kolesa:r", "kolesa", "2026-11-04", false, 50000, "transport.fuel", "Колеса · зарядка", false)
+        val k = Koshel(ops = listOf(o, op("2026-11-06", -700)))
+        val a = KLife.analyse(k, listOf(r), today)
+        assertEquals(e(k, listOf(r)), a.entries)
+        assertEquals(KPairs.pair(k, listOf(r), today), a.pairing)
+    }
 }

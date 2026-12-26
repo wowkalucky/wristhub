@@ -7,11 +7,9 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
 import android.widget.LinearLayout
-import ua.wristhub.core.koshel.AppRecord
 import ua.wristhub.core.koshel.Entry
 import ua.wristhub.core.koshel.KCats
 import ua.wristhub.core.koshel.KLife
-import ua.wristhub.core.koshel.KPairs
 import ua.wristhub.core.koshel.KPlans
 import ua.wristhub.core.koshel.Koshel
 
@@ -56,15 +54,32 @@ class KoshelActivity : Activity() {
 
     private fun row(vararg views: (LinearLayout) -> Unit) = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(6), 0, ui.dp(6)); views.forEach { it(this) } }
 
+    /** Which computation is the latest: an older one finishing late is dropped. */
+    private var gen = 0
+
+    /** The heavy part (the file, pairing, categories over thousands of operations) runs off the main thread; the old screen stays until the new one is ready. */
     private fun show() {
+        val g = ++gen
+        if (body.childCount == 0) body.addView(ui.label("Рахую…", 14f, ui.muted).apply { setPadding(0, ui.dp(16), 0, 0) })
+        Thread {
+            val broken = store.broken
+            val t = today()
+            val k = if (broken) null else store.load()
+            val records = k?.let { store.records(it) } ?: emptyList()
+            val life = k?.let { ua.wristhub.core.koshel.KLife.analyse(it, records, t, store.fx()) }
+            val nextMonth = java.time.YearMonth.parse(t.take(7)).plusMonths(1).toString()
+            val plans = k?.let { KPlans.expected(it, t.take(7)) to KPlans.expected(it, nextMonth) }
+            runOnUiThread { if (!isDestroyed && g == gen) render(broken, k, life, plans, t) }
+        }.start()
+    }
+
+    private fun render(broken: Boolean, k0: Koshel?, life: ua.wristhub.core.koshel.Life?, plans: Pair<Long, Long>?, t: String) {
         body.removeAllViews()
-        if (store.broken) { body.addView(ui.label("Файл даних «Кошелів» пошкоджено — він збережений окремо. Віднови з експорту в ⚙.", 15f, ui.warn)); return }
-        val k = store.load()
+        if (broken || k0 == null || life == null) { body.addView(ui.label("Файл даних «Кошелів» пошкоджено — він збережений окремо. Віднови з експорту в ⚙.", 15f, ui.warn)); return }
+        val k = k0
         eye.text = if (k.settings.hideIncome) "🙈" else "👁"
         eye.contentDescription = if (k.settings.hideIncome) "Показати доходи" else "Сховати доходи"
-        val t = today()
-        val records = store.records(k)
-        val entries = store.entries(k, records, t)
+        val entries = life.entries
         if (entries.isEmpty()) {
             card(null) {
                 addView(ui.label("Підключи Монобанк (токен) чи імпортуй виписку Привату в ⚙ — операції розкладуться по категоріях самі. Витрати «Коліс», «Будов», «Осель» знайдуть свою пару у виписці. Готівку — «+ вручну».", 15f))
@@ -87,17 +102,17 @@ class KoshelActivity : Activity() {
                 { if (KoshPeriod.hasNow(period, t)) tile(it, "Цей місяць досі", Fmt.uah(s.thisMonth), s.vsAvgPct?.let { p -> (if (p >= 0) "+" else "−") + Math.abs(p) + " % до середнього" })
                   else tile(it, "Усього за період", Fmt.uah(s.avg * s.months), "${s.months} міс з даними") }))
             val nextMonth = java.time.YearMonth.parse(t.take(7)).plusMonths(1).toString()
-            val expected = KPlans.expected(k, t.take(7)).let { cur -> if (cur > 0) "до кінця місяця ≈ ${Fmt.uah(cur)}" else null }
+            val expected = plans!!.first.let { cur -> if (cur > 0) "до кінця місяця ≈ ${Fmt.uah(cur)}" else null }
             addView(row({ tile(it, if (period.kind == ua.wristhub.core.koshel.KPeriod.Kind.CUSTOM) "Капітальні за період" else "Капітальні за рік", Fmt.uah(s.capitalYear), "окремо від ціни життя") },
                 { tile(it, "Доходи на місяць", if (k.settings.hideIncome) "•••••" else Fmt.uah(s.incomeAvg), if (k.settings.hideIncome) "приховано" else "джерела ›", ui.ok,
                     if (k.settings.hideIncome) null else ({ startActivity(Intent(this@KoshelActivity, KoshelIncomeActivity::class.java)) })) }))
-            val exp = KPlans.expected(k, nextMonth)
+            val exp = plans.second
             if (KoshPeriod.hasNow(period, t) && (exp > 0 || expected != null)) addView(ui.label("Очікувано: " + listOfNotNull(expected, "${OForms.monthName(nextMonth)} ≈ ${Fmt.uah(exp)}".takeIf { exp > 0 }).joinToString(" · "), 13.5f).apply { setPadding(0, ui.dp(4), 0, 0) })
             KLife.coverage(k).filter { (b, n) -> n in 1 until s.months }.forEach { (b, n) ->
                 addView(ui.label("${if (b == ua.wristhub.core.koshel.Bank.PRIVAT) "Приват" else "Моно"}: дані лише за $n міс — середнє приблизне", 12f, ui.warn))
             }
         }
-        doubtful(k, records)
+        doubtful(life.pairing)
         bars(entries, win)
         groups(entries, win)
         body.addView(LinearLayout(this).apply {
@@ -109,8 +124,8 @@ class KoshelActivity : Activity() {
         KoshelSync.status(this).takeIf { it.isNotEmpty() }?.let { body.addView(ui.label("Монобанк: $it", 12f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) }) }
     }
 
-    private fun doubtful(k: Koshel, records: List<AppRecord>) {
-        val d = KPairs.pair(k, records, today()).doubtful.filter { it.second.isNotEmpty() }
+    private fun doubtful(pairing: ua.wristhub.core.koshel.Pairing) {
+        val d = pairing.doubtful.filter { it.second.isNotEmpty() }
         if (d.isEmpty()) return
         card("Можливі збіги · ${d.size}") {
             addView(ui.label("Запис застосунку схожий на кілька операцій банку — вибери, яка це.", 12.5f, ui.muted))

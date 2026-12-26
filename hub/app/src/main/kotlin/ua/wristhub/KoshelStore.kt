@@ -43,11 +43,11 @@ class KoshelStore(ctx: Context) {
     private val file = ua.wristhub.core.SafeJsonFile(File(app.filesDir, "koshel.json")) { KoshelCodec.decode(it) != null }
     private val p = app.getSharedPreferences("koshel", Context.MODE_PRIVATE)
 
-    val broken: Boolean get() { file.read(); return file.broken }
+    val broken: Boolean get() { file.decoded { KoshelCodec.decode(it) }; return file.broken }
 
     /** Dollar-card operations get their hryvnias at НБУ of their day (the banks send only dollars for them). */
     fun load(): Koshel {
-        val k = ua.wristhub.core.koshel.KMigrate.upgrade(KoshelCodec.decode(file.read()) ?: return Koshel())
+        val k = ua.wristhub.core.koshel.KMigrate.upgrade(file.decoded { KoshelCodec.decode(it) } ?: return Koshel())
         val book by lazy { ua.wristhub.core.money.RateBook(KursyStore(app).read()) }
         return ua.wristhub.core.koshel.KFx.uah(k) { date, cents -> book.on(date, ua.wristhub.core.money.RateSource.NBU)?.first?.let { ua.wristhub.core.money.RateBook.kop(cents, it) } }
     }
@@ -74,7 +74,7 @@ class KoshelStore(ctx: Context) {
     }
 
     fun update(change: (Koshel) -> Koshel): Boolean {
-        val ok = file.update { text -> KoshelCodec.encode(change(KoshelCodec.decode(text) ?: Koshel())) }
+        val ok = file.update { text -> KoshelCodec.encode(change(file.decoded { KoshelCodec.decode(it) } ?: KoshelCodec.decode(text) ?: Koshel())) }
         if (ok) Thread { KoshelCalendar(app).sync() }.start()
         return ok
     }

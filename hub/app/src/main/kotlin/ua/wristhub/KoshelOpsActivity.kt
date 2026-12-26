@@ -9,7 +9,6 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import ua.wristhub.core.koshel.KCats
 import ua.wristhub.core.koshel.KLife
-import ua.wristhub.core.koshel.KPairs
 
 /** All entries of the cost of living with filters (month, group, source, search); tap — correct it. */
 class KoshelOpsActivity : Activity() {
@@ -37,7 +36,7 @@ class KoshelOpsActivity : Activity() {
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(x: CharSequence?, s: Int, c: Int, n: Int) {}
                 override fun onTextChanged(x: CharSequence?, s: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(x: android.text.Editable?) { query = x.toString().trim().lowercase(); show(recompute = false) }
+                override fun afterTextChanged(x: android.text.Editable?) { query = x.toString().trim().lowercase(); body.removeCallbacks(redraw); body.postDelayed(redraw, 250) }
             })
         })
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -47,30 +46,42 @@ class KoshelOpsActivity : Activity() {
 
     override fun onResume() { super.onResume(); if (::body.isInitialized) show() }
 
-    private fun show() = show(recompute = true)
+    /** Search redraws once typing pauses, from the cached entries. */
+    private val redraw = Runnable { render() }
+    private var kc: ua.wristhub.core.koshel.Koshel? = null
+    private var gen = 0
+
+    /** Recompute off the main thread (file, pairing, categories over thousands of operations); filters and search only redraw. */
+    private fun show() {
+        val g = ++gen
+        if (cache == null) { body.removeAllViews(); body.addView(ui.label("Рахую…", 14f, ui.muted).apply { setPadding(0, ui.dp(16), 0, 0) }) }
+        Thread {
+            val k = store.load(); val t = KoshelStore.today().toString()
+            val life = ua.wristhub.core.koshel.KLife.analyse(k, store.records(k), t, store.fx())
+            runOnUiThread { if (!isDestroyed && g == gen) { kc = k; cache = life.entries to life.pairing.byOp; render() } }
+        }.start()
+    }
 
     private fun chip(text: String, on: Boolean, into: LinearLayout, click: () -> Unit) =
         into.addView(ui.pill(text, on, 13f) { click() }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(6) })
 
-    private fun show(recompute: Boolean) {
+    private fun render() {
+        val k = kc ?: return
+        val (all, pairs) = cache ?: return
         body.removeAllViews()
-        val k = store.load()
-        val t = KoshelStore.today().toString()
-        if (recompute || cache == null) { val records = store.records(k); cache = store.entries(k, records, t) to KPairs.pair(k, records, t).byOp }
-        val (all, pairs) = cache!!
         val months = all.map { it.month }.distinct().sortedDescending()
         body.addView(android.widget.HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(LinearLayout(this@KoshelOpsActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(6), 0, 0)
                 chip(month?.let { OForms.monthName(it) } ?: "увесь час", month != null, this) {
-                    OForms.pick(this@KoshelOpsActivity, "Місяць", listOf(null to "увесь час") + months.map { it to OForms.monthName(it) }) { month = it; show() }
+                    OForms.pick(this@KoshelOpsActivity, "Місяць", listOf(null to "увесь час") + months.map { it to OForms.monthName(it) }) { month = it; render() }
                 }
                 chip(group?.let { KCats.groupName(it) } ?: "усі групи", group != null, this) {
-                    OForms.pick(this@KoshelOpsActivity, "Група", listOf(null to "усі групи") + KCats.GROUPS.map { it.first to it.second }) { group = it; show() }
+                    OForms.pick(this@KoshelOpsActivity, "Група", listOf(null to "усі групи") + KCats.GROUPS.map { it.first to it.second }) { group = it; render() }
                 }
                 chip(source?.let { SOURCES[it] } ?: "усі джерела", source != null, this) {
-                    OForms.pick(this@KoshelOpsActivity, "Джерело", listOf(null to "усі джерела") + SOURCES.map { it.key to it.value }) { source = it; show() }
+                    OForms.pick(this@KoshelOpsActivity, "Джерело", listOf(null to "усі джерела") + SOURCES.map { it.key to it.value }) { source = it; render() }
                 }
             })
         })

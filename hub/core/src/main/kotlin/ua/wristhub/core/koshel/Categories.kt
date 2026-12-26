@@ -104,8 +104,11 @@ object KCats {
 
     fun fromBank(category: String?): String? = category?.trim()?.lowercase()?.let { BANK[it] }
 
+    /** [WORDS] lowered once (they were lowered for every operation). */
+    private val WORDS_LC by lazy { WORDS.map { (ws, c) -> ws.map { it.lowercase() } to c } }
+
     fun fromText(s: String): String? {
         val t = s.lowercase()
-        return WORDS.firstOrNull { (ws, _) -> ws.any { it.lowercase() in t } }?.second
+        return WORDS_LC.firstOrNull { (ws, _) -> ws.any { it in t } }?.second
     }
 }
