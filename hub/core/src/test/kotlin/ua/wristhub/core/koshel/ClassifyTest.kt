@@ -142,4 +142,13 @@ class ClassifyTest {
         assertEquals("gifts.all", KClassify.category(Koshel(), bop("f", "Тест-квіти", bank = "Квіти"), null))
         assertEquals("kids.dev", KClassify.category(Koshel(), bop("e", "Тест-школа", bank = "Освіта"), null))
     }
+
+    // An insurance belongs where it insures: the car, a trip; one that names neither is left for the owner («Інше»).
+    @Test fun insuranceGoesWhereItInsures() {
+        assertEquals("transport.mandatory", KClassify.category(Koshel(), bop("a", "Тест ПЗУ Україна СК", bank = "Страхування"), null))
+        assertEquals("transport.mandatory", KClassify.category(Koshel(), bop("b", "EASYPAYASSURANCE, KIEV", bank = "Страхування"), null))
+        assertEquals("travel.all", KClassify.category(Koshel(), bop("c", "Туристичне страхування Тест", bank = "Страхування"), null))
+        assertEquals("other.other", KClassify.category(Koshel(), bop("d", "Щомісячний платіж за страховку", bank = "Страхування"), null))
+        assertEquals("other.other", KClassify.category(Koshel(), bop("e", "Захист на кожен день", bank = "Страхування"), null))
+    }
 }

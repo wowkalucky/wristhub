@@ -102,6 +102,14 @@ object KCats {
         Regex("(?<![\\p{L}\\d])(?:$it)(?![\\p{L}\\d])", RegexOption.IGNORE_CASE) }
     fun foundation(text: String): Boolean = FOUNDATIONS.any { it.containsMatchIn(text) }
 
+    private val CAR_INSURANCE = listOf("пзу", "pzu", "осаго", "osago", "автоцив", "assurance", "цивільн", "зелена карта")
+    private val TRAVEL_INSURANCE = listOf("туристич", "travel", "подорож", "мандрів")
+    /** An insurance belongs where it insures: the car, a trip; one that names neither — «Інше», for the owner to place. */
+    fun insurance(text: String): String = text.lowercase().let { t -> when {
+        CAR_INSURANCE.any { it in t } -> "transport.mandatory"
+        TRAVEL_INSURANCE.any { it in t } -> "travel.all"
+        else -> "other.other" } }
+
     fun fromBank(category: String?): String? = category?.trim()?.lowercase()?.let { BANK[it] }
 
     /** [WORDS] lowered once (they were lowered for every operation). */

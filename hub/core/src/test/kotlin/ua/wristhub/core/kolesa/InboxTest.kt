@@ -60,4 +60,24 @@ class InboxTest {
         val n = KolesaInbox.link(k, "p:1", "r9")
         assertEquals("kolesa:r9", n.links.single { it.opId == "p:1" }.ref); assertTrue(n.links.single { it.opId == "p:1" }.confirmed); assertEquals(2, n.links.size)
     }
+
+    @Test fun catForReadsTheName() {
+        assertEquals("wash", KolesaInbox.catFor("transport.service", Kind.EV, "CAR WASH Тест"))
+        assertEquals("wash", KolesaInbox.catFor("transport.use", Kind.EV, "Мийка Тест"))
+        assertEquals("parts", KolesaInbox.catFor("transport.service", Kind.EV, "AVTOMARS, Тест"))
+        assertEquals("parts", KolesaInbox.catFor("transport.service", Kind.EV, "EXIST.UA, ID платежу: 1"))
+        assertEquals("insurance", KolesaInbox.catFor("transport.mandatory", Kind.EV, "EASYPAYPZU"))
+        assertEquals("charge", KolesaInbox.catFor("transport.fuel", Kind.EV, "OKKO"))
+        assertEquals("repair", KolesaInbox.catFor("transport.service", Kind.EV, "СТО Тест"))
+    }
+    @Test fun groupsByMerchant() {
+        val ops = listOf(InboxOp("a", "2026-11-03", 500_00, "OKKO 123", "charge"), InboxOp("b", "2026-11-01", 700_00, "OKKO #4", "charge"),
+            InboxOp("c", "2026-11-02", 100_00, "CAR WASH", "wash"), InboxOp("d", "2026-10-02", 300_00, "GO TO-U, ID платежу: 77", "charge"),
+            InboxOp("e", "2026-10-09", 300_00, "GO TO-U, ID платежу: 81", "charge"))
+        val g = KolesaInbox.groups(ops)
+        assertEquals(listOf(2, 2, 1), g.map { it.ops.size }) // biggest groups first, then by sum
+        assertEquals(1_200_00L, g[0].kop); assertEquals("OKKO", g[0].title); assertEquals("charge", g[0].catId)
+        assertEquals("GO TO-U", g[1].title)
+        assertEquals("Тест СК ПрАТ", KolesaInbox.merchant("Тест СК ПрАТ (р/р ). Коментар: EP.#STRAKhOVYI PLATIZh#Тест"))
+    }
 }
