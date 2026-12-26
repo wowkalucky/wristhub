@@ -34,8 +34,8 @@ fun Ui.header(a: Activity, icon: Int?, title: String, back: Boolean = true, extr
     icon?.let { addView(android.widget.ImageView(a).apply { setImageResource(it) }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(10) }) }
     addView(label(title, 26f, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(0, -2, 1f))
     extras.forEach { addView(it, (it.layoutParams as? LinearLayout.LayoutParams) ?: LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(2) }) }
-    help?.let { addView(iconButton(a, "?", "Інструкція", 22f, it), LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(2) }) }
-    settings?.let { addView(iconButton(a, "⚙", "Налаштування", 24f, it), LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(2) }) }
+    help?.let { addView(iconButton(a, "?", "Інструкція", 22f, it).apply { tag = "tour:help" }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(2) }) }
+    settings?.let { addView(iconButton(a, "⚙", "Налаштування", 24f, it).apply { tag = "tour:settings" }, LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(2) }) }
 }
 
 /** A settings page header: ← «Налаштування · <app>». */

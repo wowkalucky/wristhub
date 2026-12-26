@@ -19,6 +19,12 @@ import java.util.UUID
 
 /** «Тарифи»: one card per metering point the user added; names are the user's context. */
 class TarifyActivity : Activity() {
+    private var tourPage: android.widget.ScrollView? = null
+    /** The guide over this screen: once by itself, again from the help's «Показати гід». */
+    private val tour by lazy { HubTour(this, ui, "tarify", ua.wristhub.core.tarify.TarifyGuide.TOUR_VERSION, ua.wristhub.core.tarify.TarifyGuide.tour) { tourPage } }
+    private fun tourAfterShow() { val forced = intent?.getBooleanExtra(HubTour.EXTRA, false) == true; intent?.removeExtra(HubTour.EXTRA); tour.onShown(forced) }
+    @Deprecated("Deprecated in Java") override fun onBackPressed() { if (!tour.back()) @Suppress("DEPRECATION") super.onBackPressed() }
+    override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); intent = i }
     private lateinit var ui: Ui
     private lateinit var store: TarifyStore
     private lateinit var cards: LinearLayout
@@ -49,10 +55,10 @@ class TarifyActivity : Activity() {
         root.addView(ui.label("Джерело: електрика — pret.com.ua (ТОВ «Прикарпатенерготрейд»), газ — index.minfin.com.ua. Довідково — не замінює рахунок постачальника.", 11f, ui.muted).apply {
             setPadding(0, ui.dp(6), 0, 0); gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(-1, -2))
-        setContentView(ui.page(root))
+        tourPage = ui.page(root); setContentView(tourPage)
     }
 
-    override fun onResume() { super.onResume(); show(); refresh(force = store.meters.any { it.category == Category.GAS } && store.gas.isEmpty()) }
+    override fun onResume() { super.onResume(); show(); tourAfterShow(); refresh(force = store.meters.any { it.category == Category.GAS } && store.gas.isEmpty()) }
 
     private fun show() {
         cards.removeAllViews()
@@ -64,7 +70,7 @@ class TarifyActivity : Activity() {
         })
         meters.forEach { m ->
             val c = if (m.category == Category.GAS) ua.wristhub.core.tarify.GasModel.card(m, store.gas, now) else TariffModel.card(m, data, now)
-            cards.addView(ui.cardBox().apply {
+            cards.addView(HubTour.mark(ui.cardBox(), "prices").apply {
                 isClickable = true; setOnClickListener { edit(m) }
                 addView(ui.label(c.title, 18f, bold = true))
                 addView(ui.label(c.subtitle, 13f, ui.muted).apply { setPadding(0, ui.dp(2), 0, ui.dp(8)) })

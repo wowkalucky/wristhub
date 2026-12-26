@@ -1,9 +1,21 @@
 package ua.wristhub.core.builds
 
+import ua.wristhub.core.TourStep
 import ua.wristhub.core.svitlo.HelpSection
 
 /** «Будови» instruction: what each screen shows, where the numbers come from, how the forecast is made. */
 object BuildsGuide {
+    /** Bump to show a substantially changed guide once more. */
+    const val TOUR_VERSION = 1
+    val tour = listOf(
+        TourStep("summary", "Бюджет і прогноз", "Скільки витрачено, скільки ще піде за планом, ціна за м² зараз і в прогнозі.", "forecast"),
+        TourStep("actions", "Витрати й план", "«+ витрата» — записати; «Майстер плану» — етапи з бюджетами.", "expenses"),
+        TourStep("payments", "Найближчі платежі", "Платежі за домовленостями з датами — вони ж у календарі.", "deals"),
+        TourStep("rate", "Курс долара", "Курс сьогодні, яким рахуються долари у прогнозі.", "rates"),
+        TourStep("settings", "Налаштування — ⚙", "Об'єкти (порядок вкладок перетягуванням), етапи, категорії, курс, календар і резервна копія.", "plan"),
+        TourStep("help", "Якщо забудеш", "«?» — детальна інструкція, а на її початку — «Показати гід».", "about"),
+    )
+
     val help = listOf(
         HelpSection("about", "Що це", listOf(
             "«Будови» — план і облік витрат на будову чи ремонт: квартира, а поруч комора, паркомісце чи будь-що інше. Головна валюта — гривня; під кожною сумою дрібно — те саме в доларах.",

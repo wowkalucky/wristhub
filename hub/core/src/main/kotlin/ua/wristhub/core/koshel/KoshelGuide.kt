@@ -1,9 +1,22 @@
 package ua.wristhub.core.koshel
 
+import ua.wristhub.core.TourStep
 import ua.wristhub.core.svitlo.HelpSection
 
 /** «Кошелі» instruction: where the numbers come from. */
 object KoshelGuide {
+    /** Bump to show a substantially changed guide once more. */
+    const val TOUR_VERSION = 1
+    val tour = listOf(
+        TourStep("period", "Період", "«12 міс», будь-який рік чи свій проміжок — усі цифри, групи й стовпчики нижче рахуються за ним.", "numbers"),
+        TourStep("life", "Ціна життя", "Середня ціна місяця без переказів і капітальних, цей місяць проти середнього, капітальні окремо, доходи (тап — джерела доходу).", "numbers"),
+        TourStep("bars", "По місяцях", "Стовпчики за групами витрат — видно, який місяць дорожчий і через що.", "numbers"),
+        TourStep("groups", "Куди йдуть гроші", "Групи на місяць із часткою; тап — категорії, найбільші отримувачі й «За роками».", "categories"),
+        TourStep("actions", "Операції й плани", "«Операції» — усі рядки з пошуком; тап на рядок — виправити категорію, і правило запам'ятається. «Плани» — регулярні платежі, «+ вручну» — готівка.", "categories"),
+        TourStep("settings", "Налаштування — ⚙", "Монобанк (токен), виписка Привату, мої рахунки, джерела доходу, застосунки-джерела, календар.", "banks"),
+        TourStep("help", "Якщо забудеш", "«?» — детальна інструкція, а на її початку — «Показати гід».", "about"),
+    )
+
     val help = listOf(
         HelpSection("about", "Що це", listOf(
             "«Кошелі» — ціна життя: скільки в середньому йде за місяць і куди. Не облік до копійки, а загальна картина.",

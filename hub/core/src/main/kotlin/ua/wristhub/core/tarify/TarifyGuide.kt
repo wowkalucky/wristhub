@@ -1,9 +1,18 @@
 package ua.wristhub.core.tarify
 
+import ua.wristhub.core.TourStep
 import ua.wristhub.core.svitlo.HelpSection
 
 /** «Тарифи» instruction: what the cards show and where the prices come from. */
 object TarifyGuide {
+    /** Bump to show a substantially changed guide once more. */
+    const val TOUR_VERSION = 1
+    val tour = listOf(
+        TourStep("prices", "Ціни", "Ціни на світло й газ для твоїх точок обліку — їх беруть «Оселі» й «Бокси».", "points"),
+        TourStep("settings", "Налаштування — ⚙", "Точки обліку, постачальник газу, звідки брати ціни.", "sources"),
+        TourStep("help", "Якщо забудеш", "«?» — детальна інструкція, а на її початку — «Показати гід».", "about"),
+    )
+
     val help = listOf(
         HelpSection("about", "Що це", listOf(
             "«Тарифи» — ціни на світло й газ для твоїх точок обліку: дім, дача, гараж чи майстерня. Кожна точка — окрема картка з ціною зараз і тим, що зміниться далі.",
