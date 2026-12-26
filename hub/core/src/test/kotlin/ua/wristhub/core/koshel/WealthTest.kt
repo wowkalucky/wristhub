@@ -30,9 +30,13 @@ class WealthTest {
             assets = listOf(Asset("s", "Готівка", AssetKind.CASH, "USD", listOf(AssetValue("2026-12-01", 100_00)))))
         assertEquals(2_000_00L + 4_000_00L, w(k).liquidKop)
     }
-    @Test fun reserveFalseListedNotCounted() {
+    @Test fun setAsideStaysInWealthNotInReserves() {
         val r = w(Koshel(accounts = listOf(mono("a", 1_000_00, reserve = false)), jars = listOf(Jar("j", "Ціль", balance = 500_00, reserve = false))))
-        assertEquals(0L, r.liquidKop); assertEquals(2, r.liquid.size); assertTrue(r.liquid.none { it.counted })
+        assertEquals(1_500_00L, r.liquidKop); assertEquals(0L, r.reserveKop); assertTrue(r.liquid.all { it.counted && !it.reserve })
+    }
+    @Test fun debtCountsInReservesEvenSetAside() {
+        val r = w(Koshel(accounts = listOf(mono("a", 10_000_00), mono("c", 7_000_00, limit = 10_000_00, reserve = false))))
+        assertEquals(7_000_00L, r.reserveKop); assertEquals(7_000_00L, r.liquidKop)
     }
     @Test fun eurListedWithoutRate() {
         val l = w(Koshel(accounts = listOf(mono("e", 100_00, cur = 978)))).liquid.single()

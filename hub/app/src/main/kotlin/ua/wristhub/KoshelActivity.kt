@@ -152,10 +152,10 @@ class KoshelActivity : Activity() {
         val avg = KLife.summary(entries, win, t).avg
         val cut = ua.wristhub.core.koshel.KReserve.cuttable(k.settings)
         val basic = ua.wristhub.core.koshel.KReserve.basicAvg(entries, win, cut)
-        val burn = ua.wristhub.core.koshel.KBurn.over(entries, win)
+        val burn = ua.wristhub.core.koshel.KBurn.over(entries, win.filter { it < t.substring(0, 7) })
         card("Стійкість", "reserve") {
-            addView(row({ tile(it, "Запасів вистачить", ua.wristhub.core.koshel.KReserve.months(w.liquidKop, avg)?.let { m -> KoshelWealthActivity.lasts(m) } ?: "—",
-                    ua.wristhub.core.koshel.KReserve.months(w.liquidKop, basic)?.let { m -> "лише базове — ${KoshelWealthActivity.lasts(m)}" } ?: "немає ліквідних запасів", ui.accent, open) },
+            addView(row({ tile(it, "Запасів вистачить", ua.wristhub.core.koshel.KReserve.months(w.reserveKop, avg)?.let { m -> KoshelWealthActivity.lasts(m) } ?: "—",
+                    ua.wristhub.core.koshel.KReserve.months(w.reserveKop, basic)?.let { m -> "лише базове — ${KoshelWealthActivity.lasts(m)}" } ?: if (w.reserveKop <= 0) "немає ліквідних запасів" else "мало даних про витрати", ui.accent, open) },
                 { tile(it, "Проїдаємо", burn?.ratio?.let { r -> "${Math.round(r * 100)} %" } ?: "—", burn?.ratio?.let { "доходу; решта — заощадження" } ?: "потрібні доходи й витрати", ui.text, open) }))
             ua.wristhub.core.koshel.KReserve.cuts(entries, win, cut).take(3).takeIf { it.isNotEmpty() }?.let { cuts ->
                 addView(ui.label("урізати в скруту: " + cuts.joinToString(" · ") { (g, v) -> "${KCats.groupName(g)} ${Fmt.uah(v)}" }, 12.5f, ui.muted)) }

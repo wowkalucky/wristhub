@@ -280,6 +280,7 @@ object OForms {
         dlg(a).setTitle("Оселя").setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Зберегти") { _, _ ->
                 val e = est?.let { (u, d) -> ua.wristhub.core.money.MoneyInput.oneCurrency(u.text.toString(), d.text.toString()) }
+                        if (est != null && e == null) android.widget.Toast.makeText(a, "Оцінка: або гривні, або долари — не змінено", android.widget.Toast.LENGTH_LONG).show()
                 val changed = e != null && (e.kop != h.estKop || e.usdCents != h.estUsdCents)
                 store.update { OOps.saveHome(it, h.copy(name = name.text.toString().trim().ifEmpty { h.name }, residents = residents, capital = capital, since = since, until = until, hidden = hide.isChecked,
                     estKop = if (changed) e!!.kop else h.estKop, estUsdCents = if (changed) e!!.usdCents else h.estUsdCents,

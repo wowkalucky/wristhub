@@ -92,7 +92,8 @@ object KMerge {
         val known = k.jars.map { it.id }.toSet()
         return k.copy(
             accounts = k.accounts.map { a -> acc[a.id]?.let { n -> a.copy(balance = n.balance, creditLimit = n.creditLimit, balanceAt = at) } ?: a },
-            jars = k.jars.map { j -> jars[j.id]?.let { n -> j.copy(title = n.title, currency = n.currency, balance = n.balance, at = at) } ?: j } +
+            // A jar the bank no longer returns was closed: its money went to a card, so it is empty now (counting it would be twice).
+            jars = k.jars.map { j -> jars[j.id]?.let { n -> j.copy(title = n.title, currency = n.currency, balance = n.balance, at = at) } ?: j.copy(balance = 0, at = at) } +
                 client.jars.filter { it.id !in known }.map { it.copy(at = at) })
     }
 

@@ -89,4 +89,10 @@ class MonoTest {
         val a = m.accounts.single(); assertEquals(700L, a.balance); assertEquals("Моно чорна", a.name); assertTrue(!a.sync); assertTrue(!a.reserve)
         assertEquals(listOf(500L, 300L), m.jars.map { it.balance }); assertTrue(!m.jars[0].reserve); assertTrue(m.jars[1].reserve); assertEquals("Тест-банка", m.jars[0].title)
     }
+
+    @Test fun jarGoneFromTheBankIsEmptied() {
+        val k = Koshel(jars = listOf(Jar("old", "Закрита", balance = 50_000_00, at = 1)))
+        val m = KMerge.balances(k, MonoClient("Т", emptyList(), emptyList()), 9)
+        assertEquals(0L, m.jars.single().balance); assertEquals(9L, m.jars.single().at)
+    }
 }

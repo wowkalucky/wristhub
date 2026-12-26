@@ -66,12 +66,14 @@ class KoshelWealthActivity : Activity() {
         into.addView(ui.label(caption, 12f, ui.muted))
     }
 
-    private fun usdLine(kop: Long) = if (KoshelUsd.on(store.load())) " · " + KoshelUsd.of(this, kop) else ""
+    private var dual = false
+    private fun usdLine(kop: Long) = if (dual) " · " + KoshelUsd.of(this, kop) else ""
 
     private fun render(k: Koshel, w: Wealth, entries: List<ua.wristhub.core.koshel.Entry>) {
         body.removeAllViews()
         if (k.settings.hideIncome) { body.addView(ui.label("Статки приховано (👁 на головному екрані «Кошелів»).", 15f, ui.muted).apply { setPadding(0, ui.dp(16), 0, 0) }); return }
         val t = KoshelStore.today().toString()
+        dual = KoshelUsd.on(k)
         card("Разом") {
             addView(LinearLayout(this@KoshelWealthActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false
@@ -111,7 +113,7 @@ class KoshelWealthActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             addView(ui.label(l.name, 15f, if (l.counted) ui.text else ui.muted))
             val sub = listOfNotNull(l.native.takeIf { it != "—" && l.kop != null && !l.native.endsWith("₴") }, l.on?.let { "від ${Fmt.dmy(it)}" },
-                l.note.takeIf { it.isNotEmpty() }, "застаріло — онови".takeIf { l.stale }, "не в запасах".takeIf { l.liquid && !l.counted && l.kop != null }).joinToString(" · ")
+                l.note.takeIf { it.isNotEmpty() }, "застаріло — онови".takeIf { l.stale }, "не в запасах".takeIf { l.liquid && !l.reserve && l.kop != null }).joinToString(" · ")
             if (sub.isNotEmpty()) addView(ui.label(sub, 12f, if (l.stale || l.note == "борг") ui.warn else ui.muted))
         }, LinearLayout.LayoutParams(0, -2, 1f))
         addView(ui.label(l.kop?.let { Fmt.uah(it) } ?: "—", 15f, if (l.counted) ui.text else ui.muted))
@@ -127,8 +129,8 @@ class KoshelWealthActivity : Activity() {
     /** A Monobank card or jar: counted in the reserves or set aside. */
     private fun toggleReserve(l: WealthLine) {
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(l.name)
-            .setMessage(if (l.counted) "Не рахувати в запасах (наприклад, банка на окрему ціль)?" else "Рахувати в запасах?")
-            .setPositiveButton(if (l.counted) "Не рахувати" else "Рахувати") { _, _ ->
+            .setMessage(if (l.reserve) "Не рахувати в запасах (наприклад, банка на окрему ціль)? У статках лишиться." else "Рахувати в запасах?")
+            .setPositiveButton(if (l.reserve) "Не рахувати" else "Рахувати") { _, _ ->
                 val id = l.ref.substringAfter(':')
                 store.update { k -> if (l.ref.startsWith("jar:")) k.copy(jars = k.jars.map { if (it.id == id) it.copy(reserve = !it.reserve) else it })
                     else k.copy(accounts = k.accounts.map { if (it.id == id) it.copy(reserve = !it.reserve) else it }) }
@@ -188,13 +190,13 @@ class KoshelWealthActivity : Activity() {
             addView(LinearLayout(this@KoshelWealthActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false
                 addView(LinearLayout(this@KoshelWealthActivity).apply { orientation = LinearLayout.VERTICAL
-                    big(this, KReserve.months(w.liquidKop, avg)?.let { lasts(it) } ?: "—", "за повної ціни · ${Fmt.uah(avg)}/міс")
+                    big(this, KReserve.months(w.reserveKop, avg)?.let { lasts(it) } ?: "—", "за повної ціни · ${Fmt.uah(avg)}/міс")
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 addView(LinearLayout(this@KoshelWealthActivity).apply { orientation = LinearLayout.VERTICAL
-                    big(this, KReserve.months(w.liquidKop, basic)?.let { lasts(it) } ?: "—", "лише базове · ${Fmt.uah(basic)}/міс")
+                    big(this, KReserve.months(w.reserveKop, basic)?.let { lasts(it) } ?: "—", "лише базове · ${Fmt.uah(basic)}/міс")
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             })
-            if (w.liquidKop <= 0) addView(ui.label("Запасів немає — додай «+ запас» або підключи Моно.", 13f, ui.warn))
+            if (w.reserveKop <= 0) addView(ui.label("Запасів немає — додай «+ запас» або підключи Моно.", 13f, ui.warn))
             addView(ui.label("Групи: перемикач — «можна урізати»", 13f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) })
             KLife.byGroup(entries, win).toList().sortedByDescending { it.second }.forEach { (g, v) ->
                 addView(LinearLayout(this@KoshelWealthActivity).apply {
@@ -209,7 +211,7 @@ class KoshelWealthActivity : Activity() {
 
     /** «Норма проїдання»: the share of income the cost of life eats, by month and over the period. */
     private fun burn(entries: List<ua.wristhub.core.koshel.Entry>, t: String) {
-        val win = store.period.months(t)
+        val win = store.period.months(t).filter { it < t.substring(0, 7) } // full months only: a month in progress has its salary or bills not yet in
         val ms = KBurn.monthly(entries, win)
         val over = KBurn.over(entries, win)
         card("Проїдання") {
@@ -223,7 +225,7 @@ class KoshelWealthActivity : Activity() {
             })
             addView(MonthBarsView(this@KoshelWealthActivity).apply {
                 highlight = t.substring(0, 7)
-                bars = ms.map { MonthBarsView.Bar(it.month, listOf((if ((it.ratio ?: 0.0) > 1.0) Color.parseColor("#E5484D") else ui.accent) to ((it.ratio ?: 0.0) * 100).toFloat())) }
+                bars = ms.map { b -> MonthBarsView.Bar(b.month, b.ratio?.let { r -> listOf((if (r > 1.0) Color.parseColor("#E5484D") else ui.accent) to (r * 100).toFloat()) } ?: emptyList()) }
                 average = (over.ratio!! * 100).toFloat()
             }, LinearLayout.LayoutParams(-1, ui.dp(150)).apply { topMargin = ui.dp(8) })
             addView(ui.legend(this@KoshelWealthActivity, listOf(LegendItem(ui.accent, "частка доходу, %"), LegendItem(Color.parseColor("#E5484D"), "витрати більші за дохід")), columns = 1))

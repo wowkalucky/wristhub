@@ -238,6 +238,7 @@ class BuildsSettingsActivity : Activity() {
                 val no = o.copy(name = n, areaM2 = area.text.toString().replace(',', '.').toDoubleOrNull(),
                     budgetKop = Input.money(budget.text.toString()), reserveKop = Input.money(reserve.text.toString()), rooms = parsed, localRate = local).let { x ->
                         val e = ua.wristhub.core.money.MoneyInput.oneCurrency(estU.text.toString(), estD.text.toString())
+                        if (e == null) android.widget.Toast.makeText(this@BuildsSettingsActivity, "Оцінка: або гривні, або долари — не змінено", android.widget.Toast.LENGTH_LONG).show()
                         if (e == null || (e.kop == o.estKop && e.usdCents == o.estUsdCents)) x
                         else x.copy(estKop = e.kop, estUsdCents = e.usdCents, estOn = if (e.kop == null && e.usdCents == null) null else BuildsStore.today().toString()) }
                 store.update { r -> r.copy(objects = if (r.objects.any { it.id == no.id }) r.objects.map { if (it.id == no.id) no.copy(hidden = it.hidden) else it } else r.objects + no,

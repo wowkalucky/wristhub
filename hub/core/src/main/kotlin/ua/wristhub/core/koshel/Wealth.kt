@@ -10,11 +10,14 @@ import ua.wristhub.core.oseli.Oseli
  * («$ 12 000»); [counted] — goes into the totals (valued, not set aside); [liquid] — money vs an object.
  */
 data class WealthLine(val ref: String, val name: String, val app: String, val kop: Long?, val native: String, val on: String?,
-                      val stale: Boolean, val counted: Boolean, val liquid: Boolean, val note: String = "")
+                      val stale: Boolean, val counted: Boolean, val liquid: Boolean, val note: String = "",
+                      /** In the reserves (not set aside); a debt always is. */ val reserve: Boolean = true)
 
 /** «Статки»: liquid money and objects at market value; [doubles] — object names met in two apps (maybe counted twice). */
 data class Wealth(val liquid: List<WealthLine>, val illiquid: List<WealthLine>) {
     val liquidKop: Long get() = liquid.filter { it.counted }.sumOf { it.kop ?: 0 }
+    /** What the reserves are: liquid lines not set aside, and every debt (a debt is never set aside). */
+    val reserveKop: Long get() = liquid.filter { it.counted && (it.reserve || (it.kop ?: 0) < 0) }.sumOf { it.kop ?: 0 }
     val illiquidKop: Long get() = illiquid.filter { it.counted }.sumOf { it.kop ?: 0 }
     val totalKop: Long get() = liquidKop + illiquidKop
     val doubles: Set<String> get() = illiquid.groupBy { it.name.trim().lowercase() }.filterValues { l -> l.map { it.app }.distinct().size > 1 }.keys
@@ -35,18 +38,19 @@ object KWealth {
             val kop = when (a.currency) { 980 -> own; 840 -> usdKop(own); else -> null }
             liquid += WealthLine("mono:${a.id}", a.name, "mono", kop, if (a.currency == 840) money(own, "USD") else if (a.currency == 980) money(own, "UAH") else "${own / 100} (${a.currency})",
                 a.balanceAt?.let { java.time.Instant.ofEpochSecond(it).atZone(ua.wristhub.core.svitlo.OutageCalendar.KYIV).toLocalDate().toString() },
-                false, kop != null && a.reserve, true, if (kop == null) "без курсу" else if (own < 0) "борг" else "")
+                false, kop != null, true, if (kop == null) "без курсу" else if (own < 0) "борг" else "", a.reserve)
         }
         k.jars.forEach { j ->
             val kop = when (j.currency) { 980 -> j.balance; 840 -> usdKop(j.balance); else -> null }
-            liquid += WealthLine("jar:${j.id}", j.title, "jar", kop, money(j.balance, if (j.currency == 840) "USD" else "UAH"), null, false, kop != null && j.reserve, true,
-                if (kop == null) "без курсу" else "")
+            liquid += WealthLine("jar:${j.id}", j.title, "jar", kop, money(j.balance, if (j.currency == 840) "USD" else "UAH"),
+                j.at?.let { java.time.Instant.ofEpochSecond(it).atZone(ua.wristhub.core.svitlo.OutageCalendar.KYIV).toLocalDate().toString() }, false, kop != null, true,
+                if (kop == null) "без курсу" else "", j.reserve)
         }
         k.assets.filter { !it.hidden }.forEach { s ->
             val v = s.latest
             val kop = v?.let { if (s.currency == "USD") usdKop(it.amount) else it.amount }
             liquid += WealthLine("asset:${s.id}", s.name, "hand", kop, v?.let { money(it.amount, s.currency) } ?: "—", v?.date,
-                older(v?.date, today, HAND_STALE_DAYS), kop != null && s.reserve, true, if (v == null) "без значення" else if (kop == null) "без курсу" else "")
+                older(v?.date, today, HAND_STALE_DAYS), kop != null, true, if (v == null) "без значення" else if (kop == null) "без курсу" else "", s.reserve)
         }
         val illiquid = ArrayList<WealthLine>()
         fun obj(ref: String, name: String, app: String, estKop: Long?, estUsd: Long?, on: String?) {
