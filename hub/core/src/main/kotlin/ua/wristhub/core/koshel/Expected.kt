@@ -89,9 +89,9 @@ object KExpected {
         }
     }
 
-    /** Lines a plan already covers (same month, unpaid, sum within 5 %) are dropped: the plan stays, nothing counts twice. */
+    /** Lines a plan already covers (same month, paid or not, sum within 5 %) are dropped: the plan stays, nothing counts twice. */
     fun withoutPlans(lines: List<ExpLine>, dues: List<KPlans.Due>): List<ExpLine> {
-        val free = dues.filter { it.paidBy == null }.toMutableList()
+        val free = dues.toMutableList()
         return lines.filter { l ->
             val kop = l.kop ?: return@filter true
             val hit = free.firstOrNull { it.date.substring(0, 7) == l.month && Math.abs(Math.abs(it.kop) - kop) <= Math.abs(it.kop) * 0.05 }

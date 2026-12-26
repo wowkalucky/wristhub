@@ -73,6 +73,6 @@ class ExpectedTest {
         val far = near.copy(kop = -13_500_00)
         assertTrue(KExpected.withoutPlans(listOf(line), listOf(near)).isEmpty())
         assertEquals(1, KExpected.withoutPlans(listOf(line), listOf(far)).size)
-        assertEquals(1, KExpected.withoutPlans(listOf(line), listOf(near.copy(paidBy = "op"))).size)
+        assertTrue(KExpected.withoutPlans(listOf(line), listOf(near.copy(paidBy = "op"))).isEmpty()) // paid by plan already — not expected twice
     }
 }
