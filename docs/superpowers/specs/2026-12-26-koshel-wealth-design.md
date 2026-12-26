@@ -63,6 +63,7 @@ Stages 5–7 get their own short designs when their turn comes.
   `balanceAt: Long?` (epoch s); own funds = balance − creditLimit (negative = debt). Jars: new `Jar(id, title,
   currency, balance, at)` list from `client-info` «jars». Refreshed on every sync and on «Оновити» in «Статки»
   (respecting the one-call-a-minute limiter).
+- The FOP account (PrivatBank) is a hand asset of kind ACCOUNT and counts as family reserve (owner's decision).
 - Hand assets: `Koshel.assets: List<Asset>`, `Asset(id, name, kind: CASH | DEPOSIT | ACCOUNT | OTHER, currency "UAH" |
   "USD", values: List<AssetValue(date, amount minor)>, hidden)`. Each update appends a dated value; the latest counts.
 - $ values in ₴ at today's НБУ («Курси»); both shown when «Подвійний облік» is on.
