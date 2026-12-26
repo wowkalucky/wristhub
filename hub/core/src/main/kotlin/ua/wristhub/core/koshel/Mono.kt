@@ -83,7 +83,8 @@ object KMerge {
     /** New operations join; ones already there (same id) are replaced — a hold that became final. */
     fun ops(k: Koshel, incoming: List<BankOp>): Koshel {
         val byId = incoming.associateBy { it.id }
-        return k.copy(ops = k.ops.map { byId[it.id] ?: it } + incoming.filter { n -> k.ops.none { it.id == n.id } })
+        val have = k.ops.mapTo(HashSet()) { it.id }
+        return k.copy(ops = k.ops.map { byId[it.id] ?: it } + incoming.filter { it.id !in have })
     }
 }
 

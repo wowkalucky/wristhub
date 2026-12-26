@@ -56,8 +56,7 @@ class KoshelOpsActivity : Activity() {
         val g = ++gen
         if (cache == null) { body.removeAllViews(); body.addView(ui.label("Рахую…", 14f, ui.muted).apply { setPadding(0, ui.dp(16), 0, 0) }) }
         Thread {
-            val k = store.load(); val t = KoshelStore.today().toString()
-            val life = ua.wristhub.core.koshel.KLife.analyse(k, store.records(k), t, store.fx())
+            val (k, life) = store.life()
             runOnUiThread { if (!isDestroyed && g == gen) { kc = k; cache = life.entries to life.pairing.byOp; render() } }
         }.start()
     }

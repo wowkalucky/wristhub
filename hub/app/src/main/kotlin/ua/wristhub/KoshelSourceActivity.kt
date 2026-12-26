@@ -45,7 +45,7 @@ class KoshelSourceActivity : Activity() {
         val t = KoshelStore.today().toString()
         val period = store.period
         val win = period.months(t)
-        val all = store.entries(k, store.records(k), t)
+        val all = store.life().second.entries
         val st = KIncome.source(k, all, sourceId, win)
         body.addView(KoshPeriod.bar(this, ui, store, KLife.years(all), all.map { it.month }) { show() })
         val months = win.filter { st.grossByMonth.containsKey(it) }

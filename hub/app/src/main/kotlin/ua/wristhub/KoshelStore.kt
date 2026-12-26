@@ -93,7 +93,25 @@ class KoshelStore(ctx: Context) {
         return out
     }
 
-    companion object { fun today(): LocalDate = LocalDate.now(OutageCalendar.KYIV) }
+    /**
+     * The data and its analysis (entries, pairing), kept while nothing they come from changed: «Кошелі», «Курси» and the
+     * source apps' files, today, which apps are on. Every Кошелі screen and the hub's summary share one computation.
+     */
+    fun life(): Pair<Koshel, ua.wristhub.core.koshel.Life> {
+        val t = today().toString()
+        val key = listOf("koshel", "kursy", "kolesa", "remonty", "oseli").joinToString("|") { n -> File(app.filesDir, "$n.json").let { "${it.lastModified()}:${it.length()}" } } +
+            "|$t|" + listOf("kolesa", "remonty", "oseli").joinToString("") { if (Lab.on(app, it)) "1" else "0" }
+        snapshot?.let { (k0, v) -> if (k0 == key) return v }
+        val k = load()
+        val v = k to ua.wristhub.core.koshel.KLife.analyse(k, records(k), t, fx())
+        snapshot = key to v
+        return v
+    }
+
+    companion object {
+        fun today(): LocalDate = LocalDate.now(OutageCalendar.KYIV)
+        @Volatile private var snapshot: Pair<String, Pair<Koshel, ua.wristhub.core.koshel.Life>>? = null
+    }
 }
 
 /** The Monobank token lives only on this phone, encrypted with an Android Keystore key — never in data, backups or logs. */

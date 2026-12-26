@@ -64,9 +64,8 @@ class KoshelActivity : Activity() {
         Thread {
             val broken = store.broken
             val t = today()
-            val k = if (broken) null else store.load()
-            val records = k?.let { store.records(it) } ?: emptyList()
-            val life = k?.let { ua.wristhub.core.koshel.KLife.analyse(it, records, t, store.fx()) }
+            val snap = if (broken) null else store.life()
+            val k = snap?.first; val life = snap?.second
             val nextMonth = java.time.YearMonth.parse(t.take(7)).plusMonths(1).toString()
             val plans = k?.let { KPlans.expected(it, t.take(7)) to KPlans.expected(it, nextMonth) }
             runOnUiThread { if (!isDestroyed && g == gen) render(broken, k, life, plans, t) }
