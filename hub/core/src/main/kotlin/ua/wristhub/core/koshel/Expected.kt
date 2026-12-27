@@ -54,7 +54,7 @@ object KExpected {
             val spentNow = k.records.filter { it.vehicleId == v.id && it.catId in setOf("fuel", "charge") && it.date.startsWith(now) }.sumOf { it.kop }
             months.forEach { m ->
                 val kop = if (m == now) (avg - spentNow).coerceAtLeast(0) else avg
-                if (kop > 0) out += ExpLine("kolesa-use:${v.id}:$m", "kolesa", null, m, kop, "Колеса · ${v.name} · пальне й зарядка", "transport.fuel", true, false)
+                if (kop > 0) out += ExpLine("kolesa-use:${v.id}:$m", "kolesa", YearMonth.parse(m).atEndOfMonth().toString(), m, kop, "Колеса · ${v.name} · пальне й зарядка", "transport.fuel", true, false)
             }
         }
         return out

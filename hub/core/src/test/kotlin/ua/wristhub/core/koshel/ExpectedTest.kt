@@ -42,6 +42,7 @@ class ExpectedTest {
         val recs = (1..3).map { Rec("f$it", "v", "2026-%02d-05".format(8 + it), 3_000_00, catId = "fuel") }
         val l = KExpected.kolesa(Kolesa(vehicles = listOf(car), records = recs), today, ms).filter { it.average }
         assertEquals(listOf("2026-12", "2027-01", "2027-02"), l.map { it.month }); assertEquals(3_000_00L, l[1].kop); assertEquals("transport.fuel", l[1].category)
+        assertEquals(listOf("2026-12-31", "2027-01-31", "2027-02-28"), l.map { it.date }, "a formal day: the month's last")
     }
     @Test fun kolesaDealPaymentAndSoldSkipped() {
         val d = KDeal("d", "v", "Кредит", catId = "credit", totalKop = 10_000_00, planned = listOf(Planned("2027-01-05", kop = 10_000_00)))
