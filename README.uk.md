@@ -8,7 +8,7 @@
 |---|---|---|---|
 | <img src="docs/screenshots/hub.png" width="180"> | <img src="docs/screenshots/svitlo.png" width="180"> | <img src="docs/screenshots/svitlo-tomorrow.png" width="180"> | <img src="docs/screenshots/tarify.png" width="180"> |
 
-[English →](README.md)
+[English →](README.md) · [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/wowkalucky)
 
 Легкі годинники Huawei (WATCH FIT, Band, GT на lite OS) запускають невеликі JS-застосунки, але **власного інтернету не мають**. WristHub — компаньйон на телефоні: тягне дані, оновлює їх у фоні й віддає застосункам на годиннику через Huawei Wear Engine. Кожен мікро-застосунок має ще й свій екран на телефоні, ярлик і віджет на робочому столі.
 

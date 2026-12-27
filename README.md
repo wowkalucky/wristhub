@@ -4,7 +4,7 @@
 
 **A small Android hub of micro-apps for everyday Ukrainian life, with companion apps on Huawei lite wearables: «Світло» (power-outage schedule), «Тарифи» (electricity and gas prices), «Бокси» (a shared garage's electricity bill), «Будови» (building and renovation spending), «Колеса» (vehicle costs and maintenance), «Курси» (the dollar rate), «Оселі» (what keeping a home costs) and «Кошелі» (the cost of living) — with a daily backup to your own Google Drive.**
 
-[Українською →](README.uk.md)
+[Українською →](README.uk.md) · [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/wowkalucky)
 
 Lightweight Huawei watches (WATCH FIT, Band, GT lite OS) run small JS apps but have **no internet access** of their own. WristHub is the phone-side companion: it fetches data, keeps it fresh in the background and serves it to watch apps over Huawei Wear Engine. Every watch micro-app gets its own phone screen, home-screen shortcut and widget.
 
