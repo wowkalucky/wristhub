@@ -2,11 +2,19 @@ package ua.wristhub
 
 import android.app.Activity
 import android.os.Bundle
+import android.view.Gravity
 import android.widget.LinearLayout
+import ua.wristhub.core.koshel.KPlanView
 import ua.wristhub.core.koshel.KPlans
+import ua.wristhub.core.koshel.PlanItem
 import ua.wristhub.core.koshel.PlanKind
+import java.time.YearMonth
 
-/** Regular and planned payments: what falls due in the next months (paid or not), the plans, repeating payments to add. */
+/**
+ * «Плани»: what falls due in the next six months — plans and the apps' expectations together. The panel (this month,
+ * six months), «Запланувати», six month bars (tap — that month, «Усі» — the whole window), the month's days with sums
+ * (tap — that day only), the records shown, and every plan at the bottom.
+ */
 class KoshelPlansActivity : Activity() {
     private lateinit var ui: Ui
     private lateinit var store: KoshelStore
@@ -18,7 +26,7 @@ class KoshelPlansActivity : Activity() {
         ui = Ui(this); window.statusBarColor = ui.bg
         store = KoshelStore(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24)) }
-        root.addView(ui.header(this, R.mipmap.ic_koshel, "Плани", extras = listOf(ui.pill("+", true, 18f) { KoshForms.plan(this, ui, store, null) { loaded = false; show() } })))
+        root.addView(ui.header(this, R.mipmap.ic_koshel, "Плани"))
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(body)
         setContentView(ui.page(root))
@@ -28,43 +36,131 @@ class KoshelPlansActivity : Activity() {
     private var appLines: List<ua.wristhub.core.koshel.ExpLine> = emptyList()
     private var loaded = false
     private var loading = false
+    /** The month shown (null — all six) and the day picked in it. */
+    private var month: String? = null
+    private var day: String? = null
 
     override fun onResume() { super.onResume(); loaded = false; if (::body.isInitialized) show() }
 
-    private fun card(title: String, fill: LinearLayout.() -> Unit) = body.addView(ui.cardBox().apply { addView(ui.label(title, 15f, bold = true)); fill() },
+    private fun card(title: String?, fill: LinearLayout.() -> Unit) = body.addView(ui.cardBox().apply { title?.let { addView(ui.label(it, 15f, bold = true)) }; fill() },
         LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+
+    private fun changed() { loaded = false; show() }
 
     private fun show() {
         body.removeAllViews()
         val k = store.load()
         val t = KoshelStore.today()
-        val sug = KPlans.suggestions(k, t.toString())
-        if (sug.isNotEmpty()) card("Схоже на регулярні") {
-            sug.forEach { (who, kop) -> addView(ui.pill("$who ≈ ${Fmt.uah(kop)} — додати", false, 13f) { KoshForms.plan(this@KoshelPlansActivity, ui, store, null, who to kop) { loaded = false; show() } },
-                LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) }) }
-        }
-        val dues = KPlans.dues(k, t.withDayOfMonth(1).toString(), t.plusMonths(3).toString())
-        val apps = appLines
-        // Plans and the apps' expectations by date; a month's average sits at the month's end, marked.
-        data class Row(val sort: String, val text: String, val color: Int)
-        val rows = dues.map { d -> Row(d.date, "${Fmt.dm(d.date)} · ${d.plan.title} — ${Fmt.uah(Math.abs(d.kop))}" + if (d.paidBy != null) "  ✓ сплачено" else "", if (d.paidBy != null) ui.ok else ui.text) } +
-            apps.map { l -> Row(l.date ?: "${l.month}-99", (l.date?.let { Fmt.dm(it) } ?: OForms.monthName(l.month)) + " · ${l.title} — " + (l.kop?.let { Fmt.uah(it) } ?: "сума ?") +
-                (if (l.average) "  ≈ за середнім" else "") + (if (l.capital) "  · капітальне" else ""), if (l.kop == null) ui.muted else ui.text) }
-        if (rows.isNotEmpty()) card("Найближчі 3 місяці") {
-            if (apps.isNotEmpty()) addView(ui.label("Плани й очікуване з «Коліс», «Осель», «Будов» (джерела — в ⚙). Виконане там зникає саме.", 12f, ui.muted))
-            rows.sortedBy { it.sort }.forEach { r -> addView(ui.label(r.text, 14f, r.color).apply { setPadding(0, ui.dp(3), 0, ui.dp(3)) }) }
-        }
-        if (!loaded && !loading) { loading = true; Thread { val l = try { store.expected(k) } catch (e: Exception) { emptyList() }; runOnUiThread { loading = false; if (!isDestroyed) { appLines = l; loaded = true; show() } } }.start() }
-        card("Плани") {
-            if (k.plans.isEmpty()) addView(ui.label("Ще немає. «+» угорі — інтернет, страховка, абонемент, відпустка…", 13.5f, ui.muted))
-            k.plans.forEach { p ->
-                val how = when (p.kind) { PlanKind.MONTHLY -> "щомісяця ${p.day ?: 1} числа"; PlanKind.EVERY_N -> "кожні ${p.everyMonths} міс від ${Fmt.dmy(p.date)}"; PlanKind.ONCE -> Fmt.dmy(p.date) }
-                addView(LinearLayout(this@KoshelPlansActivity).apply {
-                    orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(7), 0, ui.dp(7)); isClickable = true
-                    addView(ui.label("${p.title} — ${Fmt.uah(Math.abs(p.kop))}", 15f)); addView(ui.label("$how · ${KoshForms.catName(p.category)}", 12f, ui.muted))
-                    setOnClickListener { KoshForms.plan(this@KoshelPlansActivity, ui, store, p) { loaded = false; show() } }
-                })
+        val months = KPlanView.months(t.toString())
+        if (month == null && day == null && !picked) month = months.first()
+        val dues = KPlans.dues(k, "${months.first()}-01", YearMonth.parse(months.last()).atEndOfMonth().toString())
+        val items = KPlanView.items(dues, appLines)
+        if (!loaded && !loading) { loading = true; Thread { val l = try { store.expected(k, months.size) } catch (e: Exception) { emptyList() }; runOnUiThread { loading = false; if (!isDestroyed) { appLines = l; loaded = true; show() } } }.start() }
+
+        panel(KPlanView.panel(items, months))
+        body.addView(ui.pill("+ Запланувати", true, 15f) { KoshForms.plan(this, ui, store, null) { changed() } },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+        chart(items, months)
+        month?.let { calendar(items, it) }
+        list(items, months)
+        plans(k)
+    }
+
+    /** Set once the owner chose «Усі»: then the window stays whole across refreshes. */
+    private var picked = false
+
+    private fun panel(p: ua.wristhub.core.koshel.PlanPanel) {
+        fun col(title: String, rows: List<Pair<String, String>>, extra: Pair<String, Int>?) = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(ui.label(title, 13f, ui.muted))
+            rows.forEach { (big, small) ->
+                addView(ui.label(big, 21f, ui.accent, bold = true).apply { setPadding(0, ui.dp(6), 0, 0) })
+                addView(ui.label(small, 12f, ui.muted))
             }
+            extra?.let { (s, c) -> addView(ui.label(s, 12f, c).apply { setPadding(0, ui.dp(4), 0, 0) }) }
+        }
+        body.addView(ui.cardBox().apply {
+            addView(LinearLayout(this@KoshelPlansActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false
+                addView(col("Цей місяць", listOf(Fmt.uah(p.monthKop) to "заплановано", Fmt.uah(p.leftKop) to "лишилось сплатити"),
+                    ("✓ сплачено " + Fmt.uah(p.paidKop)) to ui.ok), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(col("6 місяців", listOf(Fmt.uah(p.totalKop) to "разом", "≈ " + Fmt.uah(p.avgKop) to "у середньому за місяць"), null),
+                    LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = ui.dp(12) })
+            })
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+    }
+
+    private fun chart(items: List<PlanItem>, months: List<String>) = card(null) {
+        addView(LinearLayout(this@KoshelPlansActivity).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            addView(ui.label("По місяцях", 15f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ui.pill("Усі (6 міс)", month == null, 13f) { month = null; day = null; picked = true; show() })
+        })
+        val b = KPlanView.bars(items, months)
+        addView(MonthBarsView(this@KoshelPlansActivity).apply {
+            money = true
+            bars = b.map { MonthBarsView.Bar(it.month, listOf(ui.ok to it.paidKop / 100_000f, ui.accent to it.dueKop / 100_000f)) }
+            highlight = month
+            onTap = { m -> month = m; day = null; show() }
+        }, LinearLayout.LayoutParams(-1, ui.dp(160)).apply { topMargin = ui.dp(6) })
+        addView(ui.legend(this@KoshelPlansActivity, listOf(LegendItem(ui.ok, "сплачено"), LegendItem(ui.accent, "очікується")), columns = 2,
+            notes = listOf("тис. ₴ · тап по стовпчику — місяць")))
+    }
+
+    private fun calendar(items: List<PlanItem>, m: String) = card(null) {
+        val days = KPlanView.days(items, m)
+        addView(ui.label("${OForms.monthName(m)} · ${Fmt.uah(items.filter { it.month == m }.sumOf { it.kop ?: 0 })}", 15f, bold = true))
+        addView(PaymentCalendarView(this@KoshelPlansActivity).apply {
+            mode = PaymentCalendarPainter.Mode.Month(YearMonth.parse(m))
+            this.days = days
+            highlight = day
+            onDay = { d -> day = if (day == d) null else d; show() }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
+        addView(ui.label(if (day != null) "тап по дню ще раз — увесь місяць" else "тап по дню — розшифровка дня", 12f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) })
+    }
+
+    private fun list(items: List<PlanItem>, months: List<String>) {
+        val shown = KPlanView.shown(items, months, month, day)
+        val title = when { day != null -> "Записи · ${Fmt.dmy(day!!)}"; month != null -> "Записи · ${OForms.monthName(month!!)}"; else -> "Записи · 6 місяців" }
+        card(title) {
+            if (appLines.isNotEmpty()) addView(ui.label("Плани й очікуване з «Коліс», «Осель», «Будов» (джерела — в ⚙). Виконане там зникає саме.", 12f, ui.muted))
+            else if (loading) addView(ui.label("Збираю очікуване із застосунків…", 12f, ui.muted))
+            if (shown.isEmpty()) addView(ui.label(if (day != null) "Цього дня нічого не заплановано." else "Нічого не заплановано.", 13.5f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) })
+            var last: String? = null
+            shown.forEach { it ->
+                if (month == null && day == null && it.month != last) {
+                    last = it.month
+                    addView(ui.label("${OForms.monthName(it.month)} · ${Fmt.uah(shown.filter { x -> x.month == it.month }.sumOf { x -> x.kop ?: 0 })}", 13f, ui.muted).apply { setPadding(0, ui.dp(10), 0, ui.dp(2)) })
+                }
+                row(it)
+            }
+        }
+    }
+
+    private fun LinearLayout.row(it: PlanItem) {
+        val whenText = it.date?.let { d -> Fmt.dm(d) } ?: "за місяць"
+        val flags = listOfNotNull(if (it.paid) "✓ сплачено" else null, if (it.average) "≈ за середнім" else null, if (it.capital) "капітальне" else null).joinToString(" · ")
+        addView(LinearLayout(this@KoshelPlansActivity).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(5), 0, ui.dp(5))
+            addView(LinearLayout(this@KoshelPlansActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(ui.label("$whenText · ${it.title}", 14f, if (it.paid) ui.ok else ui.text), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(ui.label(it.kop?.let { k -> Fmt.uah(k) } ?: "сума ?", 14f, if (it.kop == null) ui.muted else if (it.paid) ui.ok else ui.text).apply { setPadding(ui.dp(8), 0, 0, 0) })
+            })
+            if (flags.isNotEmpty()) addView(ui.label(flags, 12f, ui.muted))
+            it.planId?.let { id -> isClickable = true; setOnClickListener { store.load().plans.firstOrNull { p -> p.id == id }?.let { p -> KoshForms.plan(this@KoshelPlansActivity, ui, store, p) { changed() } } } }
+        })
+    }
+
+    private fun plans(k: ua.wristhub.core.koshel.Koshel) = card("Усі плани") {
+        if (k.plans.isEmpty()) addView(ui.label("Ще немає. «+ Запланувати» — інтернет, страховка, абонемент, відпустка…", 13.5f, ui.muted))
+        k.plans.forEach { p ->
+            val how = when (p.kind) { PlanKind.MONTHLY -> "щомісяця ${p.day ?: 1} числа"; PlanKind.EVERY_N -> "кожні ${p.everyMonths} міс від ${Fmt.dmy(p.date)}"; PlanKind.ONCE -> Fmt.dmy(p.date) }
+            addView(LinearLayout(this@KoshelPlansActivity).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(7), 0, ui.dp(7)); isClickable = true
+                addView(ui.label("${p.title} — ${Fmt.uah(Math.abs(p.kop))}", 15f)); addView(ui.label("$how · ${KoshForms.catName(p.category)}", 12f, ui.muted))
+                setOnClickListener { KoshForms.plan(this@KoshelPlansActivity, ui, store, p) { changed() } }
+            })
         }
     }
 }

@@ -166,6 +166,9 @@ object KoshForms {
     /** A regular or planned payment. */
     fun plan(a: Activity, ui: Ui, store: KoshelStore, p: Plan?, prefill: Pair<String, Long>? = null, done: () -> Unit) {
         val box = box(a, ui)
+        // New plan: what repeats in the bank but has no plan yet — pick one and the name, sum and match fill in.
+        val sug = if (p == null) ua.wristhub.core.koshel.KPlans.suggestions(store.load(), KoshelStore.today().toString()) else emptyList()
+        val sugB = if (sug.isNotEmpty()) BuildsForms.wide(ui, box).apply { text = "Схоже на регулярні (${sug.size}) ▾" } else null
         val title = field(a, box, "Назва (інтернет, страховка, відпустка…)", p?.title ?: prefill?.first)
         val sum = field(a, box, "Сума ≈, ₴", (p?.kop?.let { Math.abs(it) } ?: prefill?.second)?.let { MoneyInput.plain(it) }, money)
         var kind = p?.kind ?: PlanKind.MONTHLY
@@ -182,6 +185,13 @@ object KoshForms {
             day.visibility = if (kind == PlanKind.MONTHLY) View.VISIBLE else View.GONE
             every.visibility = if (kind == PlanKind.EVERY_N) View.VISIBLE else View.GONE
             dateB.visibility = if (kind == PlanKind.MONTHLY) View.GONE else View.VISIBLE
+        }
+        sugB?.setOnClickListener {
+            dlg(a).setTitle("Схоже на регулярні").setItems(sug.map { (who, kop) -> "$who ≈ ${Fmt.uah(kop)}" }.toTypedArray()) { _, i ->
+                val (who, kop) = sug[i]
+                title.setText(who); sum.setText(MoneyInput.plain(kop)); match.setText(who.lowercase()); kind = PlanKind.MONTHLY; show()
+                sugB.text = "Схоже на регулярні: $who ▾"
+            }.showStyled()
         }
         kindB.setOnClickListener { kind = PlanKind.values()[(kind.ordinal + 1) % 3]; show() }
         catB.setOnClickListener { pickCategory(a) { c -> cat = c; show() } }
