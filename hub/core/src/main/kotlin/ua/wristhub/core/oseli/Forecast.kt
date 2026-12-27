@@ -15,7 +15,8 @@ object OForecast {
         val out = mutableListOf<Expected>()
         for (t in o.types.filter { it.homeId == homeId && !it.hidden }) {
             val mine = o.charges.filter { it.typeId == t.id && it.month <= from }.sortedBy { it.month }
-            if (mine.isEmpty()) continue
+            // A type with only a rate (a plan moved in from «Кошелі») is expected at that rate.
+            if (mine.isEmpty() && (t.rateKop == null || t.basis != Basis.FIXED || (t.irregular && t.yearMonth == null))) continue
             val sign = if (t.sign == Sign.INCOME) -1 else 1
             val perMonth = mine.groupBy { it.month }
             val lastPrice = mine.lastOrNull { it.priceKop != null }?.priceKop
@@ -23,6 +24,12 @@ object OForecast {
             for (i in 1..n) {
                 val m = shift(from, i.toLong())
                 val e: Pair<Long, String>? = when {
+                    t.yearMonth != null -> if (YearMonth.parse(m).monthValue != t.yearMonth) null else {
+                        val year = (0L..11L).map { shift(from, -it) }.toSet()
+                        mine.filter { it.month in year }.takeIf { it.isNotEmpty() }?.let { it.sumOf { c -> c.kop } to "як торік" }
+                            ?: t.rateKop?.let { it to "за ставкою" }
+                    }
+                    mine.isEmpty() -> t.rateKop!! to "за ставкою"
                     t.irregular -> {
                         val win = (0L..11L).map { shift(from, -it) }.toSet()
                         (mine.filter { it.month in win }.sumOf { it.kop } / 12.0).roundToLong() to "середнє за рік"

@@ -39,7 +39,7 @@ object PaymentCalendarPainter {
     }
 
     /** Draws and returns the cell of every day (for taps). */
-    fun draw(c: Canvas, w: Float, mode: Mode, days: Map<String, Long>, scale: Float, muted: Int, highlight: String? = null): Map<String, RectF> {
+    fun draw(c: Canvas, w: Float, mode: Mode, days: Map<String, Long>, scale: Float, muted: Int, highlight: String? = null, exact: Boolean = false): Map<String, RectF> {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val cell = cellOf(w, mode, scale)
         val out = linkedMapOf<String, RectF>()
@@ -58,7 +58,12 @@ object PaymentCalendarPainter {
                     p.color = color(level(kop, max)); c.drawRoundRect(r, 4f * scale, 4f * scale, p)
                     p.color = if (kop > 0) Color.BLACK else muted; p.textSize = 10f * scale
                     c.drawText("$d", r.centerX(), r.top + 12f * scale, p)
-                    if (kop > 0) { p.textSize = 8.5f * scale; c.drawText(MoneyFmt.axis(kop / 100f), r.centerX(), r.bottom - 5f * scale, p) }
+                    if (kop > 0) {
+                        // exact: whole hryvnias, shrunk to fit the cell — the days then add up to the month's sum.
+                        val s = if (exact) Math.round(kop / 100.0).toString() else MoneyFmt.axis(kop / 100f)
+                        p.textSize = 8.5f * scale; if (exact) while (p.measureText(s) > r.width() - 4f * scale && p.textSize > 6f * scale) p.textSize -= 0.5f * scale
+                        c.drawText(s, r.centerX(), r.bottom - 5f * scale, p)
+                    }
                     if (iso == highlight) { p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f * scale; p.color = Color.WHITE; c.drawRoundRect(r, 4f * scale, 4f * scale, p); p.style = Paint.Style.FILL }
                     out[iso] = r
                 }
@@ -106,6 +111,8 @@ class PaymentCalendarView(ctx: Context) : View(ctx) {
     var mode: PaymentCalendarPainter.Mode = PaymentCalendarPainter.Mode.Years(emptyList()); set(v) { field = v; requestLayout(); invalidate() }
     var days: Map<String, Long> = emptyMap(); set(v) { field = v; invalidate() }
     var highlight: String? = null; set(v) { field = v; invalidate() }
+    /** Whole hryvnias in the cells instead of «6k». */
+    var exact = false; set(v) { field = v; invalidate() }
     var onDay: ((String) -> Unit)? = null
     private val density = ctx.resources.displayMetrics.density
     private var cells: Map<String, RectF> = emptyMap()
@@ -115,7 +122,7 @@ class PaymentCalendarView(ctx: Context) : View(ctx) {
         setMeasuredDimension(w, Math.ceil(PaymentCalendarPainter.height(w.toFloat(), mode, density).toDouble()).toInt() + (4 * density).toInt())
     }
 
-    override fun onDraw(c: Canvas) { cells = PaymentCalendarPainter.draw(c, width.toFloat(), mode, days, density, Color.parseColor("#9AA4AF"), highlight) }
+    override fun onDraw(c: Canvas) { cells = PaymentCalendarPainter.draw(c, width.toFloat(), mode, days, density, Color.parseColor("#9AA4AF"), highlight, exact) }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.action == MotionEvent.ACTION_UP) cells.entries.firstOrNull { it.value.contains(e.x, e.y) }?.let { performClick(); onDay?.invoke(it.key) }

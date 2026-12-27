@@ -42,7 +42,7 @@ class OseliTypeActivity : Activity() {
         val o = store.load()
         val t = o.types.firstOrNull { it.id == typeId } ?: return finish()
         val home = o.homes.firstOrNull { it.id == t.homeId }
-        body.addView(ui.label("${home?.name ?: ""} · ${OForms.basisName.getValue(t.basis)}" + (if (t.sign == Sign.INCOME) " · дохід" else "") + (if (t.irregular) " · нерегулярна" else ""), 13f, ui.muted))
+        body.addView(ui.label("${home?.name ?: ""} · ${OForms.basisName.getValue(t.basis)}" + (if (t.sign == Sign.INCOME) " · дохід" else "") + (if (t.irregular) " · нерегулярна" else "") + (t.yearMonth?.let { " · раз на рік" } ?: ""), 13f, ui.muted))
         val mine = o.charges.filter { it.typeId == t.id }.groupBy { it.month }.toSortedMap()
         if (mine.isEmpty()) { body.addView(ui.label("Ще немає нарахувань цього типу.", 14f, ui.muted).apply { setPadding(0, ui.dp(12), 0, 0) }); return }
         val months = OAnalysis.window(o, setOf(t.homeId))

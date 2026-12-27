@@ -69,4 +69,35 @@ class PlansTest {
         assertTrue(ev.any { it.key == "koshel:plan:p:2027-01-31" })
         assertTrue(KPlans.events(k.copy(settings = KSettings(calendar = false)), "2026-12-24", OutageCalendar.KYIV).isEmpty())
     }
+
+    // Manual links: the owner says which operation paid a due — or that none did.
+    @Test fun manualLinkPaysTheDueAndKeepsItsOpFromOthers() {
+        val far = op("2027-01-20", -30000, "Оплата послуг")  // too far for the automatic match
+        val near = op("2027-01-31", -30000, "Оплата послуг")
+        val k = Koshel(ops = listOf(far, near), plans = listOf(net), planLinks = listOf(PlanLink("p", "2027-01-31", far.id)))
+        val jan = KPlans.dues(k, "2027-01-01", "2027-01-31").single()
+        assertEquals(far.id, jan.paidBy)
+        assertTrue(jan.manual)
+    }
+
+    @Test fun manualUnlinkKeepsTheDueOpen() {
+        val o = op("2027-01-31", -30000)
+        val k = Koshel(ops = listOf(o), plans = listOf(net), planLinks = listOf(PlanLink("p", "2027-01-31", null)))
+        assertNull(KPlans.dues(k, "2027-01-01", "2027-01-31").single().paidBy)
+        assertEquals(o.id, KPlans.dues(k.copy(planLinks = emptyList()), "2027-01-01", "2027-01-31").single().paidBy, "without the link it matches")
+    }
+
+    @Test fun linkSetsAndReplaces() {
+        val k = KPlans.link(KPlans.link(Koshel(plans = listOf(net)), "p", "2027-01-31", "a"), "p", "2027-01-31", null)
+        assertEquals(listOf(PlanLink("p", "2027-01-31", null)), k.planLinks)
+        assertEquals(emptyList(), KPlans.unlinkAuto(k, "p", "2027-01-31").planLinks, "back to automatic")
+    }
+
+    @Test fun candidatesNearInDateAndSumClosestFirst() {
+        val a = op("2027-01-25", -33000); val b = op("2027-02-02", -30100); val c = op("2027-01-31", -50000); val d = op("2026-12-01", -30000)
+        val inc = op("2027-01-31", 30000)
+        val k = Koshel(ops = listOf(a, b, c, d, inc), plans = listOf(net))
+        val due = KPlans.dues(k.copy(ops = emptyList()), "2027-01-01", "2027-01-31").single()
+        assertEquals(listOf(b.id, a.id), KPlans.candidates(k, due).map { it.id })
+    }
 }

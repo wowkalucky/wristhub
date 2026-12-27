@@ -58,7 +58,7 @@ class OseliMonthActivity : Activity() {
         body.addView(ui.cardBox().apply {
             ts.forEach { t ->
                 val cs = o.charges.filter { it.typeId == t.id && it.month == month }
-                if (cs.isEmpty() && !t.irregular) missing += t.id
+                if (cs.isEmpty() && !t.irregular && (t.yearMonth == null || java.time.YearMonth.parse(month).monthValue == t.yearMonth)) missing += t.id
                 addView(LinearLayout(this@OseliMonthActivity).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(10), 0, ui.dp(10)); isClickable = true
                     addView(ui.label(if (cs.isEmpty()) "○" else "✓", 18f, if (cs.isEmpty()) ui.muted else ui.ok).apply { setPadding(0, 0, ui.dp(12), 0) })

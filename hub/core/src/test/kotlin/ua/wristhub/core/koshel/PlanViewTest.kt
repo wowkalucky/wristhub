@@ -27,7 +27,8 @@ class PlanViewTest {
     @Test fun itemsByDateUndatedAtTheMonthEndSumsPositive() {
         assertEquals(listOf("Інтернет", "Колеса · ОСЦПВ", "Колеса · пальне", "Інтернет", "Будови · плитка", "Страховка", "поза вікном"), items.map { it.title })
         val first = items.first()
-        assertEquals(30000L, first.kop); assertEquals(true, first.paid); assertEquals("p1", first.planId)
+        assertEquals(30000L, first.kop); assertEquals(true, first.paid); assertEquals("p1", first.planId); assertEquals(false, first.manual)
+        assertEquals(true, KPlanView.items(listOf(dues[0].copy(manual = true)), emptyList()).single().manual)
         assertEquals("kolesa", items[1].app); assertEquals(null, items[1].planId)
     }
 
@@ -52,5 +53,25 @@ class PlanViewTest {
         assertEquals(6, KPlanView.shown(items, months, null, null).size, "all six months, the one outside left out")
         assertEquals(listOf("Інтернет", "Будови · плитка"), KPlanView.shown(items, months, "2027-01", null).map { it.title })
         assertEquals(listOf("Колеса · ОСЦПВ"), KPlanView.shown(items, months, "2026-12", "2026-12-20").map { it.title })
+    }
+
+    @Test fun daysAndUndatedAddUpToTheMonth() {
+        val m = "2026-12"
+        val total = KPlanView.bars(items, months).first().let { it.paidKop + it.dueKop }
+        val undated = KPlanView.undated(items, m)
+        assertEquals(listOf("Колеса · пальне"), undated.map { it.title })
+        assertEquals(total, KPlanView.days(items, m).values.sum() + undated.sumOf { it.kop ?: 0 })
+    }
+
+    @Test fun appItemsCarryTheirRefPlansTheirId() {
+        assertEquals("k1", items.single { it.title == "Колеса · ОСЦПВ" }.ref)
+        assertEquals(null, items.first { it.planId == "p1" }.ref)
+    }
+
+    @Test fun laterHoldsPlansWithNothingInTheWindowAndNotEnded() {
+        val yearly = Plan("p3", "Річна", "other.other", -500000, PlanKind.ONCE, date = "2027-09-01")
+        val ended = Plan("p4", "Стара", "other.other", -100, PlanKind.MONTHLY, day = 1, until = "2026-10-31")
+        val past = Plan("p5", "Минула", "other.other", -100, PlanKind.ONCE, date = "2026-11-01")
+        assertEquals(listOf("p3"), KPlanView.later(listOf(net, ins, yearly, ended, past), dues, today).map { it.id })
     }
 }

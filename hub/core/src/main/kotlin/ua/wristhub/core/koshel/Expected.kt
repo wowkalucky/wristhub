@@ -54,7 +54,7 @@ object KExpected {
             val spentNow = k.records.filter { it.vehicleId == v.id && it.catId in setOf("fuel", "charge") && it.date.startsWith(now) }.sumOf { it.kop }
             months.forEach { m ->
                 val kop = if (m == now) (avg - spentNow).coerceAtLeast(0) else avg
-                if (kop > 0) out += ExpLine("kolesa-use:${v.id}:$m", "kolesa", null, m, kop, "Колеса · ${v.name} · пальне й зарядка", "transport.fuel", true, false)
+                if (kop > 0) out += ExpLine("kolesa-use:${v.id}:$m", "kolesa", YearMonth.parse(m).atEndOfMonth().toString(), m, kop, "Колеса · ${v.name} · пальне й зарядка", "transport.fuel", true, false)
             }
         }
         return out
@@ -67,9 +67,11 @@ object KExpected {
         val entered = o.charges.map { it.typeId to it.month }.toSet()
         return forecast.filter { it.month in months && it.kop > 0 && it.typeId in types && (it.typeId to it.month) !in entered }.map { e ->
             val t = types.getValue(e.typeId)
-            val day = t.payDay?.let { d -> YearMonth.parse(e.month).let { m -> m.atDay(minOf(d, m.lengthOfMonth())).toString() } }
+            // Every line gets a day: the type's own, a yearly one the 30th, the rest the homes' utilities day (20th).
+            val d = t.payDay ?: if (t.yearMonth != null) 30 else o.payDay
+            val day = YearMonth.parse(e.month).let { m -> m.atDay(d.coerceIn(1, m.lengthOfMonth())).toString() }
             ExpLine("oseli-exp:${t.id}:${e.month}", "oseli", day, e.month, e.kop, "Оселі · ${homes.getValue(t.homeId).name} · ${t.name}",
-                KSources.chargeCat(t.name), t.basis != Basis.FIXED || t.irregular, false)
+                KSources.chargeCat(t.name), t.yearMonth == null && (t.basis != Basis.FIXED || t.irregular), false)
         }
     }
 
