@@ -84,7 +84,7 @@ object KPlans {
     fun suggestions(k: Koshel, today: String): List<Pair<String, Long>> {
         val cur = YearMonth.from(LocalDate.parse(today))
         val months = (1L..4L).map { cur.minusMonths(it).toString() }.toSet()
-        val covered = k.plans.flatMap { listOfNotNull(it.match?.let(KClassify::norm), KClassify.norm(it.title)) }.filter { it.isNotEmpty() }
+        val covered = k.plans.flatMap { listOfNotNull(it.match?.let(KClassify::norm), KClassify.norm(it.title)) }.filter { it.isNotEmpty() } + k.moved
         return k.ops.filter { it.kop < 0 && it.date.take(7) in months }
             .groupBy { KClassify.norm(it.counter?.takeIf { c -> c.isNotBlank() } ?: it.description) }
             .mapNotNull { (key, ops) ->

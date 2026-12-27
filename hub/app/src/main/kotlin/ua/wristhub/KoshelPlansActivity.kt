@@ -40,12 +40,14 @@ class KoshelPlansActivity : Activity() {
     private var month: String? = null
     private var day: String? = null
 
-    override fun onResume() { super.onResume(); loaded = false; if (::body.isInitialized) show() }
+    override fun onResume() { super.onResume(); gen++; loaded = false; if (::body.isInitialized) show() }
 
     private fun card(title: String?, fill: LinearLayout.() -> Unit) = body.addView(ui.cardBox().apply { title?.let { addView(ui.label(it, 15f, bold = true)) }; fill() },
         LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
 
-    private fun changed() { loaded = false; show() }
+    /** Bumped on every change: a load started before it is stale and runs again. */
+    private var gen = 0
+    private fun changed() { gen++; loaded = false; show() }
 
     private fun show() {
         body.removeAllViews()
@@ -55,7 +57,9 @@ class KoshelPlansActivity : Activity() {
         if (month == null && day == null && !picked) month = months.first()
         val dues = KPlans.dues(k, "${months.first()}-01", YearMonth.parse(months.last()).atEndOfMonth().toString())
         val items = KPlanView.items(dues, appLines)
-        if (!loaded && !loading) { loading = true; Thread { val l = try { store.expected(k, months.size) } catch (e: Exception) { emptyList() }; runOnUiThread { loading = false; if (!isDestroyed) { appLines = l; loaded = true; show() } } }.start() }
+        if (!loaded && !loading) { loading = true; val g = gen
+            Thread { val l = try { store.expected(store.load(), months.size) } catch (e: Exception) { emptyList() }
+                runOnUiThread { loading = false; if (!isDestroyed) { appLines = l; loaded = g == gen; show() } } }.start() }
 
         panel(KPlanView.panel(items, months))
         body.addView(ui.pill("+ Запланувати", true, 15f) { KoshForms.plan(this, ui, store, null) { changed() } },

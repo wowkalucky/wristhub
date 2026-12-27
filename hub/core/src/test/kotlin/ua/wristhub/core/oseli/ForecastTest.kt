@@ -81,4 +81,9 @@ class ForecastTest {
         val rent = CType("r", "h", "Оренда", rateKop = 6000_00, payDay = 12)
         assertEquals(listOf(6000_00L, 6000_00L), OForecast.next(o(listOf(rent)), "h", "2026-12", 2, noPrice).map { it.kop })
     }
+
+    @Test fun irregularWithOnlyARateIsNotMonthly() {
+        val t = CType("x", "h", "Ремонт", rateKop = 5000_00, irregular = true)
+        assertEquals(emptyList(), OForecast.next(o(listOf(t)), "h", "2026-12", 3, noPrice))
+    }
 }

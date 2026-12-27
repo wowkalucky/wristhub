@@ -181,13 +181,15 @@ object KoshForms {
         val match = field(a, box, "Слово з опису операції банку — необов'язково", p?.match ?: prefill?.first?.lowercase())
         // «Де живе»: a plan of an object moves into its app and lives there; «Кошелі» only show it back.
         data class Home(val app: ua.wristhub.core.koshel.PlanMove.App?, val id: String?, val name: String)
+        // Only apps whose source is on: «Кошелі» show back only those, so a plan never vanishes.
+        val on = store.load().settings.sources
         val homes = buildList {
             add(Home(null, null, "Кошелі"))
-            if (Lab.on(a, "kolesa")) runCatching { KolesaStore(a).load().vehicles.filter { !it.sold && !it.hidden } }.getOrDefault(emptyList())
+            if (Lab.on(a, "kolesa") && on["kolesa"] == true) runCatching { KolesaStore(a).load().vehicles.filter { !it.sold && !it.hidden } }.getOrDefault(emptyList())
                 .forEach { add(Home(ua.wristhub.core.koshel.PlanMove.App.KOLESA, it.id, "Колеса · ${it.name}")) }
-            if (Lab.on(a, "oseli")) runCatching { OseliStore(a).load().homes.filter { !it.hidden } }.getOrDefault(emptyList())
+            if (Lab.on(a, "oseli") && on["oseli"] == true) runCatching { OseliStore(a).load().homes.filter { !it.hidden } }.getOrDefault(emptyList())
                 .forEach { add(Home(ua.wristhub.core.koshel.PlanMove.App.OSELI, it.id, "Оселі · ${it.name}")) }
-            if (Lab.on(a, "remonty")) runCatching { BuildsStore(a, readOnly = true).load().objects.filter { !it.hidden } }.getOrDefault(emptyList())
+            if (Lab.on(a, "remonty") && on["builds"] == true) runCatching { BuildsStore(a, readOnly = true).load().objects.filter { !it.hidden } }.getOrDefault(emptyList())
                 .forEach { add(Home(ua.wristhub.core.koshel.PlanMove.App.BUILDS, it.id, "Будови · ${it.name}")) }
         }
         var home = homes.first()
@@ -224,12 +226,14 @@ object KoshForms {
                 every.text.toString().toIntOrNull()?.coerceAtLeast(1), date.takeIf { kind != PlanKind.MONTHLY }, p?.until, match.text.toString().trim().ifEmpty { null })
             val target = home.app
             if (target != null) {
-                ua.wristhub.core.koshel.PlanMove.refusal(plan, target)?.let { why -> android.widget.Toast.makeText(a, why, android.widget.Toast.LENGTH_LONG).show(); return@setOnClickListener }
-                val where = home.id!!; val today = KoshelStore.today().toString()
+                val today = KoshelStore.today().toString()
+                val last = ua.wristhub.core.koshel.PlanMove.lastDue(store.load(), plan, today)
+                ua.wristhub.core.koshel.PlanMove.refusal(plan, target, last)?.let { why -> android.widget.Toast.makeText(a, why, android.widget.Toast.LENGTH_LONG).show(); return@setOnClickListener }
+                val where = home.id!!
                 // Into the app first: if that write fails, the plan stays in «Кошелі» — never lost, never in both.
                 val ok = when (target) {
-                    ua.wristhub.core.koshel.PlanMove.App.KOLESA -> KolesaStore(a).update { ua.wristhub.core.koshel.PlanMove.toKolesa(it, plan, where, id(), today) }
-                    ua.wristhub.core.koshel.PlanMove.App.OSELI -> OseliStore(a).update { ua.wristhub.core.koshel.PlanMove.toOseli(it, plan, where, id()) }
+                    ua.wristhub.core.koshel.PlanMove.App.KOLESA -> KolesaStore(a).update { ua.wristhub.core.koshel.PlanMove.toKolesa(it, plan, where, id(), today, last) }
+                    ua.wristhub.core.koshel.PlanMove.App.OSELI -> OseliStore(a).update { ua.wristhub.core.koshel.PlanMove.toOseli(it, plan, where, id(), last) }
                     ua.wristhub.core.koshel.PlanMove.App.BUILDS -> BuildsStore(a).update { ua.wristhub.core.koshel.PlanMove.toBuilds(it, plan, where, id()) }
                 }
                 if (!ok) { android.widget.Toast.makeText(a, "Не вдалося записати в застосунок — план лишився в «Кошелях»", android.widget.Toast.LENGTH_LONG).show(); return@setOnClickListener }

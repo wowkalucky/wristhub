@@ -71,6 +71,7 @@ class PlanViewTest {
     @Test fun laterHoldsPlansWithNothingInTheWindowAndNotEnded() {
         val yearly = Plan("p3", "Річна", "other.other", -500000, PlanKind.ONCE, date = "2027-09-01")
         val ended = Plan("p4", "Стара", "other.other", -100, PlanKind.MONTHLY, day = 1, until = "2026-10-31")
-        assertEquals(listOf("p3"), KPlanView.later(listOf(net, ins, yearly, ended), dues, today).map { it.id })
+        val past = Plan("p5", "Минула", "other.other", -100, PlanKind.ONCE, date = "2026-11-01")
+        assertEquals(listOf("p3"), KPlanView.later(listOf(net, ins, yearly, ended, past), dues, today).map { it.id })
     }
 }

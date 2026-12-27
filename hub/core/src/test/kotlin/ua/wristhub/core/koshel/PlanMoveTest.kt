@@ -66,4 +66,42 @@ class PlanMoveTest {
         val left = PlanMove.drop(k, "p1")
         assertEquals(listOf("p2", "p3", "p4"), left.plans.map { it.id }); assertEquals(emptyList(), left.planLinks)
     }
+
+    // Review fixes.
+    private fun opAt(date: String, kop: Long, desc: String) = BankOp("b$date", "m", 0, date, kop, description = desc, source = Bank.MONO)
+
+    @Test fun aDueAlreadyPaidIsNotOwedAgainAfterTheMove() {
+        val rent = Plan("r", "Оренда", "home.rent", -150000, PlanKind.MONTHLY, day = 5, match = "оренда")
+        val kk = Koshel(ops = listOf(opAt("2026-12-05", -150000, "Оренда за грудень")), plans = listOf(rent))
+        val last = PlanMove.lastDue(kk, rent, today)
+        assertEquals("2026-12-05", last?.date); assertNotNull(last?.paidBy)
+        val oo = PlanMove.toOseli(Oseli(homes = listOf(Home("h", "Дім", ua.wristhub.core.oseli.Kind.FLAT))), rent, "h", "t", last)
+        assertEquals(listOf("2026-12" to 150000L), oo.charges.map { it.month to it.kop }, "this month's paid due becomes its charge")
+        val car = PlanMove.toKolesa(Kolesa(vehicles = listOf(Vehicle("v", "Авто", Kind.ICE))), rent, "v", "n", today, last).ops.single()
+        assertEquals("2026-12-05", car.lastDate, "paid on the 5th: next one in January")
+    }
+
+    @Test fun anUnpaidPastDueStaysOverdueInKolesa() {
+        val rent = Plan("r", "Оренда", "home.rent", -150000, PlanKind.MONTHLY, day = 5)
+        val last = PlanMove.lastDue(Koshel(plans = listOf(rent)), rent, today)
+        val op = PlanMove.toKolesa(Kolesa(vehicles = listOf(Vehicle("v", "Авто", Kind.ICE))), rent, "v", "n", today, last).ops.single()
+        assertEquals("2026-11-05", op.lastDate, "due 05.12 not paid — still overdue")
+    }
+
+    @Test fun refusedWhenPaidOneOffEndingOrUndated() {
+        val paid = PlanMove.lastDue(Koshel(ops = listOf(opAt("2026-12-10", -300000, "Нотаріус")), plans = listOf(once.copy(date = "2026-12-10", match = "нотаріус"))), once.copy(date = "2026-12-10", match = "нотаріус"), today)
+        assertNotNull(PlanMove.refusal(once.copy(date = "2026-12-10"), PlanMove.App.KOLESA, paid), "a paid one-off has nothing left to move")
+        assertNotNull(PlanMove.refusal(wash.copy(until = "2027-03-31"), PlanMove.App.KOLESA), "an end date can't live in the app")
+        assertNotNull(PlanMove.refusal(ins.copy(date = null), PlanMove.App.OSELI))
+        assertNotNull(PlanMove.refusal(ins.copy(date = null), PlanMove.App.KOLESA))
+    }
+
+    @Test fun monthlyWithoutADayKeepsTheFirst() =
+        assertEquals(1, PlanMove.toOseli(Oseli(homes = listOf(Home("h", "Дім", ua.wristhub.core.oseli.Kind.FLAT))), wash.copy(day = null), "h", "t").types.single().payDay)
+
+    @Test fun movedPlanIsNotSuggestedAgain() {
+        val net = (9..12).map { opAt("2026-%02d-03".format(it), -19900, "TEST STREAM") }
+        val kk = Koshel(ops = net, plans = listOf(Plan("s", "TEST STREAM", "comm.subs", -19900, PlanKind.MONTHLY, day = 3)))
+        assertEquals(emptyList(), KPlans.suggestions(PlanMove.drop(kk, "s"), today))
+    }
 }

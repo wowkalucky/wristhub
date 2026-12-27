@@ -16,7 +16,7 @@ object OForecast {
         for (t in o.types.filter { it.homeId == homeId && !it.hidden }) {
             val mine = o.charges.filter { it.typeId == t.id && it.month <= from }.sortedBy { it.month }
             // A type with only a rate (a plan moved in from «Кошелі») is expected at that rate.
-            if (mine.isEmpty() && (t.rateKop == null || t.basis != Basis.FIXED)) continue
+            if (mine.isEmpty() && (t.rateKop == null || t.basis != Basis.FIXED || (t.irregular && t.yearMonth == null))) continue
             val sign = if (t.sign == Sign.INCOME) -1 else 1
             val perMonth = mine.groupBy { it.month }
             val lastPrice = mine.lastOrNull { it.priceKop != null }?.priceKop

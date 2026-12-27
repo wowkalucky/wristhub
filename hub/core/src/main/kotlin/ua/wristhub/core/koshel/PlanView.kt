@@ -44,7 +44,7 @@ object KPlanView {
     /** Plans with nothing due in the window that haven't ended — a yearly payment months away stays in sight. */
     fun later(plans: List<Plan>, dues: List<KPlans.Due>, today: String): List<Plan> {
         val due = dues.map { it.plan.id }.toSet()
-        return plans.filter { it.id !in due && (it.until == null || it.until >= today) }
+        return plans.filter { it.id !in due && (it.until == null || it.until >= today) && (it.kind != PlanKind.ONCE || (it.date != null && it.date > today)) }
     }
 
     /** [month] null — the whole window; [day] — that day only. */
