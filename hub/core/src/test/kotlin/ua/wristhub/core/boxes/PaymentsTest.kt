@@ -35,6 +35,24 @@ class PaymentsTest {
         assertEquals(14000L, r1.paidKop); assertEquals(4300L, r1.balanceKop)
     }
 
+    @Test fun setPaymentEditsAndRemovesTheOneAtItsPlaceAmongTwins() {
+        val twin = Payment("b2", "2026-12-20", 1500, "готівка")
+        val l = Boxes.addPayment(Boxes.addPayment(ledger, twin), twin.copy(note = "переказ"))
+        val l2 = Boxes.addPayment(l, twin) // two identical payments on one day
+        val at = l2.payments.withIndex().filter { it.value == twin }.map { it.index }
+        assertEquals(2, at.size)
+        val edited = Boxes.setPayment(l2, at[1], twin.copy(kop = 2000))
+        assertEquals(listOf(1500L, 1500L, 2000L), edited.payments.filter { it.boxId == "b2" && it.date == "2026-12-20" }.map { it.kop }.sorted())
+        val removed = Boxes.setPayment(l2, at[1], null)
+        assertEquals(2, removed.payments.count { it.boxId == "b2" && it.date == "2026-12-20" })
+        assertEquals(1, removed.payments.count { it == twin })
+        val added = Boxes.setPayment(ledger, null, twin)
+        assertEquals(1500L, Boxes.paidIn(added, "b2", "2026-12"))
+        val moved = Boxes.setPayment(added, added.payments.indexOf(twin), twin.copy(date = "2026-11-01"))
+        assertEquals(listOf("2026-11-01", "2026-11-05", "2026-12-02", "2027-01-10"), moved.payments.map { it.date })
+        assertEquals(ledger, Boxes.setPayment(ledger, 99, null))
+    }
+
     @Test fun addAndRemovePayment() {
         val p = Payment("b2", "2026-12-20", 1500, "переказ")
         val l = Boxes.addPayment(ledger, p)

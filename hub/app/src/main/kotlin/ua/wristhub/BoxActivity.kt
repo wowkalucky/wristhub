@@ -31,8 +31,8 @@ object BoxPalette {
 
 /**
  * One box, analysed: month › year › all history (swipe or pills), kWh or ₴; a payment calendar like GitHub contributions;
- * the statement (tap a row — that month); ⤴ shares the current view as a picture. Read-only: entering readings and payments
- * stays on the «Бокси» screen.
+ * the statement (tap a row — that month); ⤴ shares the current view as a picture. Payments by hand on the month level
+ * (tap a day or a payment — [BoxPayments]); readings stay on the «Бокси» screen.
  */
 class BoxActivity : Activity() {
     companion object {
@@ -184,11 +184,15 @@ class BoxActivity : Activity() {
                 mode = if (level == 0) PaymentCalendarPainter.Mode.Month(month)
                     else PaymentCalendarPainter.Mode.Years(win.map { YearMonth.parse(it).year }.distinct())
                 this.days = days
-                onDay = { d -> month = YearMonth.parse(d.take(7)); level = 0; show() }
+                // Month: the day's payments — add, change; year and history: that month first.
+                onDay = { d -> if (level == 0 && !report) payments().showDay(d, b.id) else { month = YearMonth.parse(d.take(7)); level = 0; show() } }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
-            if (level == 0) l.payments.filter { it.boxId == b.id && it.date.startsWith(month.toString()) }.forEach { p ->
-                addView(ui.label("${p.date.substring(8)}.${p.date.substring(5, 7)} · ${Money.uah(p.kop)}" + if (p.note.isNotBlank() && !report) " · ${p.note}" else "", 13f, ui.text).apply { setPadding(0, ui.dp(4), 0, 0) })
+            if (level == 0) l.payments.withIndex().filter { it.value.boxId == b.id && it.value.date.startsWith(month.toString()) }.forEach { (i, p) ->
+                addView(ui.label("${p.date.substring(8)}.${p.date.substring(5, 7)} · ${Money.uah(p.kop)}" + if (p.note.isNotBlank() && !report) " · ${p.note}" else "", 13f, ui.text).apply {
+                    setPadding(0, ui.dp(4), 0, ui.dp(4)); if (!report) setOnClickListener { payments().edit(i) }
+                })
             }
+            if (level == 0 && !report) addView(ui.label("тап по дню — оплати цього дня, додати; по оплаті — змінити", 12f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) })
         })
 
         // Statement.
@@ -197,6 +201,8 @@ class BoxActivity : Activity() {
         })
         if (report) body.addView(ui.label("WristHub · «Бокси» · станом на ${java.time.LocalDate.now(OutageCalendar.KYIV).let { "%02d.%02d.%d".format(it.dayOfMonth, it.monthValue, it.year) }}", 11.5f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) })
     }
+
+    internal fun payments() = BoxPayments(this, ui, store) { show() }
 
     internal fun step(dir: Int, all: List<String>) {
         val next = if (level == 0) month.plusMonths(dir.toLong()) else month.plusYears(dir.toLong())
