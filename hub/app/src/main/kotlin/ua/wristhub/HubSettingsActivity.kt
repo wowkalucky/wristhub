@@ -79,7 +79,15 @@ class HubSettingsActivity : Activity() {
             })
             log = if (Lab.on(this@HubSettingsActivity, "log")) ui.label(HubLog.text(), 11f, ui.muted).apply { setTextIsSelectable(true); setPadding(0, ui.dp(10), 0, 0) }.also { addView(it) } else null
         }
+        body.addView(ui.label("WristHub ${BuildConfig.VERSION_NAME}", 12f, ui.muted).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(24) })
+        body.addView(ui.label("☕ Пригостити автора кавою · Ko-fi", 13f, ui.accent).apply {
+            gravity = Gravity.CENTER; setPadding(0, ui.dp(8), 0, ui.dp(8))
+            setOnClickListener { runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(KOFI))) } }
+        }, LinearLayout.LayoutParams(-1, -2))
     }
+
+    private companion object { const val KOFI = "https://ko-fi.com/wowkalucky" }
 
     private fun applied(key: String) = HubApply.applied(this, key)
 
