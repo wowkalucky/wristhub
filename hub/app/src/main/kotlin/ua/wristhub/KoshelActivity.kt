@@ -61,6 +61,9 @@ class KoshelActivity : Activity() {
 
     private fun row(vararg views: (LinearLayout) -> Unit) = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(6), 0, ui.dp(6)); views.forEach { it(this) } }
 
+    /** What the apps expect (this month and the next two), from the last computation. */
+    private var appsExpected: List<ua.wristhub.core.koshel.ExpLine> = emptyList()
+
     /** Which computation is the latest: an older one finishing late is dropped. */
     private var gen = 0
 
@@ -76,7 +79,8 @@ class KoshelActivity : Activity() {
             val k = snap?.first; val life = snap?.second
             val nextMonth = java.time.YearMonth.parse(t.take(7)).plusMonths(1).toString()
             val plans = k?.let { KPlans.expected(it, t.take(7)) to KPlans.expected(it, nextMonth) }
-            runOnUiThread { if (!isDestroyed && g == gen) render(broken, k, life, plans, t, wealth) }
+            val apps = if (broken || k == null) emptyList() else try { store.expected(k) } catch (e: Exception) { emptyList() }
+            runOnUiThread { if (!isDestroyed && g == gen) { appsExpected = apps; render(broken, k, life, plans, t, wealth) } }
         }.start()
     }
 
@@ -109,12 +113,18 @@ class KoshelActivity : Activity() {
                 { if (KoshPeriod.hasNow(period, t)) tile(it, "Цей місяць досі", Fmt.uah(s.thisMonth), s.vsAvgPct?.let { p -> (if (p >= 0) "+" else "−") + Math.abs(p) + " % до середнього" })
                   else tile(it, "Усього за період", Fmt.uah(s.avg * s.months), "${s.months} міс з даними") }))
             val nextMonth = java.time.YearMonth.parse(t.take(7)).plusMonths(1).toString()
-            val expected = plans!!.first.let { cur -> if (cur > 0) "до кінця місяця ≈ ${Fmt.uah(cur)}" else null }
+            // Plans and the apps' expectations together; the split says where it comes from.
+            fun appSum(m: String, app: String) = appsExpected.filter { it.month == m && it.app == app }.sumOf { it.kop ?: 0 }
+            fun split(m: String, plan: Long) = listOfNotNull("плани ${Fmt.uah(plan)}".takeIf { plan > 0 },
+                listOf("oseli" to "Оселі", "kolesa" to "Колеса", "builds" to "Будови").mapNotNull { (a, n) -> appSum(m, a).takeIf { it > 0 }?.let { "$n ${Fmt.uah(it)}" } }.joinToString(" · ").ifEmpty { null }).joinToString(" · ")
+            val curAll = plans!!.first + appsExpected.filter { it.month == t.take(7) }.sumOf { it.kop ?: 0 }
+            val expected = if (curAll > 0) "до кінця місяця ≈ ${Fmt.uah(curAll)} (${split(t.take(7), plans.first)})" else null
             addView(row({ tile(it, if (period.kind == ua.wristhub.core.koshel.KPeriod.Kind.CUSTOM) "Капітальні за період" else "Капітальні за рік", Fmt.uah(s.capitalYear), "окремо від ціни життя") },
                 { tile(it, "Доходи на місяць", if (k.settings.hideIncome) "•••••" else Fmt.uah(s.incomeAvg), if (k.settings.hideIncome) "приховано" else "джерела ›", ui.ok,
                     if (k.settings.hideIncome) null else ({ startActivity(Intent(this@KoshelActivity, KoshelIncomeActivity::class.java)) })) }))
-            val exp = plans.second
-            if (KoshPeriod.hasNow(period, t) && (exp > 0 || expected != null)) addView(ui.label("Очікувано: " + listOfNotNull(expected, "${OForms.monthName(nextMonth)} ≈ ${Fmt.uah(exp)}".takeIf { exp > 0 }).joinToString(" · "), 13.5f).apply { setPadding(0, ui.dp(4), 0, 0) })
+            val exp = plans.second + appsExpected.filter { it.month == nextMonth }.sumOf { it.kop ?: 0 }
+            if (KoshPeriod.hasNow(period, t) && (exp > 0 || expected != null)) addView(ui.label("Очікувано: " + listOfNotNull(expected, "${OForms.monthName(nextMonth)} ≈ ${Fmt.uah(exp)}".takeIf { exp > 0 }).joinToString(" · "), 13.5f).apply {
+                setPadding(0, ui.dp(4), 0, 0); setOnClickListener { startActivity(Intent(this@KoshelActivity, KoshelPlansActivity::class.java)) } })
             KLife.coverage(k).filter { (b, n) -> n in 1 until s.months }.forEach { (b, n) ->
                 addView(ui.label("${if (b == ua.wristhub.core.koshel.Bank.PRIVAT) "Приват" else "Моно"}: дані лише за $n міс — середнє приблизне", 12f, ui.warn))
             }

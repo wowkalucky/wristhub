@@ -31,7 +31,7 @@ object KForecast {
     private fun owned(k: Kolesa, vehicleId: String?) = k.vehicles.filter { !it.sold && (vehicleId == null || it.id == vehicleId) }
 
     /** An operation's expected sum: its estimate, else what it cost last time; null — unknown. */
-    private fun opKop(k: Kolesa, op: Op): Long? = op.estimateKop ?: k.records.filter { it.opId == op.id }.maxByOrNull { it.date }?.kop
+    internal fun opKop(k: Kolesa, op: Op): Long? = op.estimateKop ?: k.records.filter { it.opId == op.id }.maxByOrNull { it.date }?.kop
 
     private fun book(k: Kolesa, today: String) = DealBook(k.rates, k.mainRate, today)
     private fun terms(d: KDeal) = Terms(d.totalKop, d.totalUsdCents, d.planned)
