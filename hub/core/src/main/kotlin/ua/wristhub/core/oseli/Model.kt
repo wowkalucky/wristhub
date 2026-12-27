@@ -18,6 +18,8 @@ data class Oseli(
     val remindDays: Int = 3,
     /** «Подвійний облік у USD»: null — not decided yet (on where dollars were entered). */
     val usd: Boolean? = null,
+    /** The day utilities are planned for when a type has none of its own. */
+    val payDay: Int = 20,
 )
 
 enum class Kind { FLAT, HOUSE, RENTED, OTHER }
@@ -45,7 +47,8 @@ data class Capital(val id: String, val date: String, val what: CapWhat, val kop:
 
 /**
  * A kind of cost or income of one home. [sameQtyAs]: the quantity comes from another type (sewage = water);
- * [tariffPoint]: a «Тарифи» metering point the unit price comes from; [irregular]: no monthly expectation.
+ * [tariffPoint]: a «Тарифи» metering point the unit price comes from; [irregular]: no monthly expectation;
+ * [yearMonth]: charged once a year in that month (1–12), one sum — property tax, land.
  */
 @Serializable
 data class CType(
@@ -54,6 +57,7 @@ data class CType(
     val tariffPoint: String? = null, val sameQtyAs: String? = null, val rateKop: Long? = null,
     val payDay: Int? = null, val readFrom: Int? = null, val readTo: Int? = null,
     val irregular: Boolean = false, val hidden: Boolean = false,
+    val yearMonth: Int? = null,
 )
 
 /** What a type cost (or brought) in a month; [reading] — the meter at the month's end, [newMeter] — a new base. */

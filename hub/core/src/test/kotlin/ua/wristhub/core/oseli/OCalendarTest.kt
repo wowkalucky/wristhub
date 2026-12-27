@@ -55,4 +55,9 @@ class OCalendarTest {
     }
 
     @Test fun calendarOffEmpty() = assertEquals(emptyList(), OCalendar.events(o(gas).copy(calendar = false), "2026-12-24", kyiv))
+
+    @Test fun yearlyPayOnlyInItsMonth() {
+        val tax = CType("t", "h", "Податок на нерухомість", payDay = 30, yearMonth = 1)
+        assertEquals(listOf("oseli:pay:t:2027-01"), OCalendar.events(o(tax), "2026-12-24", kyiv).map { it.key })
+    }
 }

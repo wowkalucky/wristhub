@@ -163,7 +163,7 @@ object OForms {
         val q0 = ch?.qty ?: pre.qty; val p0 = ch?.priceKop ?: pre.priceKop; val k0 = ch?.kop ?: pre.kop
         setText(qty, qtyText(q0)); setText(price, p0?.let { MoneyInput.plain(it) } ?: "")
         setText(qtyN, qtyText(ch?.qtyNight)); setText(priceN, (ch?.priceNightKop ?: pre.priceNightKop)?.let { MoneyInput.plain(it) } ?: "")
-        setText(sum, k0?.takeIf { it > 0 }?.let { MoneyInput.plain(it) } ?: "")
+        setText(sum, k0?.takeIf { it >= 0 }?.let { MoneyInput.plain(it) } ?: "")
         setText(usd, ch?.usdCents?.let { MoneyInput.plain(it) } ?: "")
         order = listOfNotNull(FuelMath.Field.PRICE.takeIf { p0 != null }, FuelMath.Field.QTY.takeIf { q0 != null })
         if (ch == null && q0 != null && p0 != null && !two) recompute()
@@ -200,8 +200,8 @@ object OForms {
         }
         val d = b.showStyled().let { if (ch == null && !metered) it.keyboard(sum) else it }
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val kop = MoneyInput.money(sum.text.toString())
-            if (kop == null) { sum.apply { error = "впиши суму" + if (metered) " — або обсяг і ціну" else ""; requestFocus() }; return@setOnClickListener }
+            val kop = MoneyInput.moneyOrZero(sum.text.toString())  // 0 ₴ is a sum: a free service
+            if (kop == null) { sum.apply { error = "впиши суму (0 — безкоштовно)" + if (metered) " — або обсяг і ціну" else ""; requestFocus() }; return@setOnClickListener }
             if (newMeter.isChecked && !dayTouched) { warn.text = "новий лічильник — постав його показник на колесах"; warn.visibility = View.VISIBLE; return@setOnClickListener }
             val rDay = dayWheels?.second()?.takeIf { dayTouched }?.toDouble()
             val rNight = nightWheels?.second()?.takeIf { rDay != null && nightTouched }?.toDouble()
@@ -317,6 +317,8 @@ object OForms {
         }
     }
 
+    private val months = listOf("січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень")
+
     /** A type: name, way of counting, unit, zones, «Тарифи» point, rate, pay and reading days, irregular, hidden. */
     fun type(a: Activity, ui: Ui, store: OseliStore, t: CType, isNew: Boolean, done: () -> Unit) {
         val box = box(a, ui)
@@ -325,10 +327,12 @@ object OForms {
         val basisB = BuildsForms.wide(ui, box); val signB = BuildsForms.wide(ui, box)
         val unit = field(a, box, "Одиниця (кВт·год, м³…)", t.unit)
         val zonesB = BuildsForms.wide(ui, box); val pointB = BuildsForms.wide(ui, box)
+        var yearMonth = t.yearMonth
+        val yearB = BuildsForms.wide(ui, box)
         val rate = field(a, box, "Ставка на людину, ₴", t.rateKop?.let { MoneyInput.plain(it) }, money)
         val readFrom = field(a, box, "Показники з числа", t.readFrom?.toString(), int)
         val readTo = field(a, box, "Показники до числа", t.readTo?.toString(), int)
-        val payDay = field(a, box, "Сплатити до числа (нагадування)", t.payDay?.toString(), int)
+        val payDay = field(a, box, "Сплатити до числа (порожньо — загальний день із ⚙)", t.payDay?.toString(), int)
         val irregular = CheckBox(a).apply { text = "нерегулярна (ремонт, разові)"; isChecked = t.irregular; setTextColor(ui.text) }.also { box.addView(it) }
         val hidden = CheckBox(a).apply { text = "приховати"; isChecked = t.hidden; setTextColor(ui.text) }.also { box.addView(it) }
         val points = TarifyStore(a).meters
@@ -337,13 +341,17 @@ object OForms {
             signB.text = if (sign == Sign.INCOME) "Це дохід (з плюсом)" else "Це витрата"
             val m = basis == Basis.METERED
             listOf(unit, zonesB, pointB, readFrom, readTo).forEach { it.visibility = if (m) View.VISIBLE else View.GONE }
-            rate.visibility = if (basis == Basis.PER_PERSON) View.VISIBLE else View.GONE
+            rate.visibility = if (basis == Basis.PER_PERSON || basis == Basis.FIXED) View.VISIBLE else View.GONE
+            rate.hint = if (basis == Basis.PER_PERSON) "Ставка на людину, ₴" else "Очікувана сума, ₴ — поки немає нарахувань"
+            yearB.text = "Як часто: " + (yearMonth?.let { "раз на рік, ${months[it - 1]}" } ?: "щомісяця")
+            yearB.visibility = if (basis == Basis.FIXED) View.VISIBLE else View.GONE
             zonesB.text = "Зони: " + if (zones == 2) "день / ніч" else "одна"
             pointB.text = "Ціна з «Тарифів»: " + (points.firstOrNull { it.id == point }?.let { "${it.icon} ${it.name}".trim() } ?: "—")
             pointB.visibility = if (m && points.isNotEmpty()) View.VISIBLE else View.GONE
         }
         basisB.setOnClickListener { pick(a, "Як рахувати", Basis.values().map { it.name to basisName.getValue(it) }) { basis = Basis.valueOf(it!!); show() } }
         signB.setOnClickListener { sign = if (sign == Sign.INCOME) Sign.EXPENSE else Sign.INCOME; show() }
+        yearB.setOnClickListener { pick(a, "Як часто", listOf(null to "щомісяця") + months.mapIndexed { i, n -> (i + 1).toString() to "раз на рік, $n" }) { v -> yearMonth = v?.toInt(); show() } }
         zonesB.setOnClickListener { zones = if (zones == 2) 1 else 2; show() }
         pointB.setOnClickListener {
             pick(a, "Точка обліку в «Тарифах»", listOf(null to "—") + points.map { it.id to "${it.icon} ${it.name}".trim() }) { id ->
@@ -357,7 +365,8 @@ object OForms {
                 val m = basis == Basis.METERED
                 val next = t.copy(name = name.text.toString().trim().ifEmpty { t.name }, basis = basis, sign = sign,
                     unit = if (m) unit.text.toString().trim() else "", zones = if (m) zones else 1, tariffPoint = if (m) point else null,
-                    rateKop = if (basis == Basis.PER_PERSON) MoneyInput.money(rate.text.toString()) else t.rateKop,
+                    rateKop = if (basis == Basis.PER_PERSON || basis == Basis.FIXED) MoneyInput.moneyOrZero(rate.text.toString()) else t.rateKop,
+                    yearMonth = if (basis == Basis.FIXED) yearMonth else null,
                     readFrom = if (m) day(readFrom) else null, readTo = if (m) day(readTo) else null, payDay = day(payDay),
                     irregular = irregular.isChecked, hidden = hidden.isChecked)
                 store.update { if (isNew) OOps.addType(it, next) else OOps.saveType(it, next) }

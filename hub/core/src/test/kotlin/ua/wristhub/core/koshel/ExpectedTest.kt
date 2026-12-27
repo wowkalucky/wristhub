@@ -61,6 +61,15 @@ class ExpectedTest {
         assertEquals(listOf("r:2026-12", "g:2027-01"), l.map { it.ref.substringAfter("oseli-exp:") })
         assertEquals("2026-12-12", l[0].date); assertEquals("home.rent", l[0].category); assertTrue(!l[0].average); assertTrue(l[1].average)
     }
+    @Test fun oseliEveryLineHasADayYearlyOnTheThirtieth() {
+        val o = Oseli(homes = listOf(Home("h", "Тест-оселя", ua.wristhub.core.oseli.Kind.FLAT)), payDay = 20,
+            types = listOf(CType("w", "h", "Вода", basis = Basis.METERED), CType("t", "h", "Податок на нерухомість", yearMonth = 1)))
+        val f = listOf(ua.wristhub.core.oseli.Expected("w", "2027-01", 300_00, ""), ua.wristhub.core.oseli.Expected("t", "2027-01", 1_028_00, ""))
+        val l = KExpected.oseli(o, f, ms)
+        assertEquals(listOf("2027-01-20", "2027-01-30"), l.map { it.date })
+        assertTrue(!l.single { it.ref.contains(":t:") }.average, "a yearly sum is last year's, not an average")
+    }
+
     @Test fun buildsPaymentsCapitalAndHidden() {
         val b = Defaults.empty().copy(objects = listOf(Obj("f", "Квартира"), Obj("h", "Схований", hidden = true)),
             deals = listOf(Deal("d1", "Внесок", objId = "f", catId = "materials", totalKop = 30_000_00, planned = listOf(Planned("2027-01-20", kop = 15_000_00))),

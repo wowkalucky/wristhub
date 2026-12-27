@@ -7,6 +7,9 @@ object MoneyInput {
     /** «12 345,50» / «12345.5» → kopecks (or cents); null for empty, zero or garbage. */
     fun money(s: String): Long? = s.replace(" ", "").replace(' ', ' ').replace(" ", "").replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }?.let { Math.round(it * 100) }
 
+    /** Like [money], but 0 is a sum too (a free service); empty or negative — null. */
+    fun moneyOrZero(s: String): Long? = s.replace(" ", "").replace(' ', ' ').replace(" ", "").replace(',', '.').toDoubleOrNull()?.takeIf { it >= 0 }?.let { Math.round(it * 100) }
+
     data class Amounts(val kop: Long, val usdCents: Long?)
 
     /**

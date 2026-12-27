@@ -96,4 +96,10 @@ class AnalysisTest {
         assertEquals(200_00L, OAnalysis.typeAvg(x, "l", months))   // a yearly fee: 2 400 a year is 200 a month, not 2 400
         assertEquals(1200_00L, OAnalysis.typeAvg(x, "g", months))  // regular types still average their months with data
     }
+
+    @Test fun yearlyTypeIsSpreadOverTheWindow() {
+        val tax = CType("tx", "h", "Податок", yearMonth = 6)
+        val x = Oseli(homes = listOf(home), types = listOf(tax), charges = listOf(c("tx", "2026-06", 1200)))
+        assertEquals(100_00L, OAnalysis.typeAvg(x, "tx", months("2026-01", 12)))
+    }
 }

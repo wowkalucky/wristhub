@@ -39,6 +39,7 @@ object OCalendar {
                 if (!entered) out += ev("${PREFIX}read:${t.id}:$m", "Передати показники: $home · ${t.name}" + (t.readTo?.let { " (до $it)" } ?: ""), d)
             }
             if (t.sign == Sign.EXPENSE && t.payDay != null) for (m in months) {
+                if (t.yearMonth != null && m.monthValue != t.yearMonth) continue  // once a year: its month only
                 val d = day(m, t.payDay)
                 if (d.isBefore(from) || !d.isBefore(horizon)) continue
                 out += ev("${PREFIX}pay:${t.id}:$m", "Сплатити: $home · ${t.name}", d)

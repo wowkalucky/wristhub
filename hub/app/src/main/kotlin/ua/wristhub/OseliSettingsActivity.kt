@@ -98,6 +98,12 @@ class OseliSettingsActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(6), 0, 0); isBaselineAligned = false
                 listOf(1, 3, 7, 14).forEach { d -> addView(ui.pill("$d дн.", o.remindDays == d, 13f) { store.update { it.copy(remindDays = d) }; show() }.fit(13f), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) }) }
             })
+            // The day utilities are planned for («Кошелі» → «Плани»), when a type has no day of its own.
+            addView(ui.label("Комунальні плануємо на число", 15f).apply { setPadding(0, ui.dp(10), 0, 0) })
+            addView(LinearLayout(this@OseliSettingsActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(6), 0, 0); isBaselineAligned = false
+                listOf(5, 10, 15, 20, 25).forEach { d -> addView(ui.pill("$d", o.payDay == d, 13f) { store.update { it.copy(payDay = d) }; show() }.fit(13f), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) }) }
+            })
             if (o.calendar && !cal.hasPermission()) addView(ui.label("немає дозволу на календар — увімкни ще раз", 12.5f, ui.warn))
         }
         body.addView(ui.dualUsdCard(this, ODual.on(o), { v -> store.update { it.copy(usd = v) } }) { show() })

@@ -63,4 +63,22 @@ class ForecastTest {
         val x = Oseli(homes = listOf(home), types = listOf(e), charges = cs)
         assertEquals(100 * 432L + 50 * 216L, OForecast.next(x, "h", "2026-11", 1, noPrice).single().kop)
     }
+
+    @Test fun yearlyOnceInItsMonthAtLastYearsSum() {
+        val tax = CType("t", "h", "Податок на нерухомість", yearMonth = 6)
+        val e = OForecast.next(o(listOf(tax), c("t", "2026-06", 1028)), "h", "2026-11", 12, noPrice)
+        assertEquals(listOf("2027-06"), e.map { it.month }, "one sum, in June only")
+        assertEquals(1028_00L, e.single().kop)
+        assertEquals("як торік", e.single().why)
+    }
+
+    @Test fun yearlyWithoutChargesUsesItsRate() {
+        val land = CType("l", "h", "Плата за землю", rateKop = 2883_00, yearMonth = 6)
+        assertEquals(listOf("2027-06" to 2883_00L), OForecast.next(o(listOf(land)), "h", "2026-12", 6, noPrice).map { it.month to it.kop })
+    }
+
+    @Test fun fixedWithOnlyARateIsExpectedMonthly() {
+        val rent = CType("r", "h", "Оренда", rateKop = 6000_00, payDay = 12)
+        assertEquals(listOf(6000_00L, 6000_00L), OForecast.next(o(listOf(rent)), "h", "2026-12", 2, noPrice).map { it.kop })
+    }
 }

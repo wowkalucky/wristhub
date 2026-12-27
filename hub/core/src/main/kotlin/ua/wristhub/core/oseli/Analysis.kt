@@ -37,7 +37,7 @@ object OAnalysis {
     fun typeAvg(o: Oseli, typeId: String, months: List<String>): Long? {
         val per = o.charges.filter { it.typeId == typeId && it.month in months }.groupBy { it.month }.mapValues { (_, l) -> l.sumOf { it.kop } }
         if (per.isEmpty()) return null
-        val n = if (o.types.firstOrNull { it.id == typeId }?.irregular == true) months.size else per.size
+        val n = if (o.types.firstOrNull { it.id == typeId }?.let { it.irregular || it.yearMonth != null } == true) months.size else per.size
         return (per.values.sum().toDouble() / n).roundToLong()
     }
 
