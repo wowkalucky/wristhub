@@ -28,6 +28,8 @@ class ExpectedTest {
 
     @Test fun windowIsThisAndNextTwoMonths() = assertEquals(listOf("2026-12", "2027-01", "2027-02"), ms)
 
+    @Test fun windowCanReachSixMonths() = assertEquals(listOf("2026-12", "2027-01", "2027-02", "2027-03", "2027-04", "2027-05"), KExpected.months("2026-12-27", 6))
+
     @Test fun kolesaOpsOnDueDates() {
         val k = Kolesa(vehicles = listOf(car), ops = listOf(Op("o", "v", "Страховка", "insurance", dueDate = "2027-01-15", estimateKop = 5_900_00),
             Op("n", "v", "Фільтр", "parts", dueDate = "2026-12-20")))

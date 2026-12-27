@@ -119,18 +119,18 @@ class KoshelStore(ctx: Context) {
     }
 
     /**
-     * What «Колеса», «Оселі», «Будови» (sources on) expect this month and the next two, minus what a plan already covers.
+     * What «Колеса», «Оселі», «Будови» (sources on) expect in [n] months from this one, minus what a plan already covers.
      * Off the main thread: it reads three stores and «Тарифи».
      */
-    fun expected(k: Koshel = load()): List<ua.wristhub.core.koshel.ExpLine> {
+    fun expected(k: Koshel = load(), n: Int = 3): List<ua.wristhub.core.koshel.ExpLine> {
         val t = today().toString()
-        val ms = ua.wristhub.core.koshel.KExpected.months(t)
+        val ms = ua.wristhub.core.koshel.KExpected.months(t, n)
         val on = k.settings.sources
         val out = ArrayList<ua.wristhub.core.koshel.ExpLine>()
         try { if (on["kolesa"] == true && Lab.on(app, "kolesa")) out += ua.wristhub.core.koshel.KExpected.kolesa(KolesaStore(app).load(), t, ms) } catch (e: Exception) {}
         try { if (on["oseli"] == true && Lab.on(app, "oseli")) { val os = OseliStore(app); val o = os.load()
             val prev = java.time.YearMonth.parse(ms.first()).minusMonths(1).toString()
-            val f = o.homes.filter { !it.hidden }.flatMap { h -> ua.wristhub.core.oseli.OForecast.next(o, h.id, prev, 3) { tt, m -> os.tariffPrice(tt, m) } }
+            val f = o.homes.filter { !it.hidden }.flatMap { h -> ua.wristhub.core.oseli.OForecast.next(o, h.id, prev, n) { tt, m -> os.tariffPrice(tt, m) } }
             out += ua.wristhub.core.koshel.KExpected.oseli(o, f, ms) } } catch (e: Exception) {}
         try { if (on["builds"] == true && Lab.on(app, "remonty")) out += ua.wristhub.core.koshel.KExpected.builds(BuildsStore(app, readOnly = true).load(), t, ms) } catch (e: Exception) {}
         val dues = ua.wristhub.core.koshel.KPlans.dues(k, "${ms.first()}-01", java.time.YearMonth.parse(ms.last()).atEndOfMonth().toString())

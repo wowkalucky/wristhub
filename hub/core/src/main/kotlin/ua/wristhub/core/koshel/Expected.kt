@@ -20,7 +20,7 @@ data class ExpLine(val ref: String, val app: String, val date: String?, val mont
 /** «Колеса», «Оселі», «Будови» expectations for «Кошелі» — read only, like their records. */
 object KExpected {
     /** This month and the next two. */
-    fun months(today: String): List<String> = YearMonth.parse(today.substring(0, 7)).let { m -> (0L..2L).map { m.plusMonths(it).toString() } }
+    fun months(today: String, n: Int = 3): List<String> = YearMonth.parse(today.substring(0, 7)).let { m -> (0 until n).map { m.plusMonths(it.toLong()).toString() } }
 
     private fun endOf(months: List<String>) = YearMonth.parse(months.last()).atEndOfMonth().toString()
 
