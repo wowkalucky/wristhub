@@ -155,13 +155,35 @@ class KoshelPlansActivity : Activity() {
         }
     }
 
+    /** A plan's due: change the plan, or say which operation paid it — or that none did — or leave it to the automatic match. */
+    private fun planActions(item: PlanItem, planId: String) {
+        val k = store.load(); val p = k.plans.firstOrNull { it.id == planId } ?: return; val date = item.date ?: return
+        val opts = mutableListOf<Pair<String, () -> Unit>>()
+        opts += "Змінити план" to { KoshForms.plan(this, ui, store, p) { changed() } }
+        opts += "Зв'язати з операцією…" to { linkOp(p, date) }
+        if (item.paid || !item.manual) opts += "Не сплачено" to { store.update { KPlans.link(it, planId, date, null) }; changed() }
+        if (item.manual) opts += "Як автоматично" to { store.update { KPlans.unlinkAuto(it, planId, date) }; changed() }
+        KoshForms.dlg(this).setTitle("${p.title} · ${Fmt.dm(date)}").setItems(opts.map { it.first }.toTypedArray()) { _, i -> opts[i].second() }.showStyled()
+    }
+
+    private fun linkOp(p: ua.wristhub.core.koshel.Plan, date: String) {
+        val k = store.load()
+        val due = KPlans.Due(p, date, p.kop, null)
+        val ops = KPlans.candidates(k, due)
+        if (ops.isEmpty()) { android.widget.Toast.makeText(this, "Немає операцій ±10 днів і ±20 % суми", android.widget.Toast.LENGTH_LONG).show(); return }
+        KoshForms.dlg(this).setTitle("Яка операція сплатила «${p.title}»?")
+            .setItems(ops.map { "${Fmt.dm(it.date)} · ${Fmt.uah(-it.kop)} · ${(it.counter ?: it.description).take(40)}" }.toTypedArray()) { _, i ->
+                store.update { KPlans.link(it, p.id, date, ops[i].id) }; changed()
+            }.setNegativeButton("Скасувати", null).showStyled()
+    }
+
     private fun source(it: PlanItem) = when (it.app) { null -> "Кошелі"; "kolesa" -> "Колеса"; "oseli" -> "Оселі"; "builds" -> "Будови"; else -> it.app }
     /** The app's own prefix goes: the source tag says it. */
     private fun short(it: PlanItem) = if (it.app != null && it.title.startsWith(source(it) + " · ")) it.title.removePrefix(source(it) + " · ") else it.title
 
     private fun LinearLayout.row(it: PlanItem) {
         val whenText = it.date?.let { d -> Fmt.dm(d) } ?: "за місяць"
-        val flags = listOfNotNull(source(it), if (it.paid) "✓ сплачено" else null, if (it.average) "≈ за середнім" else null, if (it.capital) "капітальне" else null).joinToString(" · ")
+        val flags = listOfNotNull(source(it), if (it.paid) "✓ сплачено" + (if (it.manual) " (вручну)" else "") else if (it.manual) "не сплачено (вручну)" else null, if (it.average) "≈ за середнім" else null, if (it.capital) "капітальне" else null).joinToString(" · ")
         addView(LinearLayout(this@KoshelPlansActivity).apply {
             orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(5), 0, ui.dp(5))
             addView(LinearLayout(this@KoshelPlansActivity).apply {
@@ -174,7 +196,7 @@ class KoshelPlansActivity : Activity() {
             val item = it
             setOnClickListener {
                 val id = item.planId
-                if (id != null) store.load().plans.firstOrNull { p -> p.id == id }?.let { p -> KoshForms.plan(this@KoshelPlansActivity, ui, store, p) { changed() } }
+                if (id != null) planActions(item, id)
                 else item.ref?.let { r -> PlanLinks.open(this@KoshelPlansActivity, r) }
             }
         })

@@ -27,7 +27,8 @@ class PlanViewTest {
     @Test fun itemsByDateUndatedAtTheMonthEndSumsPositive() {
         assertEquals(listOf("Інтернет", "Колеса · ОСЦПВ", "Колеса · пальне", "Інтернет", "Будови · плитка", "Страховка", "поза вікном"), items.map { it.title })
         val first = items.first()
-        assertEquals(30000L, first.kop); assertEquals(true, first.paid); assertEquals("p1", first.planId)
+        assertEquals(30000L, first.kop); assertEquals(true, first.paid); assertEquals("p1", first.planId); assertEquals(false, first.manual)
+        assertEquals(true, KPlanView.items(listOf(dues[0].copy(manual = true)), emptyList()).single().manual)
         assertEquals("kolesa", items[1].app); assertEquals(null, items[1].planId)
     }
 

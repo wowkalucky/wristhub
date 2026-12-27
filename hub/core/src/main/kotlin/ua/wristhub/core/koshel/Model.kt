@@ -26,7 +26,12 @@ data class Koshel(
     val statements: List<Statement> = emptyList(),
     /** Monobank jars, hand assets and the monthly «Статки» snapshots. */
     val jars: List<Jar> = emptyList(), val assets: List<Asset> = emptyList(), val wealth: List<WealthSnap> = emptyList(),
+    /** The owner's word on which operation paid a plan's due (null — none did); beats the automatic match. */
+    val planLinks: List<PlanLink> = emptyList(),
 )
+
+@Serializable
+data class PlanLink(val planId: String, val date: String, val opId: String?)
 
 enum class Bank { MONO, PRIVAT, CASH }
 

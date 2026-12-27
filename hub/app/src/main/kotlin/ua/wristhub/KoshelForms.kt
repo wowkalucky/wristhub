@@ -24,7 +24,7 @@ import ua.wristhub.core.money.MoneyInput
 object KoshForms {
     private val money = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
     fun id() = UUID.randomUUID().toString().take(8)
-    private fun dlg(a: Activity) = AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+    fun dlg(a: Activity) = AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
     private fun box(a: Activity, ui: Ui) = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }
     private fun field(a: Activity, v: LinearLayout, hint: String, value: String?, type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) =
         EditText(a).apply { this.hint = hint; inputType = type; value?.let { setText(it) } }.also { v.addView(it) }
@@ -199,7 +199,7 @@ object KoshForms {
         show()
         val b = dlg(a).setTitle(if (p == null) "Новий план" else "План").setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
-        if (p != null) b.setNeutralButton("Видалити") { _, _ -> store.update { it.copy(plans = it.plans.filter { x -> x.id != p.id }) }; done() }
+        if (p != null) b.setNeutralButton("Видалити") { _, _ -> store.update { it.copy(plans = it.plans.filter { x -> x.id != p.id }, planLinks = it.planLinks.filter { x -> x.planId != p.id }) }; done() }
         val d = b.showStyled().let { if (p == null && prefill == null) it.keyboard(title) else it }
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val n = title.text.toString().trim().ifEmpty { title.error = "назва"; return@setOnClickListener }

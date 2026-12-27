@@ -5,7 +5,8 @@ import java.time.YearMonth
 /** One line of «Плани»: a plan's due date or an app's expectation. [date] null — a month's average (it sits at the month's end). */
 data class PlanItem(val date: String?, val month: String, val title: String, val kop: Long?, val paid: Boolean,
                     val average: Boolean = false, val capital: Boolean = false, val planId: String? = null, val app: String? = null,
-                    /** An app's line: its [ExpLine.ref], to open the record where it lives. */ val ref: String? = null)
+                    /** An app's line: its [ExpLine.ref], to open the record where it lives. */ val ref: String? = null,
+                    /** A plan's due the owner linked (or unlinked) by hand. */ val manual: Boolean = false)
 
 data class PlanMonth(val month: String, val paidKop: Long, val dueKop: Long)
 
@@ -18,7 +19,7 @@ object KPlanView {
         YearMonth.parse(today.substring(0, 7)).let { m -> (0 until n).map { m.plusMonths(it.toLong()).toString() } }
 
     fun items(dues: List<KPlans.Due>, lines: List<ExpLine>): List<PlanItem> =
-        (dues.map { d -> PlanItem(d.date, d.date.substring(0, 7), d.plan.title, Math.abs(d.kop), d.paidBy != null, planId = d.plan.id) } +
+        (dues.map { d -> PlanItem(d.date, d.date.substring(0, 7), d.plan.title, Math.abs(d.kop), d.paidBy != null, planId = d.plan.id, manual = d.manual) } +
             lines.map { l -> PlanItem(l.date, l.month, l.title, l.kop?.let { Math.abs(it) }, false, l.average, l.capital, app = l.app, ref = l.ref) })
             .sortedBy { it.date ?: "${it.month}-99" }
 
