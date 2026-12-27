@@ -72,13 +72,7 @@ class FixesTest {
         assertEquals(mapOf("mat" to 70L, "tools" to 50L), PlanOps.editBudget(s, typed = mapOf("mat" to 70L), hiddenIds = setOf("tools")).budget)
     }
 
-    // 7. Rooms typed as lines keep their ids by position, so a rename keeps every link.
-    @Test fun roomRenameKeepsId() {
-        val old = listOf(Room("k", "Кухня", 10.0), Room("b", "Санвузол", 5.0))
-        var n = 0
-        val out = Input.rooms("Кухня-вітальня 22,5\nСанвузол 5\nКомора", old) { "new${++n}" }
-        assertEquals(listOf(Room("k", "Кухня-вітальня", 22.5), Room("b", "Санвузол", 5.0), Room("new1", "Комора", null)), out)
-    }
+    // 7. Rooms keep their ids through renames and moves — see RoomsTest.
 
     // 9. Today's dollars say «≈» when today's rate is an earlier day's.
     @Test fun todayRateCarriesApprox() {

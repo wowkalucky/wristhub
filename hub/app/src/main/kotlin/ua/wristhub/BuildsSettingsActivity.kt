@@ -205,11 +205,14 @@ class BuildsSettingsActivity : Activity() {
         val o = o0 ?: Obj(BuildsExpensesActivity.newId(), "")
         val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }
         val dec = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        fun field(h: String, t: String, type: Int = InputType.TYPE_CLASS_TEXT) = EditText(this).apply { hint = h; setText(t); inputType = type }.also { v.addView(it) }
-        val name = field("Назва (Квартира, Комора, Паркомісце…)", o.name)
-        val area = field("Загальна площа, м² (порожньо — сума приміщень)", o.areaM2?.let { "%.1f".format(it).replace('.', ',') } ?: "", dec)
-        val budget = field("Загальний бюджет, ₴ (необов'язково)", o.budgetKop?.let { Input.plain(it) } ?: "", dec)
-        val reserve = field("Резерв на непередбачене, ₴", o.reserveKop?.let { Input.plain(it) } ?: "", dec)
+        fun title(t: String) = ui.label(t, 12f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) }.also { v.addView(it) }
+        // Every field under its own title: a bare number in a field says nothing.
+        fun field(t: String, h: String, text: String, type: Int = InputType.TYPE_CLASS_TEXT): Pair<android.widget.TextView, EditText> =
+            title(t) to EditText(this).apply { hint = h; setText(text); inputType = type }.also { v.addView(it) }
+        val name = field("Назва", "Квартира, Комора, Паркомісце…", o.name).second
+        val area = field("Загальна площа, м²", "порожньо — сума приміщень", o.areaM2?.let { "%.1f".format(it).replace('.', ',') } ?: "", dec).second
+        val (budgetT, budget) = field("Загальний бюджет, ₴", "необов'язково", o.budgetKop?.let { Input.plain(it) } ?: "", dec)
+        val (reserveT, reserve) = field("Резерв на непередбачене, ₴", "необов'язково", o.reserveKop?.let { Input.plain(it) } ?: "", dec)
         var local = o.localRate
         val localB = ui.pill("", false, 13f) {}
         fun auto(s: RateSource) = ua.wristhub.core.builds.MinfinIfRate.urlOf(s) != null
@@ -222,27 +225,45 @@ class BuildsSettingsActivity : Activity() {
         }
         if (ua.wristhub.core.builds.Dual.on(store.load())) v.addView(localB, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
         // Hidden, not dropped: the values stay in the fields and are saved back unchanged.
-        if (store.load().hideBudget) { budget.visibility = android.view.View.GONE; reserve.visibility = android.view.View.GONE }
+        if (store.load().hideBudget) listOf(budgetT, budget, reserveT, reserve).forEach { it.visibility = android.view.View.GONE }
         // The estimate: what the object would sell for now, even while it is being built — part of «Статки» in «Кошелі».
         v.addView(ui.label("Орієнтовна ринкова ціна" + (o.estOn?.let { " · оцінка від ${it.substring(8, 10)}.${it.substring(5, 7)}.${it.substring(0, 4)}" } ?: ""), 12f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
         val (estU, estD) = BuildsForms.twin(this, ui, v, "₴ або $ — для «Статків»", o.estKop, o.estUsdCents, usd = true)
-        v.addView(ui.label("Приміщення: по рядку «назва площа» (напр. «Кухня 15,2»)", 12f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
-        val rooms = field("", o.rooms.joinToString("\n") { it.name + (it.areaM2?.let { a -> " " + "%.1f".format(a).replace('.', ',') } ?: "") },
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE).apply { minLines = 3 }
+        // Rooms: a list of their own — each keeps its id, so stages and expenses follow a rename or a move.
+        var rooms = o.rooms
+        title("Приміщення · тап — змінити, довгий натиск — перетягнути")
+        val roomsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { v.addView(it) }
+        fun renderRooms() {
+            roomsBox.removeAllViews()
+            if (rooms.isEmpty()) roomsBox.addView(ui.label("Ще немає. Без приміщень витрати й етапи — на весь об'єкт.", 13f, ui.muted).apply { setPadding(0, ui.dp(4), 0, ui.dp(4)) })
+            DragRows.add(this, ui, roomsBox, rooms.map { it.id }, { id, i -> rooms = ua.wristhub.core.Reorder.moveTo(rooms, rooms.indexOfFirst { it.id == id }, i); renderRooms() }) { i, grab ->
+                val room = rooms[i]
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(8))
+                    grab(this)
+                    addView(ui.label(room.name, 15f), LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(ui.label(room.areaM2?.let { "${"%.1f".format(it).replace('.', ',')} м²" } ?: "", 13f, ui.muted))
+                    setOnClickListener { roomForm(room) { changed -> rooms = if (changed == null) rooms.filter { it.id != room.id } else rooms.map { if (it.id == room.id) changed else it }; renderRooms() } }
+                }
+            }
+            roomsBox.addView(ui.pill("+ приміщення", false, 13f) { roomForm(null) { added -> if (added != null) { rooms = rooms + added; renderRooms() } } },
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) })
+        }
+        renderRooms()
         val b = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(if (o0 == null) "Новий об'єкт" else o.name)
             .setView(android.widget.ScrollView(this).apply { addView(v) })
             .setPositiveButton("Зберегти") { _, _ ->
                 val n = name.text.toString().trim().ifBlank { return@setPositiveButton }
-                val parsed = Input.rooms(rooms.text.toString(), o.rooms) { BuildsExpensesActivity.newId() }
                 val no = o.copy(name = n, areaM2 = area.text.toString().replace(',', '.').toDoubleOrNull(),
-                    budgetKop = Input.money(budget.text.toString()), reserveKop = Input.money(reserve.text.toString()), rooms = parsed, localRate = local).let { x ->
+                    budgetKop = Input.money(budget.text.toString()), reserveKop = Input.money(reserve.text.toString()), localRate = local).let { x ->
                         val e = ua.wristhub.core.money.MoneyInput.oneCurrency(estU.text.toString(), estD.text.toString())
                         if (e == null) android.widget.Toast.makeText(this@BuildsSettingsActivity, "Оцінка: або гривні, або долари — не змінено", android.widget.Toast.LENGTH_LONG).show()
                         if (e == null || (e.kop == o.estKop && e.usdCents == o.estUsdCents)) x
                         else x.copy(estKop = e.kop, estUsdCents = e.usdCents, estOn = if (e.kop == null && e.usdCents == null) null else BuildsStore.today().toString()) }
-                store.update { r -> r.copy(objects = if (r.objects.any { it.id == no.id }) r.objects.map { if (it.id == no.id) no.copy(hidden = it.hidden) else it } else r.objects + no,
-                    stages = r.stages.map { s -> if (s.objId == no.id) s.copy(roomIds = s.roomIds.filter { id -> parsed.any { it.id == id } }) else s }).let { x -> if (o0 == null) PlanOps.standardStages(x, no.id) { BuildsExpensesActivity.newId() } else x } }  // a new object starts with the standard stages
+                store.update { r -> r.copy(objects = if (r.objects.any { it.id == no.id }) r.objects.map { if (it.id == no.id) no.copy(hidden = it.hidden, rooms = it.rooms) else it } else r.objects + no)
+                    .let { x -> ua.wristhub.core.builds.Rooms.set(x, no.id, rooms) }  // dropped rooms leave stages and expenses
+                    .let { x -> if (o0 == null) PlanOps.standardStages(x, no.id) { BuildsExpensesActivity.newId() } else x } }  // a new object starts with the standard stages
                 show()
             }
             .setNegativeButton("Скасувати", null)
@@ -254,6 +275,37 @@ class BuildsSettingsActivity : Activity() {
                 store.update { it.copy(objects = it.objects.filter { x -> x.id != o.id }) }; show()
                 Undo.offerSnapshot(this, ui, "Об'єкт видалено", r, { store.load() }, { store.save(it) }) { show() }
             }
+        }
+        b.showStyled()
+    }
+
+    /** One room: name and area; [done] gets the room (same id), or null when removed (asks first, saying what names it). */
+    private fun roomForm(room: ua.wristhub.core.builds.Room?, done: (ua.wristhub.core.builds.Room?) -> Unit) {
+        val v = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }
+        fun title(t: String) = v.addView(ui.label(t, 12f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) })
+        title("Назва")
+        val name = EditText(this).apply { hint = "Кухня, Санвузол…"; setText(room?.name ?: ""); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }.also { v.addView(it) }
+        title("Площа, м²")
+        val area = EditText(this).apply { hint = "необов'язково — тоді витрати діляться порівну"; setText(room?.areaM2?.let { "%.1f".format(it).replace('.', ',') } ?: "")
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL }.also { v.addView(it) }
+        val b = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(if (room == null) "Нове приміщення" else "Приміщення")
+            .setView(v)
+            .setPositiveButton(if (room == null) "Додати" else "Готово") { _, _ ->
+                val n = name.text.toString().trim().ifBlank { return@setPositiveButton }
+                val a = area.text.toString().trim().replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
+                done((room ?: ua.wristhub.core.builds.Room(BuildsExpensesActivity.newId(), n)).copy(name = n, areaM2 = a))
+            }
+            .setNegativeButton("Скасувати", null)
+        if (room != null) b.setNeutralButton("Видалити") { _, _ ->
+            val u = ua.wristhub.core.builds.Rooms.usage(store.load(), room.id)
+            val what = listOfNotNull(u.stages.takeIf { it > 0 }?.let { "етапів: $it" }, u.expenses.takeIf { it > 0 }?.let { "витрат: $it" }).joinToString(", ")
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Видалити «${room.name}»?")
+                .setMessage((if (what.isEmpty()) "Приміщення ніде не вказане." else "Його вказано ($what). Етапи втратять це приміщення, а витрати лише на нього перейдуть на всі приміщення етапу.") +
+                    "\nЗастосується, коли збережеш об'єкт.")
+                .setPositiveButton("Видалити") { _, _ -> done(null) }
+                .setNegativeButton("Ні", null).showStyled()
         }
         b.showStyled()
     }
