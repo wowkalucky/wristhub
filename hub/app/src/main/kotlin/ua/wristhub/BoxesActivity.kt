@@ -464,12 +464,12 @@ class BoxesActivity : Activity() {
         val note = input("Примітка (необов'язково)", InputType.TYPE_CLASS_TEXT)
         listOf(amount, date, note).forEach { v.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) }) }
         var dlg: AlertDialog? = null
-        val mine = l.payments.filter { it.boxId == b.id && it.date.startsWith("$k-") }
-        if (mine.isNotEmpty()) v.addView(section("Оплати цього місяця (тап — видалити)"))
-        mine.forEach { p ->
+        val mine = l.payments.withIndex().filter { it.value.boxId == b.id && it.value.date.startsWith("$k-") }
+        if (mine.isNotEmpty()) v.addView(section("Оплати цього місяця (тап — змінити або видалити)"))
+        mine.forEach { (i, p) ->
             v.addView(ui.label("${p.date} · ${Money.uah(p.kop)}" + if (p.note.isNotBlank()) " · ${p.note}" else "", 14f).apply {
                 setPadding(0, ui.dp(6), 0, ui.dp(6))
-                setOnClickListener { store.ledger = Boxes.removePayment(store.ledger, p); dlg?.dismiss(); show() }
+                setOnClickListener { dlg?.dismiss(); BoxPayments(this@BoxesActivity, ui, store) { show() }.edit(i) { boxDialog(b) } }
             })
         }
 

@@ -132,13 +132,17 @@ internal fun BoxActivity.renderGarage(body: LinearLayout, report: Boolean) {
         addView(PaymentCalendarView(this@renderGarage).apply {
             mode = if (level == 0) PaymentCalendarPainter.Mode.Month(month) else PaymentCalendarPainter.Mode.Years(win.map { YearMonth.parse(it).year }.distinct())
             this.days = days
-            onDay = { d -> month = YearMonth.parse(d.take(7)); level = 0; show() }
+            onDay = { d -> if (level == 0 && !report) payments().showDay(d, null) else { month = YearMonth.parse(d.take(7)); level = 0; show() } }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
         // Listed one by one on the month level (and on the picture for a year); the whole history is grouped per month.
         if (level == 0 || (report && level == 1)) payments.forEach { p ->
+            val at = l.payments.indexOfFirst { it === p }
             addView(ui.label("${p.date.substring(8)}.${p.date.substring(5, 7)}${if (level == 1) "." + p.date.take(4) else ""} · ${boxName(p.boxId)} · ${Money.uah(p.kop)}" +
-                if (p.note.isNotBlank() && !report) " · ${p.note}" else "", 13f, ui.text).apply { setPadding(0, ui.dp(3), 0, 0) })
-        } else if (report) payments.groupBy { it.date.take(7) }.forEach { (m, ps) ->
+                if (p.note.isNotBlank() && !report) " · ${p.note}" else "", 13f, ui.text).apply {
+                setPadding(0, ui.dp(3), 0, ui.dp(3)); if (!report && level == 0 && at >= 0) setOnClickListener { payments().edit(at) }
+            })
+        }
+        if (level == 0 && !report) addView(ui.label("тап по дню — оплати цього дня, додати; по оплаті — змінити", 12f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) }) else if (report) payments.groupBy { it.date.take(7) }.forEach { (m, ps) ->
             addView(ui.label("${short(m)} · ${ps.size} опл. · ${Money.uah(ps.sumOf { it.kop })}", 13f, ui.text).apply { setPadding(0, ui.dp(3), 0, 0) })
         }
     })

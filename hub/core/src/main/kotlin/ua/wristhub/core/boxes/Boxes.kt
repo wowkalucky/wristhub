@@ -386,6 +386,12 @@ object Boxes {
 
     fun addPayment(l: Ledger, p: Payment): Ledger = l.copy(payments = (l.payments + p).sortedBy { it.date })
     fun removePayment(l: Ledger, p: Payment): Ledger = l.copy(payments = l.payments - p)
+    /** The payment at [at] in [Ledger.payments] (null — a new one) becomes [p] (null — removed): twins stay apart by place. */
+    fun setPayment(l: Ledger, at: Int?, p: Payment?): Ledger {
+        if (at != null && at !in l.payments.indices) return l
+        val rest = if (at == null) l.payments else l.payments.filterIndexed { i, _ -> i != at }
+        return l.copy(payments = (if (p == null) rest else rest + p).sortedBy { it.date })
+    }
 
     fun yearly(l: Ledger, year: Int): YearReport {
         val sheets = l.months.filter { it.closed && ym(it.month).year == year }.sortedBy { ym(it.month) }
