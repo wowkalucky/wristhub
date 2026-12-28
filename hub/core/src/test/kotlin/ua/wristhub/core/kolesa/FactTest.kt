@@ -49,10 +49,13 @@ class FactTest {
     }
     @Test fun headerAvgNullWithoutFullMonths() = assertNull(KFact.header(k(rec("a", "2025-02-03", 100_00)), "v", "2025-02-20").avg12)
     @Test fun emptyWithoutRecords() = assertTrue(KFact.months(k(), "v", "2025-02-20", false).isEmpty())
-    @Test fun allMeansOwnedOnly() {
+    @Test fun allMeansMonthsOfOwnershipHiddenNowhere() {
         val sold = Vehicle("s", "Седан", Kind.ICE, soldOn = "2025-03-01")
-        val kk = Kolesa(vehicles = listOf(car, sold), rates = rates, records = listOf(rec("a", "2025-02-03", 100_00), Rec("x", "s", "2025-02-04", 900_00, catId = "fuel")))
-        assertEquals(100_00L, KFact.months(kk, null, "2025-02-20", false).single().total.kop)
+        val hidden = Vehicle("h", "Приклад", Kind.ICE, hidden = true)
+        val kk = Kolesa(vehicles = listOf(car, sold, hidden), rates = rates, records = listOf(rec("a", "2025-02-03", 100_00), Rec("x", "s", "2025-02-04", 900_00, catId = "fuel"),
+            Rec("late", "s", "2025-03-05", 50_00, catId = "fuel"), Rec("hid", "h", "2025-02-05", 7_00, catId = "fuel")))
+        assertEquals(1_000_00L, KFact.months(kk, null, "2025-02-20", false).single().total.kop)
+        assertEquals(listOf(1_000_00L, 0L), KFact.months(kk, null, "2025-03-20", false).map { it.total.kop })
         assertEquals(900_00L, KFact.months(kk, "s", "2025-02-20", false).single().total.kop)
     }
     @Test fun clipAtIsThreeMedians() {

@@ -150,8 +150,9 @@ class KoshelStore(ctx: Context) {
     fun snapshot(w: ua.wristhub.core.koshel.Wealth) {
         val t = today().toString(); val m = t.substring(0, 7)
         val cur = load().wealth.firstOrNull { it.month == m }
-        if (cur != null && cur.liquidKop == w.liquidKop && cur.illiquidKop == w.illiquidKop) return
-        update { ua.wristhub.core.koshel.KWealth.snapshot(it, w, t) }
+        val rate = RateBook(KursyStore(app).read()).today(RateSource.NBU, t)
+        if (cur != null && cur.liquidKop == w.liquidKop && cur.illiquidKop == w.illiquidKop && cur.usdCents == w.usdCents && cur.rate == rate && cur.basis == ua.wristhub.core.koshel.KWealth.BASIS) return
+        update { ua.wristhub.core.koshel.KWealth.snapshot(it, w, t, rate) }
     }
 
     companion object {

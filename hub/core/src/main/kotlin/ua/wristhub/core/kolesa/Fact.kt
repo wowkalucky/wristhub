@@ -15,10 +15,14 @@ object KFact {
     private val notSpending = setOf("buy", "sell")
     private val zero = SumUsd(0, 0, 0)
 
-    /** [vehicleId] null — every vehicle not sold; an id — that vehicle, sold or not. */
-    private fun vehicles(k: Kolesa, vehicleId: String?) = k.vehicles.filter { if (vehicleId == null) !it.sold else it.id == vehicleId }
+    /** [vehicleId] null — every vehicle not hidden (a sold one for its months of ownership); an id — that vehicle. */
+    private fun vehicles(k: Kolesa, vehicleId: String?) = k.vehicles.filter { if (vehicleId == null) !it.hidden else it.id == vehicleId }
 
-    private fun spending(k: Kolesa, ids: Set<String>) = k.records.filter { it.vehicleId in ids && it.catId !in notSpending }
+    /** Spending while owned: a record after the sale is not the vehicle's cost (same rule as «Кошелі»). */
+    private fun spending(k: Kolesa, ids: Set<String>): List<Rec> {
+        val sold = k.vehicles.filter { it.id in ids && it.soldOn != null }.associate { it.id to it.soldOn!! }
+        return k.records.filter { it.vehicleId in ids && it.catId !in notSpending && sold[it.vehicleId]?.let { s -> it.date <= s } ?: true }
+    }
 
     /** Every month from the first record (or the purchase, with capital) to today's month; empty when there is nothing. */
     fun months(k: Kolesa, vehicleId: String?, today: String, withCapital: Boolean): List<FactMonth> {
