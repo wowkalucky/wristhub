@@ -141,4 +141,34 @@ class LifeCostTest {
         assertEquals(1_000_000L, s.capitalYear); assertEquals(400_000L, s.capitalIn); assertEquals(0L, s.incomeAvg)
         assertEquals(10000L + 1_000_000L - 400_000L, s.grossYear)
     }
+
+    @Test fun aShopRefundLowersItsCategoryAndIsNoIncome() {
+        val buy = op("2026-11-04", -50000, mcc = 5411); val refund = op("2026-11-06", 20000, mcc = 5411)
+        val en = e(Koshel(ops = listOf(buy, refund)))
+        val r = en.single { it.id == refund.id }
+        assertEquals(EntryKind.REDUCTION, r.kind); assertEquals("food", r.group)
+        val s = KLife.summary(en, KLife.window(today), today)
+        assertEquals(30000L, s.avg); assertEquals(0L, s.incomeAvg)
+    }
+
+    @Test fun moneyFromPeopleStaysIncome() {
+        val gift = op("2026-11-06", 20000, mcc = 4829)
+        assertEquals(20000L, KLife.summary(e(Koshel(ops = listOf(gift, op("2026-11-04", -100, mcc = 5411)))), KLife.window(today), today).incomeAvg)
+    }
+
+    @Test fun ownJarTopUpIsATransfer() {
+        val top = op("2026-11-06", -100000, mcc = 4829, desc = "Поповнення «Відпустка»")
+        val k = Koshel(ops = listOf(top), jars = listOf(Jar("j", "Відпустка")))
+        val en = e(k).single()
+        assertTrue(en.transfer); assertEquals("transfer.own", en.category)
+    }
+
+    @Test fun transitInflowAndItsPaymentLeaveTheCounts() {
+        val inc = op("2026-11-06", 500000, mcc = 4829); val out = op("2026-11-07", -450000, mcc = 4829); val food = op("2026-11-08", -10000, mcc = 5411)
+        val k = Koshel(ops = listOf(inc, out, food), marks = listOf(OpMark(inc.id, transit = true), OpMark(out.id, transitFor = inc.id)))
+        val en = e(k)
+        assertTrue(en.filter { it.id != food.id }.all { it.transfer && it.category == "transfer.transit" })
+        val s = KLife.summary(en, KLife.window(today), today)
+        assertEquals(10000L, s.avg); assertEquals(0L, s.incomeAvg)
+    }
 }

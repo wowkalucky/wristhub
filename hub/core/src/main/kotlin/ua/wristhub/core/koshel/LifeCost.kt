@@ -25,6 +25,8 @@ typealias Fx = (currency: String, date: String, minor: Long) -> Long?
  * the current one; months «with data» — months with any entry. Incomes apart.
  */
 object KLife {
+    /** Groups an inflow can belong to without being a refund. */
+    private val NOT_REFUND = setOf("income", "transfer", "people", "cash")
     private val UAH_ONLY: Fx = { c, _, m -> if (c == "UAH") m else null }
 
     fun entries(k: Koshel, records: List<AppRecord>, today: String, fx: Fx = UAH_ONLY): List<Entry> = analyse(k, records, today, fx).entries
@@ -42,10 +44,14 @@ object KLife {
             // Money of an income source reaching a card: its income is the statement, this is only the way it came.
             val payer = if (op.kop > 0 && mark?.transfer == null && mark?.category == null) KIncome.payer(k, op) else null
             val pocket = op.kop < 0 && mark?.pocket != null
-            val shown = if (pocket) "cash.pocket" else if (payer != null) "transfer.payout" else if (transfer) "transfer.own" else cat
+            // Money that only passed through, and what paid it on: out of income and spending, still visible.
+            val transit = (op.kop > 0 && mark?.transit == true) || (op.kop < 0 && mark?.transitFor != null)
+            val shown = if (transit) "transfer.transit" else if (pocket) "cash.pocket" else if (payer != null) "transfer.payout" else if (transfer) "transfer.own" else cat
+            // An inflow in a spending category is a refund: it lowers that category, it is not income.
+            val refund = op.kop > 0 && !transit && !transfer && payer == null && shown.substringBefore('.') !in NOT_REFUND
             Entry(op.id, op.date.take(7), op.date, op.kop, shown, shown.substringBefore('.'), op.source.name.lowercase(),
-                mark?.capital ?: (linked?.capital ?: false), transfer || payer != null || pocket, linked?.title ?: (op.counter?.takeIf { it.isNotBlank() } ?: op.description),
-                mark?.ignored == true, if (payer != null) EntryKind.PAYOUT else EntryKind.NORMAL, payer?.id)
+                mark?.capital ?: (linked?.capital ?: false), transfer || payer != null || pocket || transit, linked?.title ?: (op.counter?.takeIf { it.isNotBlank() } ?: op.description),
+                mark?.ignored == true, if (payer != null) EntryKind.PAYOUT else if (refund) EntryKind.REDUCTION else EntryKind.NORMAL, payer?.id)
         }
         // A fund split: parts become entries of their own (capped at the operation), the operation keeps the rest.
         val splits = k.splits.associateBy { it.opId }
