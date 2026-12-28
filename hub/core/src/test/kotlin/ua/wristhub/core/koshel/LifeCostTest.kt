@@ -44,9 +44,9 @@ class LifeCostTest {
     }
 
 
-    @Test fun averageOverMonthsWithData() {
+    @Test fun averageFromTheFirstMonthWithDataEmptyMonthsAreZero() {
         val k = Koshel(ops = listOf(op("2026-09-10", -30000), op("2026-11-10", -10000)))
-        assertEquals(20000L, KLife.summary(e(k), KLife.window(today), today).avg)
+        assertEquals(13333L, KLife.summary(e(k), KLife.window(today), today).avg)
     }
 
     @Test fun thisMonthVsAverage() {

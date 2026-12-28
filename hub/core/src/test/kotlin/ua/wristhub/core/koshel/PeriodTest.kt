@@ -50,4 +50,15 @@ class PeriodTest {
             marks = listOf(OpMark("o0", category = "army.help"), OpMark("o1", category = "army.help")))
         assertEquals(listOf("KOLO" to 1_200_000L), KLife.topTitles(KLife.entries(k, emptyList(), today), KPeriod.year(2025).months(today), 3) { it.group == "army" })
     }
+
+    @Test fun theCurrentMonthIsNeverInAPeriodsAverage() {
+        assertEquals((1..11).map { "2026-%02d".format(it) }, KPeriod.year(2026).months(today))
+        assertEquals(listOf("2026-10", "2026-11"), KPeriod.custom("2026-10", "2027-02").months(today))
+    }
+
+    @Test fun anEmptyMonthInsideTheRangeIsZero() {
+        val k = Koshel(ops = listOf(op("2026-09-03", -30_000), op("2026-11-03", -30_000)))
+        val s = KLife.summary(KLife.entries(k, emptyList(), today), KLife.window(today), today)
+        assertEquals(20_000L, s.avg)
+    }
 }

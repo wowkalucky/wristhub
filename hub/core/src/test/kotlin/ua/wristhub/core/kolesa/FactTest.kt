@@ -45,7 +45,7 @@ class FactTest {
     }
     @Test fun headerAvgOverFewerMonths() {
         val h = KFact.header(k(rec("a", "2025-10-05", 600_00), rec("b", "2025-12-05", 300_00)), "v", "2026-01-10")
-        assertEquals(300_00L, h.avg12?.kop) // Oct..Dec: (600 + 0 + 300) / 3
+        assertEquals(150_00L, h.avg12?.kop) // October started on the 5th — partial; Nov..Dec: (0 + 300) / 2
     }
     @Test fun headerAvgNullWithoutFullMonths() = assertNull(KFact.header(k(rec("a", "2025-02-03", 100_00)), "v", "2025-02-20").avg12)
     @Test fun emptyWithoutRecords() = assertTrue(KFact.months(k(), "v", "2025-02-20", false).isEmpty())
@@ -58,5 +58,11 @@ class FactTest {
     @Test fun clipAtIsThreeMedians() {
         assertEquals(600L, KFact.clipAt(listOf(50, 100, 200, 300, 0, 10_000)))
         assertNull(KFact.clipAt(listOf(100, 0)))
+    }
+
+    @Test fun aPartialFirstMonthIsNotInTheAverage() {
+        val k = Kolesa(vehicles = listOf(Vehicle("v", "Тест", Kind.ICE)),
+            records = listOf(Rec("a", "v", "2026-10-25", 100_00, catId = "fuel"), Rec("b", "v", "2026-11-10", 300_00, catId = "fuel")))
+        assertEquals(300_00L, KFact.header(k, "v", "2026-12-28").avg12!!.kop)
     }
 }

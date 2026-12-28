@@ -6,7 +6,10 @@ import java.time.YearMonth
 data class KPeriod(val kind: Kind, val year: Int? = null, val from: String? = null, val to: String? = null) {
     enum class Kind { LAST12, YEAR, CUSTOM }
 
-    fun months(today: String): List<String> = when (kind) {
+    /** Its full months up to the last one before today's: a month in progress is never in an average (shown apart). */
+    fun months(today: String): List<String> = all(today).filter { it < today.take(7) }
+
+    private fun all(today: String): List<String> = when (kind) {
         Kind.LAST12 -> KLife.window(today)
         Kind.YEAR -> (1..12).map { "%d-%02d".format(year, it) }
         Kind.CUSTOM -> {

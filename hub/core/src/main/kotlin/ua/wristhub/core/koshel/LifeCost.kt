@@ -124,7 +124,7 @@ object KLife {
 
     fun summary(entries: List<Entry>, window: List<String>, today: String): Summary {
         val inWin = entries.filter { it.month in window && !it.ignored && data(it) }
-        val months = inWin.filter(::spendData).map { it.month }.distinct().size
+        val months = span(inWin, window)
         val incomeMonths = inWin.map { it.month }.distinct().size
         val spent = inWin.sumOf(::cost).coerceAtLeast(0)
         val avg = if (spent == 0L) 0 else (spent.toDouble() / months.coerceAtLeast(1)).roundToLong()
@@ -137,10 +137,16 @@ object KLife {
         return Summary(avg, thisMonth, pct, capital, incomeAvg, months, capitalIn, spent + capital - capitalIn)
     }
 
+    /** Months an average divides by: from the first month with spending data among [months] to the last — an empty month inside is zero. */
+    private fun span(inWin: List<Entry>, months: List<String>): Int {
+        val first = inWin.filter(::spendData).minOfOrNull { it.month } ?: return 0
+        return months.count { it >= first }
+    }
+
     /** Average per month over the months with any data — the same denominator everywhere, so parts add up to the whole. */
     private fun per(entries: List<Entry>, months: List<String>, only: (Entry) -> Boolean = { true }, key: (Entry) -> String): Map<String, Long> {
         val inWin = entries.filter { it.month in months && data(it) }
-        val n = inWin.filter(::spendData).map { it.month }.distinct().size.coerceAtLeast(1)
+        val n = span(inWin, months).coerceAtLeast(1)
         return net(inWin.filter(only), key).mapValues { (_, v) -> (v.toDouble() / n).roundToLong() }
     }
 

@@ -48,7 +48,9 @@ object KFact {
         val ms = months(k, vehicleId, today, false)
         val now = today.substring(0, 7)
         val thisMonth = ms.firstOrNull { it.month == now }?.total ?: zero
-        val full = ms.filter { it.month < now }.takeLast(12)
+        // Full months only: today's is in progress, and the first one counts only when its data starts on the 1st.
+        val firstDay = spending(k, vehicles(k, vehicleId).map { it.id }.toSet()).minOfOrNull { it.date }
+        val full = ms.filter { it.month < now && !(firstDay != null && it.month == firstDay.take(7) && !firstDay.endsWith("-01")) }.takeLast(12)
         val avg = full.takeIf { it.isNotEmpty() }?.let { f ->
             val t = f.fold(zero) { a, b -> val x = b.total; SumUsd(a.kop + x.kop, a.usdCents + x.usdCents, a.noRate + x.noRate) }
             SumUsd(Math.round(t.kop.toDouble() / f.size), Math.round(t.usdCents.toDouble() / f.size), t.noRate)
