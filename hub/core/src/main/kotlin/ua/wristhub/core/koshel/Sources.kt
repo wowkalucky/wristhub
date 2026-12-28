@@ -40,11 +40,17 @@ object KSources {
             AppRecord("kolesa-topup:${t.id}", "kolesa", t.date, false, t.kop, "transport.fuel", "Колеса · поповнення · ${wallets[t.walletId] ?: ""}", false,
                 pay = t.pay)
         }
-        return recs + buys + topups
+        // Selling a vehicle is capital coming back, not income.
+        val sales = k.vehicles.filter { !it.hidden }.mapNotNull { v ->
+            val d = v.soldOn ?: return@mapNotNull null
+            val sum = kop(v.soldKop ?: 0, v.soldUsdCents, d, usdKop) ?: return@mapNotNull null
+            AppRecord("kolesa-sale:${v.id}", "kolesa", d, false, sum, "transport.service", "Колеса · продаж · ${v.name}", true, inflow = true)
+        }
+        return recs + buys + topups + sales
     }
 
     fun builds(b: Builds, usdKop: (String, Long) -> Long?): List<AppRecord> {
-        val capital = b.stages.filter { it.capital }.map { it.id }.toSet()
+        val capital = b.stages.filter { it.capital || it.startup }.map { it.id }.toSet()
         val objs = b.objects.associate { it.id to it.name }
         val stageObj = b.stages.associate { it.id to it.objId }
         // A hidden object (an example, someone else's) stays out of «Кошелі».

@@ -4,7 +4,8 @@ package ua.wristhub.core.koshel
 data class AppRecord(val ref: String, val app: String, val date: String, val monthOnly: Boolean, val kop: Long,
                      val category: String, val title: String, val capital: Boolean,
                      /** «Оселі»: the ref of the month-together record this charge belongs to. */ val group: String? = null,
-                     /** «Чим оплачено»; null — not said. */ val pay: ua.wristhub.core.money.Pay? = null)
+                     /** «Чим оплачено»; null — not said. */ val pay: ua.wristhub.core.money.Pay? = null,
+                     /** Money coming in (a sale): pairs only with an inflow and is never spending. */ val inflow: Boolean = false)
 
 /**
  * The category of a bank operation: a person's correction → a learned rule for its counterparty/description → the

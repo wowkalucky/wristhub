@@ -136,4 +136,15 @@ class PairsTest {
         val p = KPairs.pair(k, listOf(r), today)
         assertEquals("kolesa:r", p.byOp.getValue("o").ref); assertTrue(p.cash.isEmpty())
     }
+
+    @Test fun inflowRecordPairsOnlyWithAnInflow() {
+        val r = rec("kolesa-sale:v", "2026-06-10", 300_000_00).copy(inflow = true, capital = true)
+        val p = KPairs.pair(Koshel(ops = listOf(op("out", "2026-06-10", -300_000_00), op("in", "2026-06-11", 300_000_00))), listOf(r), today)
+        assertEquals(setOf("in"), p.byOp.keys); assertTrue(p.unpaired.isEmpty())
+    }
+
+    @Test fun unpairedInflowIsNeverSpending() {
+        val r = rec("kolesa-sale:v", "2026-06-10", 300_000_00).copy(inflow = true, capital = true)
+        assertTrue(KPairs.pair(Koshel(), listOf(r), today).unpaired.isEmpty())
+    }
 }

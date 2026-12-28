@@ -106,4 +106,18 @@ class SourcesTest {
         val rs = KSources.kolesa(k, noUsd).associateBy { it.ref }
         assertEquals(null, rs.getValue("kolesa-topup:h").pay); assertEquals(ua.wristhub.core.money.Pay.CARD, rs.getValue("kolesa-topup:b").pay)
     }
+
+    @Test fun startupStageIsCapital() {
+        val b = Builds(objects = listOf(Obj("o", "Тест")), categories = listOf(Category("work", "Робота")),
+            stages = listOf(Stage("s1", "o", "Перший ремонт", startup = true), Stage("s2", "o", "Пізніше")),
+            expenses = listOf(Expense("e1", "2026-02-01", 100_00, catId = "work", stageId = "s1"), Expense("e2", "2026-08-01", 100_00, catId = "work", stageId = "s2")))
+        val rs = KSources.builds(b, noUsd).associateBy { it.ref }
+        assertTrue(rs.getValue("builds:e1").capital); assertTrue(!rs.getValue("builds:e2").capital)
+    }
+
+    @Test fun carSaleIsACapitalInflowRecord() {
+        val k = Kolesa(vehicles = listOf(Vehicle("v", "Тест-авто", Kind.ICE, soldOn = "2026-06-10", soldKop = 300_000_00)))
+        val s = KSources.kolesa(k, noUsd).single { it.ref == "kolesa-sale:v" }
+        assertTrue(s.inflow && s.capital); assertEquals(300_000_00L, s.kop); assertEquals("2026-06-10", s.date)
+    }
 }

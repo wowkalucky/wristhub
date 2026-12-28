@@ -16,9 +16,9 @@ data class Pairing(val byOp: Map<String, AppRecord>, val unpaired: List<AppRecor
  */
 object KPairs {
     private fun close(op: BankOp, r: AppRecord): Boolean {
-        if (op.kop >= 0) return false
+        if ((op.kop > 0) != r.inflow || op.kop == 0L) return false
         val tol = minOf(Math.round(r.kop * 0.01), 2000L)
-        if (Math.abs(-op.kop - r.kop) > tol) return false
+        if (Math.abs(Math.abs(op.kop) - r.kop) > tol) return false
         val d = LocalDate.parse(op.date)
         return if (r.monthOnly) {
             val m = YearMonth.parse(r.date.take(7))
@@ -74,7 +74,7 @@ object KPairs {
             r.ref !in usedRefs && r.ref !in inDoubt && !isGroup(r) && r.group !in pairedGroups && r.group !in inDoubt &&
                 (if (r.monthOnly) t.isAfter(YearMonth.parse(r.date.take(7)).plusMonths(1).atEndOfMonth()) else ChronoUnit.DAYS.between(LocalDate.parse(r.date), t) > 7)
         }
-        val (missing, counted) = unpaired.partition { it.pay == ua.wristhub.core.money.Pay.CARD }
+        val (missing, counted) = unpaired.filter { !it.inflow }.partition { it.pay == ua.wristhub.core.money.Pay.CARD }
         return Pairing(byOp, counted, doubtful.filter { !isGroup(it.first) || it.second.isNotEmpty() }, missing, cash)
     }
 
