@@ -49,7 +49,7 @@ class KoshelIncomeActivity : Activity() {
             addView(ui.label(Fmt.uah(s.incomeAvg) + " на місяць", 22f, ui.ok, bold = true))
             if (KoshPeriod.hasNow(period, t)) addView(ui.label("Цей місяць досі: ${Fmt.uah(cur)}", 14f))
         }
-        val years = KIncome.byYear(entries, null)
+        val years = KIncome.byYear(entries, null, t)
         if (years.size >= 2) card("За роками") {
             years.forEach { y -> addView(ui.label("${y.year}  ${Fmt.uah(y.total)}  ·  ≈ ${Fmt.uah(y.avg)}/міс · ${y.months} міс", 14.5f).apply { setPadding(0, ui.dp(4), 0, ui.dp(4)) }) }
         }

@@ -82,7 +82,7 @@ object KursyJob {
         (Lab.on(ctx, "remonty") && ua.wristhub.core.builds.Dual.on(BuildsStore(ctx, readOnly = true).load())) ||
         (Lab.on(ctx, "kolesa") && ua.wristhub.core.kolesa.KDual.on(KolesaStore(ctx).load())) ||
         // «Кошелі» need НБУ for dollar operations and statements, and dollars of the apps' records — whatever is switched on.
-        (Lab.on(ctx, "koshel") && KoshelStore(ctx).load().let { ua.wristhub.core.koshel.KDualK.on(it) || ua.wristhub.core.koshel.KFx.dates(it).isNotEmpty() })
+        (Lab.on(ctx, "koshel") && KoshelStore(ctx).needsRates())
 
     fun run(ctx: Context): Boolean = synchronized(lock) {
         if (!wanted(ctx)) return false

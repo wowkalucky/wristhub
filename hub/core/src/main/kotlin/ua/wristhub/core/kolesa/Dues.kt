@@ -47,7 +47,7 @@ object Dues {
     fun next(k: Kolesa, op: Op, today: String, horizon: String): List<String> {
         val due = of(k, op, today)
         // Overdue by km with no speed to date it: still due — today, as everywhere else.
-        val first = due.date ?: if (due.state == DueState.OVERDUE) today else return emptyList()
+        val first = if (due.state == DueState.OVERDUE) today else due.date ?: return emptyList()
         val out = mutableListOf(maxOf(first, today))
         if (!op.repeats) return out.filter { it <= horizon }
         val s = Mileage.speed(k, op.vehicleId, today)?.takeIf { it > 0 }
@@ -60,7 +60,7 @@ object Dues {
         }
         while (true) {
             val prev = LocalDate.parse(out.last())
-            val steps = listOfNotNull(op.everyMonths?.let { monthStep(prev, it.toLong()) },
+            val steps = listOfNotNull(op.everyMonths?.takeIf { it > 0 }?.let { monthStep(prev, it.toLong()) },
                 op.everyKm?.let { km -> s?.let { prev.plusDays(ceil(km / it).toLong()) } })
             val n = steps.minOrNull()?.toString() ?: break
             if (n > horizon) break

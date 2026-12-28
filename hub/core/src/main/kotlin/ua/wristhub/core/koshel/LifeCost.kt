@@ -125,7 +125,7 @@ object KLife {
     fun summary(entries: List<Entry>, window: List<String>, today: String): Summary {
         val inWin = entries.filter { it.month in window && !it.ignored && data(it) }
         val months = span(inWin, window)
-        val incomeMonths = inWin.map { it.month }.distinct().size
+        val incomeMonths = inWin.minOfOrNull { it.month }?.let { f -> window.count { it >= f } } ?: 0
         val spent = inWin.sumOf(::cost).coerceAtLeast(0)
         val avg = if (spent == 0L) 0 else (spent.toDouble() / months.coerceAtLeast(1)).roundToLong()
         val cur = today.take(7)
@@ -176,9 +176,11 @@ object KLife {
     fun years(entries: List<Entry>): List<Int> = entries.filter(::spendData).map { it.month.take(4).toInt() }.distinct().sortedDescending()
 
     /** Spending of what [only] keeps, year by year (newest first); the average is over the year's months with any data. */
-    fun byYear(entries: List<Entry>, only: (Entry) -> Boolean): List<YearRow> = years(entries).mapNotNull { y ->
-        val inYear = entries.filter { it.month.startsWith("$y") && data(it) && !it.ignored }
-        val months = inYear.filter(::spendData).map { it.month }.distinct().size
+    fun byYear(entries: List<Entry>, today: String? = null, only: (Entry) -> Boolean): List<YearRow> = years(entries).mapNotNull { y ->
+        // Full months only (today's is in progress), counted like every average: from the first with data, empty ones zero.
+        val ms = (1..12).map { "%d-%02d".format(y, it) }.filter { today == null || it < today.take(7) }
+        val inYear = entries.filter { it.month in ms && data(it) && !it.ignored }
+        val months = span(inYear, ms)
         val total = inYear.filter(only).sumOf(::cost).coerceAtLeast(0)
         if (total == 0L) null else YearRow(y, total, months, if (months == 0) 0 else Math.round(total.toDouble() / months))
     }

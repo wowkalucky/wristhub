@@ -29,8 +29,9 @@ class PeriodTest {
         val food = KLife.byYear(e) { it.group == "food" }
         assertEquals(listOf(2025, 2024), food.map { it.year })
         val y24 = food.first { it.year == 2024 }
-        assertEquals(400_000L, y24.total); assertEquals(2, y24.months); assertEquals(200_000L, y24.avg)
-        assertEquals(50_000L, food.first { it.year == 2025 }.total); assertEquals(3, food.first { it.year == 2025 }.months)   // months with any data
+        // From the year's first month with data to its end: March..December 2024.
+        assertEquals(400_000L, y24.total); assertEquals(10, y24.months); assertEquals(40_000L, y24.avg)
+        assertEquals(50_000L, food.first { it.year == 2025 }.total); assertEquals(12, food.first { it.year == 2025 }.months)
     }
 
     @Test fun topTitlesInPeriod() {
@@ -60,5 +61,11 @@ class PeriodTest {
         val k = Koshel(ops = listOf(op("2026-09-03", -30_000), op("2026-11-03", -30_000)))
         val s = KLife.summary(KLife.entries(k, emptyList(), today), KLife.window(today), today)
         assertEquals(20_000L, s.avg)
+    }
+
+    @Test fun yearRowsUseFullMonthsAndTheSameSpan() {
+        val k = Koshel(ops = listOf(op("2026-09-03", -30_000), op("2026-11-03", -30_000), op("2026-12-03", -90_000)))
+        val row = KLife.byYear(KLife.entries(k, emptyList(), today), today) { it.group == "food" }.single()
+        assertEquals(60_000L, row.total); assertEquals(3, row.months); assertEquals(20_000L, row.avg)
     }
 }

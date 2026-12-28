@@ -68,4 +68,11 @@ class FactTest {
             records = listOf(Rec("a", "v", "2026-10-25", 100_00, catId = "fuel"), Rec("b", "v", "2026-11-10", 300_00, catId = "fuel")))
         assertEquals(300_00L, KFact.header(k, "v", "2026-12-28").avg12!!.kop)
     }
+
+    @Test fun aSoldVehiclesPurchaseIsNotInAllsCapital() {
+        val sold = Vehicle("s", "Седан", Kind.ICE, boughtOn = "2025-01-10", buyKop = 100_000_00, soldOn = "2025-03-01")
+        val kk = Kolesa(vehicles = listOf(car, sold), rates = rates, records = listOf(Rec("x", "s", "2025-02-04", 900_00, catId = "fuel")))
+        assertEquals(20_000_00L * 40, KFact.months(kk, null, "2025-03-20", true).sumOf { it.capital.kop }) // only the car still owned
+        assertEquals(100_000_00L, KFact.months(kk, "s", "2025-03-20", true).sumOf { it.capital.kop })
+    }
 }

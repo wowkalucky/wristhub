@@ -55,7 +55,7 @@ class KoshelGroupActivity : Activity() {
         if (cats.isNotEmpty()) card("Категорії · на місяць") {
             cats.entries.sortedByDescending { it.value }.forEach { (c, v) -> addView(ui.label("${KCats.byId(c)?.name ?: c}  ${Fmt.uah(v)}", 14.5f).apply { setPadding(0, ui.dp(4), 0, ui.dp(4)) }) }
         }
-        val years = KLife.byYear(all) { it.group == group }
+        val years = KLife.byYear(all, t) { it.group == group }
         if (years.size >= 2 || (years.size == 1 && period.kind != ua.wristhub.core.koshel.KPeriod.Kind.YEAR)) card("За роками") {
             years.forEach { y ->
                 addView(ui.label("${y.year}  ${Fmt.uah(y.total)}  ·  ≈ ${Fmt.uah(y.avg)}/міс · ${y.months} міс", 14.5f, bold = true).apply { setPadding(0, ui.dp(6), 0, 0) })

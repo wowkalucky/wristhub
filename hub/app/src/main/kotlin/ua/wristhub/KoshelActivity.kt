@@ -194,7 +194,7 @@ class KoshelActivity : Activity() {
         // Fresh ones within their week: waiting for the bank, said so rather than hidden.
         pairing.pending.sortedByDescending { it.date }.takeIf { it.isNotEmpty() }?.let { p ->
             card("Очікують пари · ${p.size}") {
-                addView(ui.label("Свіжі записи застосунків: банк ще не показав їхньої операції. Після тижня без пари — у витратах (або сигнал для картки).", 12.5f, ui.muted))
+                addView(ui.label("Свіжі записи застосунків: банк ще не показав їхньої операції. Без пари після свого вікна (тиждень; місячні — до кінця наступного місяця) — у витратах, а карткові — сигналом.", 12.5f, ui.muted))
                 p.take(5).forEach { r -> addView(ui.label("${Fmt.dmy(r.date)} · ${r.title} · ${Fmt.uah(r.kop)}", 13f).apply { setPadding(0, ui.dp(4), 0, 0); setOnClickListener { PlanLinks.open(this@KoshelActivity, r.ref) } }) }
             }
         }

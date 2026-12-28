@@ -73,7 +73,7 @@ class KoshelSourceActivity : Activity() {
             if (st.bankTaxMonths > 0) addView(ui.label("Податки є і у виписках, і в банку (${st.bankTaxMonths} міс) — якщо це той самий податок, він рахується двічі: познач банківську операцію «не враховувати».", 12.5f, ui.warn))
             if (src.payers.isEmpty()) addView(ui.label("Платників не задано — надходження джерела рахуються доходом удруге. ⚙ → «Джерела доходу».", 12.5f, ui.warn))
         }
-        val years = KIncome.byYear(all, sourceId)
+        val years = KIncome.byYear(all, sourceId, t)
         if (years.size >= 2) card("За роками") {
             years.forEach { y -> addView(line("${y.year}  ${Fmt.uah(y.total)}  ·  ≈ ${Fmt.uah(y.avg)}/міс")) }
         }

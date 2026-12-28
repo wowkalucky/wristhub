@@ -18,9 +18,9 @@ object KFact {
     /** [vehicleId] null — every vehicle not hidden (a sold one for its months of ownership); an id — that vehicle. */
     private fun vehicles(k: Kolesa, vehicleId: String?) = k.vehicles.filter { if (vehicleId == null) !it.hidden else it.id == vehicleId }
 
-    /** Spending while owned: a record after the sale is not the vehicle's cost (same rule as «Кошелі»). */
-    private fun spending(k: Kolesa, ids: Set<String>): List<Rec> {
-        val sold = k.vehicles.filter { it.id in ids && it.soldOn != null }.associate { it.id to it.soldOn!! }
+    /** Spending; across all vehicles a sold one counts only while owned (same rule as «Кошелі»), one vehicle shows all its records. */
+    private fun spending(k: Kolesa, ids: Set<String>, all: Boolean = ids.size != 1): List<Rec> {
+        val sold = if (!all) emptyMap() else k.vehicles.filter { it.id in ids && it.soldOn != null }.associate { it.id to it.soldOn!! }
         return k.records.filter { it.vehicleId in ids && it.catId !in notSpending && sold[it.vehicleId]?.let { s -> it.date <= s } ?: true }
     }
 
@@ -28,9 +28,11 @@ object KFact {
     fun months(k: Kolesa, vehicleId: String?, today: String, withCapital: Boolean): List<FactMonth> {
         val vs = vehicles(k, vehicleId); val ids = vs.map { it.id }.toSet()
         val group = k.categories.associate { it.id to it.group }
-        val spend = spending(k, ids)
-        val buys = if (withCapital) k.records.filter { it.vehicleId in ids && it.catId == "buy" } else emptyList()
-        val purchases = if (withCapital) vs.mapNotNull { v -> v.boughtOn?.takeIf { v.buyKop != null || v.buyUsdCents != null }?.let { it to Metrics.pair(k, it, v.buyKop, v.buyUsdCents) } } else emptyList()
+        val spend = spending(k, ids, vehicleId == null)
+        // Capital of all vehicles is the base still owned: a sold one's purchase came back with its sale.
+        val capIds = if (vehicleId == null) vs.filter { !it.sold }.map { it.id }.toSet() else ids
+        val buys = if (withCapital) k.records.filter { it.vehicleId in capIds && it.catId == "buy" } else emptyList()
+        val purchases = if (withCapital) vs.filter { it.id in capIds }.mapNotNull { v -> v.boughtOn?.takeIf { v.buyKop != null || v.buyUsdCents != null }?.let { it to Metrics.pair(k, it, v.buyKop, v.buyUsdCents) } } else emptyList()
         val first = (spend.map { it.date } + buys.map { it.date } + purchases.map { it.first }).minOrNull() ?: return emptyList()
         val end = YearMonth.parse(today.substring(0, 7))
         var m = YearMonth.parse(first.substring(0, 7))
@@ -53,7 +55,7 @@ object KFact {
         val now = today.substring(0, 7)
         val thisMonth = ms.firstOrNull { it.month == now }?.total ?: zero
         // Full months only: today's is in progress, and the first one counts only when its data starts on the 1st.
-        val firstDay = spending(k, vehicles(k, vehicleId).map { it.id }.toSet()).minOfOrNull { it.date }
+        val firstDay = spending(k, vehicles(k, vehicleId).map { it.id }.toSet(), vehicleId == null).minOfOrNull { it.date }
         val full = ms.filter { it.month < now && !(firstDay != null && it.month == firstDay.take(7) && !firstDay.endsWith("-01")) }.takeLast(12)
         val avg = full.takeIf { it.isNotEmpty() }?.let { f ->
             val t = f.fold(zero) { a, b -> val x = b.total; SumUsd(a.kop + x.kop, a.usdCents + x.usdCents, a.noRate + x.noRate) }

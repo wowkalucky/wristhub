@@ -42,5 +42,5 @@ object MoneyInput {
     }
 
     /** «12 345» — whole hryvnias (or dollars) with a space between thousands, rounded — never cut: 99,99 is 100. */
-    fun uah(kop: Long): String = "%,d".format(Math.round(kop / 100.0)).replace(',', ' ')
+    fun uah(kop: Long): String = "%,d".format(Math.round(Math.abs(kop) / 100.0) * java.lang.Long.signum(kop)).replace(',', ' ')
 }

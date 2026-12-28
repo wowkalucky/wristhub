@@ -68,8 +68,10 @@ object KForecast {
         val ids = vs.map { it.id }.toSet()
         val fact = HashMap<String, Long>(); val ops = HashMap<String, Long>(); val unknown = HashMap<String, Int>()
         val use = HashMap<String, Long>(); val deals = HashMap<String, Long>()
-        val factIds = if (vehicleId == null) ids else setOf(vehicleId)
-        k.records.filter { it.vehicleId in factIds && it.catId !in setOf("buy", "sell") }.forEach { fact.merge(it.date.substring(0, 7), it.kop, Long::plus) }
+        // Past months are fact: across all vehicles the same as «Колеса» fact — sold ones while owned, hidden ones never.
+        val soldOn = k.vehicles.filter { it.soldOn != null }.associate { it.id to it.soldOn!! }
+        val factIds = if (vehicleId == null) k.vehicles.filter { !it.hidden }.map { it.id }.toSet() else setOf(vehicleId)
+        k.records.filter { it.vehicleId in factIds && it.catId !in setOf("buy", "sell") && (vehicleId != null || soldOn[it.vehicleId]?.let { s -> it.date <= s } ?: true) }.forEach { fact.merge(it.date.substring(0, 7), it.kop, Long::plus) }
         k.ops.filter { it.on && it.vehicleId in ids }.forEach { op ->
             val v = opKop(k, op)
             Dues.next(k, op, today, horizon).forEach { d -> val m = d.substring(0, 7); if (v == null) unknown.merge(m, 1, Int::plus) else ops.merge(m, v, Long::plus) }
