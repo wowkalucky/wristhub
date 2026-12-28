@@ -21,7 +21,11 @@ sealed class Soon {
 /** A day of the expected quarter: the sum due, operations with unknown sums, whether something overdue lands here. */
 data class DayLoad(val kop: Long, val unknown: Int, val overdue: Boolean)
 /** The next 90 days: [days] by date, [start] — Monday of today's week (the heatmap's first column). */
-data class Quarter(val sumKop: Long, val events: Int, val unknown: Int, val undated: Int, val days: Map<String, DayLoad>, val nearest: List<Soon>, val start: String)
+/** [nearest] are the next three whatever their date; [beyond] says which of them lie past [end] (the 90 days). */
+data class Quarter(val sumKop: Long, val events: Int, val unknown: Int, val undated: Int, val days: Map<String, DayLoad>, val nearest: List<Soon>, val start: String,
+                   val end: String = "") {
+    fun beyond(s: Soon): Boolean = s.date != null && s.date!! > end && !(s is Soon.OpDue && s.due.state == DueState.OVERDUE)
+}
 
 object KForecast {
     private val usage = setOf("fuel", "charge")
@@ -126,7 +130,7 @@ object KForecast {
             add(maxOf(d, today), v, d < today); events++
         }
         val start = LocalDate.parse(today).with(java.time.DayOfWeek.MONDAY).toString()
-        return Quarter(window(k, vehicleId, today, 90), events, unknown, undated, days, soon(k, vehicleId, today).take(3), start)
+        return Quarter(window(k, vehicleId, today, 90), events, unknown, undated, days, soon(k, vehicleId, today).take(3), start, end)
     }
 
     /** The expected half of [months]: today's month and later, no fact. */

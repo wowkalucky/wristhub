@@ -55,11 +55,12 @@ object KFmt {
     fun perKm(k: Kolesa, kop: Long, usd: Double?, noRate: Int = 0): String =
         if (!k.inUsd) dec(kop / 100.0, 2) + " ₴" else usd?.let { "$" + dec(it, 3) + if (noRate > 0) "*" else "" } ?: "$ —"
     /** A chart value: thousands of ₴, or plain $ (expected ₴ converted at today's rate). */
-    fun chart(k: Kolesa, s: ua.wristhub.core.kolesa.SumUsd): Float = if (k.inUsd) s.usdCents / 100f else s.kop / 100_000f
+    // Charts in whole units of either currency — the axis reads «69k» for ₴ just as «1,5k» for $.
+    fun chart(k: Kolesa, s: ua.wristhub.core.kolesa.SumUsd): Float = if (k.inUsd) s.usdCents / 100f else s.kop / 100f
     /** [minor] in the main currency's minor units (kopecks or cents) as a chart value. */
-    fun chartMinor(k: Kolesa, minor: Long): Float = if (k.inUsd) minor / 100f else minor / 100_000f
-    fun chartKop(k: Kolesa, kop: Long, today: String): Float = if (!k.inUsd) kop / 100_000f else rate(k, today)?.let { RateBook.cents(kop, it) / 100f } ?: 0f
-    fun unit(k: Kolesa) = if (k.inUsd) "$" else "тис. ₴"
+    fun chartMinor(k: Kolesa, minor: Long): Float = minor / 100f
+    fun chartKop(k: Kolesa, kop: Long, today: String): Float = if (!k.inUsd) kop / 100f else rate(k, today)?.let { RateBook.cents(kop, it) / 100f } ?: 0f
+    fun unit(k: Kolesa) = if (k.inUsd) "$" else "₴"
 
     val kindName = mapOf(Kind.ICE to "ДВЗ", Kind.EV to "Електро", Kind.HYBRID to "Гібрид", Kind.MOTO to "Мото")
     val fuelName = mapOf(Fuel.PETROL to "Бензин", Fuel.DIESEL to "Дизель", Fuel.GAS to "Газ")
@@ -135,6 +136,15 @@ object KForms {
         // One currency at a time — dollars are rare; a record typed in $ opens in $.
         var usdMode = rec?.usdCents != null
         val box = box(a, ui)
+
+        // A saved record can go to another vehicle (put on the wrong one by mistake).
+        val owners = k.vehicles.filter { !it.hidden && (!it.sold || it.id == vehicleId) }
+        var owner = vehicleId
+        if (rec != null && owners.size > 1) BuildsForms.wide(ui, box).apply {
+            fun paint() { text = "Авто: ${owners.firstOrNull { it.id == owner }?.name ?: ""} ▾" + if (owner != vehicleId) " — перенесеться" else "" }
+            paint()
+            setOnClickListener { dlg(a).setTitle("На яке авто").setItems(owners.map { it.name }.toTypedArray()) { _, i -> owner = owners[i].id; paint() }.showStyled() }
+        }
 
         // Sum with the ₴ / $ switch beside it.
         val sumRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isBaselineAligned = false; setPadding(0, ui.dp(6), 0, 0) }
@@ -282,7 +292,9 @@ object KForms {
             if (w != null && !warned) { warned = true; toast(a, "Пробіг $w — збережи ще раз, якщо так і є"); return@setOnClickListener }
             val q = num(qty.text.toString())?.takeIf { fuelRow.visibility == View.VISIBLE && it > 0 }
             val nr = Rec(rec?.id ?: newId(), vehicleId, date, am.kop, am.usdCents, cat, kmV, q, place.text.toString().trim(), note.text.toString().trim(), deal, rec?.opId)
-            store.update { cur -> if (opId != null) KOps.done(cur, opId, nr) else KOps.saveRecord(cur, nr.copy(opPrevDate = rec?.opPrevDate, opPrevKm = rec?.opPrevKm)) }
+            store.update { cur -> (if (opId != null) KOps.done(cur, opId, nr) else KOps.saveRecord(cur, nr.copy(opPrevDate = rec?.opPrevDate, opPrevKm = rec?.opPrevKm)))
+                .let { x -> if (owner != vehicleId) KOps.moveRecordTo(x, nr.id, owner) else x } }
+            if (owner != vehicleId) toast(a, "Перенесено на ${owners.firstOrNull { it.id == owner }?.name ?: ""}")
             saved(nr); d.dismiss(); done()
         }
     }
