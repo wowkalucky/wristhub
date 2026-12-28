@@ -108,10 +108,10 @@ class KoshelActivity : Activity() {
         body.addView(HubTour.mark(KoshPeriod.bar(this, ui, store, KLife.years(entries), entries.map { it.month }) { show() }, "period"))
         val usd = KoshelUsd.on(k)
         card("Ціна життя", "life") {
-            addView(ui.label("${KoshPeriod.label(period)} · середнє за ${s.months} міс з даними", 12.5f, ui.muted))
+            addView(ui.label("${KoshPeriod.label(period)} · середнє за ${s.months} повних міс", 12.5f, ui.muted))
             addView(row({ tile(it, "На місяць", Fmt.uah(s.avg), if (usd) KoshelUsd.of(this@KoshelActivity, s.avg) else null, ui.accent) },
                 { if (KoshPeriod.hasNow(period, t)) tile(it, "Цей місяць досі", Fmt.uah(s.thisMonth), s.vsAvgPct?.let { p -> (if (p >= 0) "+" else "−") + Math.abs(p) + " % до середнього" })
-                  else tile(it, "Усього за період", Fmt.uah(s.avg * s.months), "${s.months} міс з даними") }))
+                  else tile(it, "Усього за період", Fmt.uah(s.avg * s.months), "за ${s.months} повних міс") }))
             val nextMonth = java.time.YearMonth.parse(t.take(7)).plusMonths(1).toString()
             // Plans and the apps' expectations together; the split says where it comes from.
             fun appSum(m: String, app: String) = appsExpected.filter { it.month == m && it.app == app }.sumOf { it.kop ?: 0 }
