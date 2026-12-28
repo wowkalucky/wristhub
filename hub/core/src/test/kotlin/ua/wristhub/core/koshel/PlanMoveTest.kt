@@ -76,7 +76,9 @@ class PlanMoveTest {
         val last = PlanMove.lastDue(kk, rent, today)
         assertEquals("2026-12-05", last?.date); assertNotNull(last?.paidBy)
         val oo = PlanMove.toOseli(Oseli(homes = listOf(Home("h", "Дім", ua.wristhub.core.oseli.Kind.FLAT))), rent, "h", "t", last)
-        assertEquals(listOf("2026-12" to 150000L), oo.charges.map { it.month to it.kop }, "this month's paid due becomes its charge")
+        assertEquals(listOf("2026-12" to 150000L), oo.charges.map { it.month to it.kop }, "this month's paid due becomes its fact")
+        val f = oo.charges.single(); assertEquals("2026-12-05", f.date); assertEquals(last!!.paidBy, f.opId)
+        assertEquals(listOf(Link(last.paidBy!!, "oseli:t-paid", true)), PlanMove.linkPaid(kk, last, "t").links)
         val car = PlanMove.toKolesa(Kolesa(vehicles = listOf(Vehicle("v", "Авто", Kind.ICE))), rent, "v", "n", today, last).ops.single()
         assertEquals("2026-12-05", car.lastDate, "paid on the 5th: next one in January")
     }

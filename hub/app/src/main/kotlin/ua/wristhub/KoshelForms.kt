@@ -254,14 +254,15 @@ object KoshForms {
                 val last = ua.wristhub.core.koshel.PlanMove.lastDue(store.load(), plan, today)
                 ua.wristhub.core.koshel.PlanMove.refusal(plan, target, last)?.let { why -> android.widget.Toast.makeText(a, why, android.widget.Toast.LENGTH_LONG).show(); return@setOnClickListener }
                 val where = home.id!!
+                var newType: String? = null
                 // Into the app first: if that write fails, the plan stays in «Кошелі» — never lost, never in both.
                 val ok = when (target) {
                     ua.wristhub.core.koshel.PlanMove.App.KOLESA -> KolesaStore(a).update { ua.wristhub.core.koshel.PlanMove.toKolesa(it, plan, where, id(), today, last) }
-                    ua.wristhub.core.koshel.PlanMove.App.OSELI -> OseliStore(a).update { ua.wristhub.core.koshel.PlanMove.toOseli(it, plan, where, id(), last) }
+                    ua.wristhub.core.koshel.PlanMove.App.OSELI -> { newType = id(); OseliStore(a).update { ua.wristhub.core.koshel.PlanMove.toOseli(it, plan, where, newType!!, last) } }
                     ua.wristhub.core.koshel.PlanMove.App.BUILDS -> BuildsStore(a).update { ua.wristhub.core.koshel.PlanMove.toBuilds(it, plan, where, id()) }
                 }
                 if (!ok) { android.widget.Toast.makeText(a, "Не вдалося записати в застосунок — план лишився в «Кошелях»", android.widget.Toast.LENGTH_LONG).show(); return@setOnClickListener }
-                store.update { ua.wristhub.core.koshel.PlanMove.drop(it, plan.id) }
+                store.update { ua.wristhub.core.koshel.PlanMove.drop(it, plan.id).let { x -> newType?.let { t -> ua.wristhub.core.koshel.PlanMove.linkPaid(x, last, t) } ?: x } }
                 android.widget.Toast.makeText(a, "Тепер живе в «${home.name.substringBefore(" · ")}»", android.widget.Toast.LENGTH_LONG).show()
                 d.dismiss(); done(); return@setOnClickListener
             }

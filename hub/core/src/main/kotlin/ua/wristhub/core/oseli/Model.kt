@@ -22,6 +22,8 @@ data class Oseli(
     val payDay: Int = 20,
     /** When old charges were turned into facts (once); null — not yet. */
     val factsOn: String? = null,
+    /** «Кошелі» operations the owner said are not about a home: left out of «З Кошелів». */
+    val skipOps: Set<String> = emptySet(),
 )
 
 /** How a type's future is expected: by a planned sum, from the history of facts, or not at all. */

@@ -85,14 +85,21 @@ object PlanMove {
         return k.copy(ops = k.ops + op)
     }
 
-    /** A paid latest due becomes the type's charge for its month, so it isn't expected again. */
+    /** A paid latest due becomes the type's fact (the operation that paid it), so it isn't expected again. */
     fun toOseli(o: Oseli, p: Plan, homeId: String, id: String, last: KPlans.Due? = null): Oseli {
         val yearly = p.kind == PlanKind.EVERY_N
         val d = p.date?.let { LocalDate.parse(it) }
         val t = CType(id, homeId, p.title, rateKop = Math.abs(p.kop),
             payDay = if (yearly) d?.dayOfMonth else (p.day ?: 1), yearMonth = if (yearly) d?.monthValue else null)
-        val paid = last?.takeIf { it.paidBy != null }?.let { ua.wristhub.core.oseli.Charge("$id-paid", id, it.date.substring(0, 7), Math.abs(p.kop), note = "з «Кошелів»") }
+        val paid = last?.takeIf { it.paidBy != null }?.let { ua.wristhub.core.oseli.Charge("$id-paid", id, it.date.substring(0, 7), Math.abs(p.kop), note = "з «Кошелів»",
+            date = it.date, opId = it.paidBy, pay = ua.wristhub.core.money.Pay.CARD) }
         return o.copy(types = o.types + t, charges = o.charges + listOfNotNull(paid))
+    }
+
+    /** The operation that paid the moved due is now that fact's — linked, so «Кошелі» counts it once. */
+    fun linkPaid(k: Koshel, last: KPlans.Due?, typeId: String): Koshel {
+        val op = last?.paidBy ?: return k
+        return k.copy(links = k.links.filter { it.opId != op } + Link(op, "oseli:$typeId-paid", true))
     }
 
     fun toBuilds(r: Builds, p: Plan, objId: String, id: String): Builds {

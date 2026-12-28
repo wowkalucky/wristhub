@@ -77,6 +77,22 @@ object KSources {
         return facts + capital
     }
 
+    /** The old records of charges (by month, with «разом за місяць» groups) — only to find what paid them once. */
+    fun oseliLegacy(o: Oseli): List<AppRecord> {
+        val hiddenHomes = o.homes.filter { it.hidden }.map { it.id }.toSet()
+        val types = o.types.filter { it.sign == Sign.EXPENSE && it.homeId !in hiddenHomes }.associateBy { it.id }
+        val cs = o.charges.filter { !it.isFact && it.typeId in types && it.kop > 0 }
+        val groups = cs.groupBy { types.getValue(it.typeId).homeId to it.month }.filterValues { it.size >= 2 }
+        fun gref(home: String, month: String) = "oseli-month:$home:$month"
+        val single = cs.map { c ->
+            val t = types.getValue(c.typeId)
+            AppRecord("oseli:${c.id}", "oseli", "${c.month}-01", true, c.kop, chargeCat(t.name), t.name, false,
+                gref(t.homeId, c.month).takeIf { (t.homeId to c.month) in groups })
+        }
+        val together = groups.map { (key, list) -> AppRecord(gref(key.first, key.second), "oseli", "${key.second}-01", true, list.sumOf { it.kop }, "home.utilities", "разом", false) }
+        return single + together
+    }
+
     internal fun chargeCat(name: String): String {
         val n = name.lowercase()
         return when { "податок" in n || "земл" in n -> "tax.all"; "оренда" in n -> "home.rent"; else -> "home.utilities" }
