@@ -5,56 +5,42 @@ import kotlin.math.roundToLong
 
 data class Expected(val typeId: String, val month: String, val kop: Long, val why: String)
 
-/** Expected costs of a home for the months after [from]; always «≈» — [Expected.why] says what each rests on. */
+/**
+ * Expected money of a home for the months after [from]; always «≈». A type is expected by its plan («Запланувати»: the
+ * rate, monthly or in its month once a year) or from its facts («Екстраполювати»: the same month a year ago once there
+ * is a year of history, else the average of the last 3 months with facts; once a year — as last year).
+ */
 object OForecast {
     private fun shift(m: String, n: Long) = YearMonth.parse(m).plusMonths(n).toString()
 
-    /** [price]: the unit price (day, night) for a type in a month («Тарифи»); without it the last known price of the type. */
-    fun next(o: Oseli, homeId: String, from: String, n: Int = 3, price: (CType, String) -> Pair<Long, Long?>?): List<Expected> {
+    /** What the type's expectation rests on when the owner hasn't said. */
+    fun mode(o: Oseli, t: CType): Expect = t.expect ?: when {
+        t.irregular && t.yearMonth == null -> Expect.NONE
+        t.rateKop != null && o.charges.none { it.typeId == t.id && it.isFact } -> Expect.PLAN
+        else -> Expect.EXTRAPOLATE
+    }
+
+    fun next(o: Oseli, homeId: String, from: String, n: Int = 3): List<Expected> {
         val home = o.homes.firstOrNull { it.id == homeId } ?: return emptyList()
+        val counted = OFacts.counted(o)
         val out = mutableListOf<Expected>()
         for (t in o.types.filter { it.homeId == homeId && !it.hidden }) {
-            val mine = o.charges.filter { it.typeId == t.id && it.month <= from }.sortedBy { it.month }
-            // A type with only a rate (a plan moved in from «Кошелі») is expected at that rate.
-            if (mine.isEmpty() && (t.rateKop == null || t.basis != Basis.FIXED || (t.irregular && t.yearMonth == null))) continue
             val sign = if (t.sign == Sign.INCOME) -1 else 1
-            val perMonth = mine.groupBy { it.month }
-            val lastPrice = mine.lastOrNull { it.priceKop != null }?.priceKop
-            val lastNight = mine.lastOrNull { it.priceNightKop != null }?.priceNightKop
+            val per = counted.filter { it.typeId == t.id && it.month <= from }.groupBy { it.month }.mapValues { (_, l) -> l.sumOf { it.kop } }
+            val mode = mode(o, t)
             for (i in 1..n) {
                 val m = shift(from, i.toLong())
-                val e: Pair<Long, String>? = when {
-                    t.yearMonth != null -> if (YearMonth.parse(m).monthValue != t.yearMonth) null else {
-                        val year = (0L..11L).map { shift(from, -it) }.toSet()
-                        mine.filter { it.month in year }.takeIf { it.isNotEmpty() }?.let { it.sumOf { c -> c.kop } to "як торік" }
-                            ?: t.rateKop?.let { it to "за ставкою" }
+                if (t.yearMonth != null && YearMonth.parse(m).monthValue != t.yearMonth) continue
+                val e: Pair<Long, String>? = when (mode) {
+                    Expect.NONE -> null
+                    Expect.PLAN -> t.rateKop?.let { r -> (if (t.basis == Basis.PER_PERSON) r * OPeople.at(home, m) else r) to "заплановано" }
+                    Expect.EXTRAPOLATE -> when {
+                        per.isEmpty() -> null
+                        t.yearMonth != null -> (0L..11L).map { shift(from, -it) }.mapNotNull { per[it] }.takeIf { it.isNotEmpty() }?.let { it.sum() to "як торік" }
+                        t.irregular -> ((0L..11L).map { shift(from, -it) }.sumOf { per[it] ?: 0L } / 12.0).roundToLong() to "середнє за рік"
+                        per.size >= 13 && per[shift(m, -12)] != null -> per.getValue(shift(m, -12)) to "як рік тому"
+                        else -> per.keys.sorted().takeLast(3).map { per.getValue(it) }.average().roundToLong() to "середнє 3 міс"
                     }
-                    mine.isEmpty() -> t.rateKop!! to "за ставкою"
-                    t.irregular -> {
-                        val win = (0L..11L).map { shift(from, -it) }.toSet()
-                        (mine.filter { it.month in win }.sumOf { it.kop } / 12.0).roundToLong() to "середнє за рік"
-                    }
-                    t.basis == Basis.PER_PERSON && t.rateKop != null -> t.rateKop * OPeople.at(home, m) to "за мешканцями"
-                    t.basis == Basis.METERED -> {
-                        val tp = price(t, m)
-                        val p = tp?.first ?: lastPrice
-                        val pn = tp?.second ?: lastNight
-                        fun qtyOf(month: String, night: Boolean) = perMonth[month]?.mapNotNull { if (night) it.qtyNight else it.qty }?.takeIf { it.isNotEmpty() }?.sum()
-                        /** The expected quantity of one zone and how it was found; null without quantities. */
-                        fun q(night: Boolean): Pair<Double, String>? {
-                            val ago = qtyOf(shift(m, -12), night)
-                            if (perMonth.size >= 13 && ago != null) return ago to "як рік тому × ціна"
-                            val recent = perMonth.keys.sorted().takeLast(3).mapNotNull { qtyOf(it, night) }
-                            return if (recent.isEmpty()) null else recent.average() to "середнє 3 міс × ціна"
-                        }
-                        val day = q(false)
-                        if (p == null || day == null) perMonth.getValue(mine.last().month).sumOf { it.kop } to "як минулого разу"
-                        else {
-                            val night = if (t.zones == 2 && pn != null) q(true)?.first?.let { it * pn } ?: 0.0 else 0.0
-                            (day.first * p + night).roundToLong() to day.second
-                        }
-                    }
-                    else -> perMonth.getValue(mine.last().month).sumOf { it.kop } to "як минулого місяця"
                 }
                 e?.let { (kop, why) -> out += Expected(t.id, m, sign * kop, why) }
             }

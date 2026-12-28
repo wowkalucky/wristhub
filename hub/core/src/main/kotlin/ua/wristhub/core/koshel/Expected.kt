@@ -71,7 +71,7 @@ object KExpected {
             val d = t.payDay ?: if (t.yearMonth != null) 30 else o.payDay
             val day = YearMonth.parse(e.month).let { m -> m.atDay(d.coerceIn(1, m.lengthOfMonth())).toString() }
             ExpLine("oseli-exp:${t.id}:${e.month}", "oseli", day, e.month, e.kop, "Оселі · ${homes.getValue(t.homeId).name} · ${t.name}",
-                KSources.chargeCat(t.name), t.yearMonth == null && (t.basis != Basis.FIXED || t.irregular), false)
+                KSources.chargeCat(t.name), t.yearMonth == null && ua.wristhub.core.oseli.OForecast.mode(o, t) == ua.wristhub.core.oseli.Expect.EXTRAPOLATE, false)
         }
     }
 
