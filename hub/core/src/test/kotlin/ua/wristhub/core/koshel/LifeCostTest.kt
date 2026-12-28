@@ -171,4 +171,35 @@ class LifeCostTest {
         val s = KLife.summary(en, KLife.window(today), today)
         assertEquals(10000L, s.avg); assertEquals(0L, s.incomeAvg)
     }
+
+    @Test fun aPairedCarSaleIsCapitalNotARefund() {
+        val sale = op("2026-11-10", 400_000, mcc = 4829)
+        val rec = AppRecord("kolesa-sale:v", "kolesa", "2026-11-10", false, 400_000, "transport.service", "Колеса · продаж", true, inflow = true)
+        val en = e(Koshel(ops = listOf(sale, op("2026-11-04", -10000))), listOf(rec))
+        val s = KLife.summary(en, KLife.window(today), today)
+        assertEquals(10000L, s.avg); assertEquals(400_000L, s.capitalIn); assertEquals(10000L - 400_000L, s.grossYear)
+    }
+
+    @Test fun anInflowNamedLikeAShopWithoutItsCodeStaysIncome() {
+        val payout = op("2026-11-06", 20000, mcc = null, desc = "OLX виплата")
+        val k = Koshel(ops = listOf(payout, op("2026-11-04", -100, mcc = 5411)), rules = listOf(Rule(KClassify.norm("OLX виплата"), "shopping.all")))
+        assertEquals(20000L, KLife.summary(e(k), KLife.window(today), today).incomeAvg)
+    }
+
+    @Test fun anOwnJarPayoutIsATransfer() {
+        val out = op("2026-11-06", 100000, mcc = 4829, desc = "Виплата банки «Відпустка»")
+        assertTrue(e(Koshel(ops = listOf(out))).single().transfer)
+    }
+
+    @Test fun theOwnersUnmarkBeatsAJarTransfer() {
+        val top = op("2026-11-06", -100000, mcc = 4829, desc = "Поповнення «Відпустка»")
+        val k = Koshel(ops = listOf(top), jars = listOf(Jar("j", "Відпустка")), marks = listOf(OpMark(top.id, transfer = false)))
+        assertTrue(!e(k).single().transfer)
+    }
+
+    @Test fun aPaymentOfAnUnmarkedTransitCountsAgain() {
+        val inc = op("2026-11-06", 500000, mcc = 4829); val out = op("2026-11-07", -450000, mcc = 4829)
+        val k = Koshel(ops = listOf(inc, out), marks = listOf(OpMark(out.id, transitFor = inc.id)))
+        assertTrue(!e(k).single { it.id == out.id }.transfer)
+    }
 }
