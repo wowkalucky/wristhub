@@ -135,6 +135,22 @@ class KolesaListActivity : Activity() {
                 box.visibility = android.view.View.VISIBLE
                 box.addView(ui.label("З Кошелів · ${list.size} без запису", 15f, ui.accent, bold = true))
                 box.addView(ui.label("Витрати на авто, які банк бачив, а тут їх немає. «Записати» — додасть записи й зв'яже з операціями (рахуються один раз); «не авто» — сховати отримувача з цього списку.", 12.5f, ui.muted))
+                // Which vehicle the records go to: this page's by default, any other one the owner picks.
+                val active = k.vehicles.filter { !it.sold && !it.hidden }.ifEmpty { listOf(v) }
+                var target = vid
+                if (active.size > 1) {
+                    val chips = mutableListOf<android.widget.Button>()
+                    box.addView(ui.label("Записувати на:", 13f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) })
+                    box.addView(LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(4), 0, ui.dp(4))
+                        active.forEach { x ->
+                            addView(ui.pill(x.name, x.id == target, 13f) {
+                                target = x.id
+                                chips.forEachIndexed { i, c -> val on = active[i].id == target; c.background = ui.round(if (on) ui.accent else ui.field, 22); c.setTextColor(if (on) android.graphics.Color.BLACK else ui.text) }
+                            }.also { chips += it }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(6) })
+                        }
+                    })
+                }
                 groups.forEach { g ->
                     val ops = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = android.view.View.GONE }
                     val row = LinearLayout(this)
@@ -151,15 +167,15 @@ class KolesaListActivity : Activity() {
                             val one = g.ops.size == 1
                             if (one) {
                                 val op = g.ops.single()
-                                val pre = ua.wristhub.core.kolesa.Rec("", vid, op.date, op.kop, catId = op.catId, place = g.title.take(40))
-                                KForms.record(this@KolesaListActivity, ui, store, null, vid, op.catId, prefill = pre,
+                                val pre = ua.wristhub.core.kolesa.Rec("", target, op.date, op.kop, catId = op.catId, place = g.title.take(40))
+                                KForms.record(this@KolesaListActivity, ui, store, null, target, op.catId, prefill = pre,
                                     saved = { r -> handled += op.opId; row.visibility = android.view.View.GONE; ops.visibility = android.view.View.GONE
                                         Thread { ks.update { ua.wristhub.core.kolesa.KolesaInbox.link(it, op.opId, r.id) }; runOnUiThread { if (!isDestroyed) show() } }.start() }) { }
                             } else android.app.AlertDialog.Builder(this@KolesaListActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                                .setMessage("Записати ${g.ops.size} ${opsWord(g.ops.size)} «${g.title}» як «${cats[g.catId] ?: g.catId}»? Кожна стане записом зі своєю датою й сумою; виправити можна потім.")
+                                .setMessage("Записати ${g.ops.size} ${opsWord(g.ops.size)} «${g.title}» як «${cats[g.catId] ?: g.catId}» на ${k.vehicles.firstOrNull { it.id == target }?.name ?: ""}? Кожна стане записом зі своєю датою й сумою; виправити можна потім.")
                                 .setPositiveButton("Записати") { _, _ ->
                                     handled += g.ops.map { it.opId }; row.visibility = android.view.View.GONE; ops.visibility = android.view.View.GONE
-                                    val recs = g.ops.map { op -> op to ua.wristhub.core.kolesa.Rec(KForms.newId(), vid, op.date, op.kop, catId = op.catId, place = g.title.take(40)) }
+                                    val recs = g.ops.map { op -> op to ua.wristhub.core.kolesa.Rec(KForms.newId(), target, op.date, op.kop, catId = op.catId, place = g.title.take(40)) }
                                     Thread {
                                         store.update { cur -> recs.fold(cur) { acc, (_, r) -> ua.wristhub.core.kolesa.KOps.saveRecord(acc, r) } }
                                         ks.update { cur -> recs.fold(cur) { acc, (op, r) -> ua.wristhub.core.kolesa.KolesaInbox.link(acc, op.opId, r.id) } }

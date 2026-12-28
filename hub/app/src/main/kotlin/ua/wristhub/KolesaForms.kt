@@ -137,6 +137,15 @@ object KForms {
         var usdMode = rec?.usdCents != null
         val box = box(a, ui)
 
+        // A saved record can go to another vehicle (put on the wrong one by mistake).
+        val owners = k.vehicles.filter { !it.hidden && (!it.sold || it.id == vehicleId) }
+        var owner = vehicleId
+        if (rec != null && owners.size > 1) BuildsForms.wide(ui, box).apply {
+            fun paint() { text = "Авто: ${owners.firstOrNull { it.id == owner }?.name ?: ""} ▾" + if (owner != vehicleId) " — перенесеться" else "" }
+            paint()
+            setOnClickListener { dlg(a).setTitle("На яке авто").setItems(owners.map { it.name }.toTypedArray()) { _, i -> owner = owners[i].id; paint() }.showStyled() }
+        }
+
         // Sum with the ₴ / $ switch beside it.
         val sumRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isBaselineAligned = false; setPadding(0, ui.dp(6), 0, 0) }
         val sum = EditText(a).apply { hint = "Сума"; inputType = money; textSize = 22f }
@@ -283,7 +292,9 @@ object KForms {
             if (w != null && !warned) { warned = true; toast(a, "Пробіг $w — збережи ще раз, якщо так і є"); return@setOnClickListener }
             val q = num(qty.text.toString())?.takeIf { fuelRow.visibility == View.VISIBLE && it > 0 }
             val nr = Rec(rec?.id ?: newId(), vehicleId, date, am.kop, am.usdCents, cat, kmV, q, place.text.toString().trim(), note.text.toString().trim(), deal, rec?.opId)
-            store.update { cur -> if (opId != null) KOps.done(cur, opId, nr) else KOps.saveRecord(cur, nr.copy(opPrevDate = rec?.opPrevDate, opPrevKm = rec?.opPrevKm)) }
+            store.update { cur -> (if (opId != null) KOps.done(cur, opId, nr) else KOps.saveRecord(cur, nr.copy(opPrevDate = rec?.opPrevDate, opPrevKm = rec?.opPrevKm)))
+                .let { x -> if (owner != vehicleId) KOps.moveRecordTo(x, nr.id, owner) else x } }
+            if (owner != vehicleId) toast(a, "Перенесено на ${owners.firstOrNull { it.id == owner }?.name ?: ""}")
             saved(nr); d.dismiss(); done()
         }
     }

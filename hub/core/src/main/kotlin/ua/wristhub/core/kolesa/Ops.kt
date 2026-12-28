@@ -51,6 +51,18 @@ object KOps {
         })
     }
 
+    /** [r] on vehicle [to]: the money stays; the odometer, deal and operation were the old vehicle's and stay behind. */
+    fun moveRecord(r: Rec, to: String): Rec = if (r.vehicleId == to) r
+        else r.copy(vehicleId = to, km = null, dealId = null, opId = null, opPrevDate = null, opPrevKm = null)
+
+    /** Moves record [recId] to vehicle [to]; an operation it had closed goes back to where it was. */
+    fun moveRecordTo(k: Kolesa, recId: String, to: String): Kolesa {
+        val r = k.records.firstOrNull { it.id == recId } ?: return k
+        if (r.vehicleId == to) return k
+        val left = removeRecord(k, recId)
+        return left.copy(records = left.records + moveRecord(r, to))
+    }
+
     /** An owner's own category in [group], for every vehicle type; a name already there (any case) adds nothing. */
     fun addCategory(k: Kolesa, name: String, group: Group, newId: () -> String): Kolesa {
         val n = name.trim()
