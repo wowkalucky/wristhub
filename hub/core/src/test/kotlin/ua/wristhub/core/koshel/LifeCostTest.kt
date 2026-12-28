@@ -132,4 +132,13 @@ class LifeCostTest {
         assertEquals(e(k, listOf(r)), a.entries)
         assertEquals(KPairs.pair(k, listOf(r), today), a.pairing)
     }
+
+    @Test fun grossAddsCapitalNetOfSales() {
+        val spend = op("2026-11-04", -10000)
+        val buy = op("2026-10-03", -1_000_000, mcc = null); val sale = op("2026-11-10", 400_000, mcc = null)
+        val k = Koshel(ops = listOf(spend, buy, sale), marks = listOf(OpMark(buy.id, capital = true), OpMark(sale.id, capital = true)))
+        val s = KLife.summary(e(k), KLife.window(today), today)
+        assertEquals(1_000_000L, s.capitalYear); assertEquals(400_000L, s.capitalIn); assertEquals(0L, s.incomeAvg)
+        assertEquals(10000L + 1_000_000L - 400_000L, s.grossYear)
+    }
 }

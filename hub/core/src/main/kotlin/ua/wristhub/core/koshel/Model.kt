@@ -118,7 +118,9 @@ data class SplitPart(val category: String, val kop: Long /* > 0 */, val note: St
 @Serializable
 data class OpMark(val opId: String, val category: String? = null, val transfer: Boolean? = null, val capital: Boolean? = null, val ignored: Boolean = false,
                   /** A cash withdrawal put into this hand cash asset («готівкова кишеня»): not spending, stays in «Статки». */
-                  val pocket: String? = null)
+                  val pocket: String? = null,
+                  /** Set automatically from the paired capital record (its ref); null — [capital] is the owner's own word. */
+                  val capitalRef: String? = null)
 
 @Serializable
 data class KSettings(

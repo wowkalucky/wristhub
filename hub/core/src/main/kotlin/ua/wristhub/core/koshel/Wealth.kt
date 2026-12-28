@@ -55,6 +55,28 @@ object KWealth {
             liquid += WealthLine("asset:${s.id}", s.name, "hand", kop, v?.let { money(it.amount, s.currency) } ?: "—", v?.date,
                 older(v?.date, today, HAND_STALE_DAYS), kop != null, true, if (v == null) "без значення" else if (kop == null) "без курсу" else "", s.reserve)
         }
+        // Credits and leasing of «Колеса» still owed: debts. «Будови» deals not yet paid: commitments, shown, not subtracted.
+        kolesa?.let { k ->
+            val hidden = k.vehicles.filter { it.hidden }.map { it.id }.toSet()
+            val book = ua.wristhub.core.money.DealBook(k.rates, k.mainRate, today)
+            k.deals.filter { it.vehicleId !in hidden }.forEach { d ->
+                val left = book.remaining(ua.wristhub.core.money.Terms(d.totalKop, d.totalUsdCents, d.planned),
+                    k.records.filter { it.dealId == d.id }.map { ua.wristhub.core.money.Paid(it.date, it.kop, it.usdCents) })
+                if (left == 0L) return@forEach
+                liquid += WealthLine("kolesa-deal:${d.id}", d.title, "kolesa", left?.let { -it }, left?.let { money(it, "UAH") } ?: "—", today, false,
+                    left != null, true, if (left == null) "без курсу" else "борг", true)
+            }
+        }
+        builds?.let { r ->
+            val hidden = r.objects.filter { it.hidden }.map { it.id }.toSet()
+            val stageObj = r.stages.associate { it.id to it.objId }
+            r.deals.filter { (it.objId ?: it.stageId?.let(stageObj::get)) !in hidden }.forEach { d ->
+                val left = ua.wristhub.core.builds.Money.dealRemaining(d, r, today)
+                if (left == 0L) return@forEach
+                liquid += WealthLine("builds-deal:${d.id}", d.title, "remonty", left?.let { -it }, left?.let { money(it, "UAH") } ?: "—", today, false,
+                    false, true, "зобов'язання — не віднімається", false)
+            }
+        }
         val illiquid = ArrayList<WealthLine>()
         fun obj(ref: String, name: String, app: String, estKop: Long?, estUsd: Long?, on: String?) {
             val kop = estKop ?: estUsd?.let(usdKop)

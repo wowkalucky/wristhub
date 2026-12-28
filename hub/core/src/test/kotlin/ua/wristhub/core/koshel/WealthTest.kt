@@ -118,4 +118,25 @@ class WealthTest {
             Home("b", "Ця", ua.wristhub.core.oseli.Kind.FLAT, until = "2026-12", estKop = 2_000_00)))
         assertEquals(listOf("Ця"), w(Koshel(), o = o).illiquid.map { it.name })
     }
+
+    @Test fun creditRestIsADebtAndBuildDealsAreCommitments() {
+        val kol = Kolesa(vehicles = listOf(Vehicle("v", "Тест-авто", Kind.ICE)),
+            deals = listOf(ua.wristhub.core.kolesa.KDeal("d", "v", "Кредит", catId = "credit", totalKop = 100_000_00)),
+            records = listOf(ua.wristhub.core.kolesa.Rec("r", "v", "2026-11-01", 30_000_00, catId = "credit", dealId = "d")))
+        val b = ua.wristhub.core.builds.Builds(objects = listOf(Obj("o", "Тест")), categories = listOf(ua.wristhub.core.builds.Category("work", "Робота")),
+            deals = listOf(ua.wristhub.core.builds.Deal("bd", "Підрядник", objId = "o", catId = "work", totalKop = 50_000_00)))
+        val r = w(Koshel(), kol = kol, b = b)
+        val debt = r.liquid.single { it.ref == "kolesa-deal:d" }
+        assertEquals(-70_000_00L, debt.kop); assertTrue(debt.counted)
+        val dealLine = r.liquid.single { it.ref == "builds-deal:bd" }
+        assertEquals(-50_000_00L, dealLine.kop); assertTrue(!dealLine.counted)
+        assertEquals(-70_000_00L, r.liquidKop)
+    }
+
+    @Test fun aPaidOffCreditIsNoLine() {
+        val kol = Kolesa(vehicles = listOf(Vehicle("v", "Тест-авто", Kind.ICE)),
+            deals = listOf(ua.wristhub.core.kolesa.KDeal("d", "v", "Кредит", catId = "credit", totalKop = 100_00)),
+            records = listOf(ua.wristhub.core.kolesa.Rec("r", "v", "2026-11-01", 100_00, catId = "credit", dealId = "d")))
+        assertTrue(w(Koshel(), kol = kol).liquid.none { it.ref.startsWith("kolesa-deal:") })
+    }
 }
