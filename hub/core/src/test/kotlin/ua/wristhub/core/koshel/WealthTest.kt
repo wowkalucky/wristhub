@@ -87,4 +87,29 @@ class WealthTest {
         val k = Koshel(wealth = listOf(WealthSnap("2026-11", 100, 50), WealthSnap("2026-12", 120, 80)))
         assertEquals(50L, KWealth.change(k, today)); assertNull(KWealth.change(Koshel(wealth = listOf(WealthSnap("2026-12", 1, 1))), today))
     }
+
+    private fun atm(id: String, date: String, kop: Long, orig: Long? = null) = BankOp(id, "m", 0, date, kop, origAmount = orig, origCurrency = orig?.let { 840 },
+        description = "Банкомат", mcc = 6011, source = Bank.MONO)
+    private fun spent(date: String, kop: Long) = Entry("builds:$date", date.take(7), date, -kop, "renovation.all", "renovation", "builds", false, false, "Будови")
+
+    @Test fun pocketValueFollowsInflowsAndCashSpending() {
+        val k = Koshel(ops = listOf(atm("a", "2026-11-30", -500_00), atm("b", "2026-12-05", -1_000_00)), marks = listOf(OpMark("a", pocket = "p"), OpMark("b", pocket = "p")),
+            assets = listOf(Asset("p", "Кишеня", AssetKind.CASH, values = listOf(AssetValue("2026-12-01", 2_000_00)))))
+        val line = KWealth.compute(k, null, null, null, today, usd, fromPocket = listOf(spent("2026-12-10", 300_00), spent("2026-11-20", 50_00))).liquid.single()
+        assertEquals(2_000_00L + 1_000_00L - 300_00L, line.kop)
+    }
+
+    @Test fun pocketWithoutTypedValueStartsAtZero() {
+        val k = Koshel(ops = listOf(atm("a", "2026-12-05", -1_000_00)), marks = listOf(OpMark("a", pocket = "p")),
+            assets = listOf(Asset("p", "Кишеня", AssetKind.CASH)))
+        val line = KWealth.compute(k, null, null, null, today, usd).liquid.single()
+        assertEquals(1_000_00L, line.kop); assertTrue(line.counted)
+    }
+
+    @Test fun dollarPocketTakesDollars() {
+        val k = Koshel(ops = listOf(atm("a", "2026-12-05", -4_000_00, orig = -100_00)), marks = listOf(OpMark("a", pocket = "p")),
+            assets = listOf(Asset("p", "Долари", AssetKind.CASH, "USD", listOf(AssetValue("2026-12-01", 50_00)))))
+        val line = KWealth.compute(k, null, null, null, today, usd, fromPocket = listOf(spent("2026-12-10", 300_00))).liquid.single()
+        assertEquals(150_00L * 40, line.kop)
+    }
 }

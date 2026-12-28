@@ -116,7 +116,9 @@ data class SplitPart(val category: String, val kop: Long /* > 0 */, val note: St
 
 /** A person's corrections of one operation. */
 @Serializable
-data class OpMark(val opId: String, val category: String? = null, val transfer: Boolean? = null, val capital: Boolean? = null, val ignored: Boolean = false)
+data class OpMark(val opId: String, val category: String? = null, val transfer: Boolean? = null, val capital: Boolean? = null, val ignored: Boolean = false,
+                  /** A cash withdrawal put into this hand cash asset («готівкова кишеня»): not spending, stays in «Статки». */
+                  val pocket: String? = null)
 
 @Serializable
 data class KSettings(

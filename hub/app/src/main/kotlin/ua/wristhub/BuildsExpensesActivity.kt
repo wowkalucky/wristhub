@@ -387,6 +387,7 @@ object BuildsForms {
         dealB.setOnClickListener { pick("За домовленістю", listOf(null to "—") + r.deals.map { it.id to it.title }) { deal = it; r.deals.firstOrNull { d -> d.id == it }?.let { d -> cat = d.catId; d.stageId?.let { s -> stage = s } }; refresh() } }
         listOfNotNull(dateB, objB.takeIf { scope == null }, stageB, catB, roomsB, dealB).forEach { it.gravity = Gravity.START or Gravity.CENTER_VERTICAL; v.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(4) }) }
         val note = EditText(a).apply { hint = "Примітка"; setText(e?.note ?: "") }.also { v.addView(it) }
+        val payRow = PayRow(a, ui, v, e?.pay, null)
         refresh()
         val b = AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(if (e == null) "Нова витрата" else "Витрата")
@@ -410,7 +411,7 @@ object BuildsForms {
                 else uah.apply { error = "впиши суму в гривнях або в доларах"; requestFocus() }
                 return@setOnClickListener
             }
-            val ne = Expense(e?.id ?: BuildsExpensesActivity.newId(), date, am.kop, am.usdCents, cat, obj, stage, rooms, note.text.toString().trim(), deal)
+            val ne = Expense(e?.id ?: BuildsExpensesActivity.newId(), date, am.kop, am.usdCents, cat, obj, stage, rooms, note.text.toString().trim(), deal, payRow.value().first)
             store.update { it.copy(expenses = it.expenses.filter { x -> x.id != ne.id } + ne) }
             dlg.dismiss()
             done()

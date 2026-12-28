@@ -150,10 +150,10 @@ class OseliActivity : Activity() {
             addView(ui.label("По місяцях", 15f, bold = true))
             addView(MonthBarsView(this@OseliActivity).apply {
                 money = true
-                bars = months.map { m -> MonthBarsView.Bar(m, expTypes.mapNotNull { t -> totals[m]?.get(t.id)?.takeIf { it > 0 }?.let { colorOf(o, t.id, ids) to it / 100_000f } }) }
+                bars = months.map { m -> MonthBarsView.Bar(m, expTypes.mapNotNull { t -> totals[m]?.get(t.id)?.takeIf { it > 0 }?.let { colorOf(o, t.id, ids) to it / 100f } }) }
             }, LinearLayout.LayoutParams(-1, ui.dp(170)))
             val used = expTypes.filter { t -> months.any { totals[it]?.containsKey(t.id) == true } }
-            addView(ui.legend(this@OseliActivity, used.map { LegendItem(colorOf(o, it.id, ids), it.name) }, columns = 2, notes = listOf("тис. ₴ на місяць; доходи не показані")))
+            addView(ui.legend(this@OseliActivity, used.map { LegendItem(colorOf(o, it.id, ids), it.name) }, columns = 2, notes = listOf("₴ на місяць; доходи не показані")))
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
     }
 

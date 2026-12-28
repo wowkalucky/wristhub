@@ -78,6 +78,7 @@
         </activity>
         <activity android:name=".KolesaListActivity" android:label="Колеса" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".KolesaSettingsActivity" android:label="Колеса" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".KolesaWalletActivity" android:label="Колеса" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".BuildsActivity" android:label="Будови" android:icon="@mipmap/ic_remonty" android:taskAffinity="ua.wristhub.remonty" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="ua.wristhub.REMONTY" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
         </activity>

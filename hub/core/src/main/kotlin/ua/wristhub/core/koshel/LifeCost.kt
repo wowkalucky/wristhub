@@ -6,7 +6,8 @@ import kotlin.math.roundToLong
 
 /** One line of the cost of living: a bank operation (refined by its app record), an unpaired app record or a manual one. */
 /** [KLife.analyse]: the entries and the pairing behind them. */
-data class Life(val entries: List<Entry>, val pairing: Pairing)
+data class Life(val entries: List<Entry>, val pairing: Pairing,
+                /** Cash records no withdrawal covered: spent from the cash pocket. */ val fromPocket: List<Entry> = emptyList())
 
 data class Entry(val id: String, val month: String, val date: String, val kop: Long, val category: String, val group: String,
                  val source: String, val capital: Boolean, val transfer: Boolean, val title: String, val ignored: Boolean = false,
@@ -40,9 +41,10 @@ object KLife {
             val mark = marks[op.id]
             // Money of an income source reaching a card: its income is the statement, this is only the way it came.
             val payer = if (op.kop > 0 && mark?.transfer == null && mark?.category == null) KIncome.payer(k, op) else null
-            val shown = if (payer != null) "transfer.payout" else if (transfer) "transfer.own" else cat
+            val pocket = op.kop < 0 && mark?.pocket != null
+            val shown = if (pocket) "cash.pocket" else if (payer != null) "transfer.payout" else if (transfer) "transfer.own" else cat
             Entry(op.id, op.date.take(7), op.date, op.kop, shown, shown.substringBefore('.'), op.source.name.lowercase(),
-                mark?.capital ?: (linked?.capital ?: false), transfer || payer != null, linked?.title ?: (op.counter?.takeIf { it.isNotBlank() } ?: op.description),
+                mark?.capital ?: (linked?.capital ?: false), transfer || payer != null || pocket, linked?.title ?: (op.counter?.takeIf { it.isNotBlank() } ?: op.description),
                 mark?.ignored == true, if (payer != null) EntryKind.PAYOUT else EntryKind.NORMAL, payer?.id)
         }
         // A fund split: parts become entries of their own (capped at the operation), the operation keeps the rest.
@@ -63,7 +65,8 @@ object KLife {
             Entry(r.ref, r.date.take(7), r.date, -r.kop, r.category, r.category.substringBefore('.'), r.app, r.capital, false, r.title)
         }
         val manual = k.manual.map { m -> Entry("manual:${m.id}", m.date.take(7), m.date, m.kop, m.category, m.category.substringBefore('.'), "manual", m.capital, false, m.note.ifEmpty { KCats.byId(m.category)?.name ?: m.category }) }
-        return Life(split + apps + manual + statements(k, fx), pairing)
+        val cash = KCash.refine(split, pairing.cash)
+        return Life(cash.entries + apps + manual + statements(k, fx), pairing, cash.fromPocket)
     }
 
     /** A statement: its gross is income, its deductions are spending in their categories, its compensations lower spending. */

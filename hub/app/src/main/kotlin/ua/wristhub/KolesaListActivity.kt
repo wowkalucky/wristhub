@@ -175,13 +175,18 @@ class KolesaListActivity : Activity() {
                                 .setMessage("Записати ${g.ops.size} ${opsWord(g.ops.size)} «${g.title}» як «${cats[g.catId] ?: g.catId}» на ${k.vehicles.firstOrNull { it.id == target }?.name ?: ""}? Кожна стане записом зі своєю датою й сумою; виправити можна потім.")
                                 .setPositiveButton("Записати") { _, _ ->
                                     handled += g.ops.map { it.opId }; row.visibility = android.view.View.GONE; ops.visibility = android.view.View.GONE
-                                    val recs = g.ops.map { op -> op to ua.wristhub.core.kolesa.Rec(KForms.newId(), target, op.date, op.kop, catId = op.catId, place = g.title.take(40)) }
+                                    val recs = g.ops.map { op -> op to ua.wristhub.core.kolesa.Rec(KForms.newId(), target, op.date, op.kop, catId = op.catId, place = g.title.take(40), pay = ua.wristhub.core.money.Pay.CARD) }
                                     Thread {
                                         store.update { cur -> recs.fold(cur) { acc, (_, r) -> ua.wristhub.core.kolesa.KOps.saveRecord(acc, r) } }
                                         ks.update { cur -> recs.fold(cur) { acc, (op, r) -> ua.wristhub.core.kolesa.KolesaInbox.link(acc, op.opId, r.id) } }
                                         runOnUiThread { if (!isDestroyed) show() }
                                     }.start()
                                 }.setNegativeButton("Скасувати", null).show()
+                        }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(6) })
+                        // Money put into a prepaid wallet: a top-up (the spending), its sessions are recorded as paid from it.
+                        if (g.catId == "charge" || k.wallets.any { !it.hidden }) addView(ui.pill("гаманець", false, 13f) {
+                            if (g.ops.all { it.opId in handled }) return@pill
+                            topupDialog(k, g) { handled += g.ops.map { it.opId }; row.visibility = android.view.View.GONE; ops.visibility = android.view.View.GONE }
                         }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(6) })
                         addView(ui.pill("не авто", false, 13f) { store.update { it.copy(skipOps = it.skipOps + g.ops.map { o -> o.opId }) }; show() })
                     })
@@ -191,6 +196,33 @@ class KolesaListActivity : Activity() {
                 scrollToPending(); pending = null
             }
         }.start()
+    }
+
+    /** «Поповнення гаманця»: every operation of the group becomes a top-up of the chosen (or a new) wallet, linked to it. */
+    private fun topupDialog(k: Kolesa, g: ua.wristhub.core.kolesa.KolesaInbox.Group, done: () -> Unit) {
+        val ws = k.wallets.filter { !it.hidden }
+        fun apply(walletId: String, name: String) {
+            done()
+            Thread {
+                val ids = g.ops.map { it to KForms.newId() }
+                store.update { cur -> ids.fold(cur) { acc, (op, id) -> ua.wristhub.core.kolesa.KWallets.upsertTopup(acc, ua.wristhub.core.kolesa.Topup(id, walletId, op.date, op.kop, pay = ua.wristhub.core.money.Pay.CARD)) } }
+                KoshelStore(this).update { cur -> ids.fold(cur) { acc, (op, id) -> acc.copy(links = acc.links.filter { it.opId != op.opId } + ua.wristhub.core.koshel.Link(op.opId, "kolesa-topup:$id", true)) } }
+                runOnUiThread { if (!isDestroyed) { android.widget.Toast.makeText(this, "Поповнення «$name»: ${g.ops.size}", android.widget.Toast.LENGTH_SHORT).show(); show() } }
+            }.start()
+        }
+        fun newOne() {
+            val e = android.widget.EditText(this).apply { hint = "Назва"; setText(g.title.take(30)) }
+            android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Новий гаманець")
+                .setView(LinearLayout(this).apply { setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0); addView(e, LinearLayout.LayoutParams(-1, -2)) })
+                .setPositiveButton("Додати") { _, _ ->
+                    val n = e.text.toString().trim(); if (n.isEmpty()) return@setPositiveButton
+                    val id = KForms.newId(); store.update { ua.wristhub.core.kolesa.KWallets.add(it, n, id) }; apply(id, n)
+                }.setNegativeButton("Скасувати", null).showStyled()
+        }
+        val items = ws.map { it.name } + "+ Новий гаманець"
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Поповнення гаманця · ${g.ops.size} · ${KFmt.uah(g.kop)}")
+            .setItems(items.toTypedArray()) { _, i -> if (i < ws.size) apply(ws[i].id, ws[i].name) else newOne() }.showStyled()
     }
 
     private fun opsWord(n: Int) = when { n % 10 == 1 && n % 100 != 11 -> "операцію"; n % 10 in 2..4 && n % 100 !in 12..14 -> "операції"; else -> "операцій" }

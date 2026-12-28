@@ -47,9 +47,9 @@ class KoshelGroupActivity : Activity() {
         if (months.size >= 2) card("По місяцях") {
             addView(MonthBarsView(this@KoshelGroupActivity).apply {
                 money = true
-                bars = months.map { m -> MonthBarsView.Bar(m, listOf(KoshelActivity.colorOf(group) to (KLife.monthGroups(entries, m)[group] ?: 0L) / 100_000f)) }
+                bars = months.map { m -> MonthBarsView.Bar(m, listOf(KoshelActivity.colorOf(group) to (KLife.monthGroups(entries, m)[group] ?: 0L) / 100f)) }
             }, LinearLayout.LayoutParams(-1, ui.dp(150)))
-            addView(ui.label("тис. ₴", 12f, ui.muted))
+            addView(ui.label("₴", 12f, ui.muted))
         }
         val cats = KLife.byCategory(all, group, win)
         if (cats.isNotEmpty()) card("Категорії · на місяць") {

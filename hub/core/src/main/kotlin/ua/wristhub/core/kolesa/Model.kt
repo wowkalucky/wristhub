@@ -3,6 +3,7 @@ package ua.wristhub.core.kolesa
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import ua.wristhub.core.money.DayRate
+import ua.wristhub.core.money.Pay
 import ua.wristhub.core.money.Planned
 import ua.wristhub.core.money.RateSource
 
@@ -39,7 +40,17 @@ data class Rec(
     val id: String, val vehicleId: String, val date: String, val kop: Long, val usdCents: Long? = null, val catId: String,
     val km: Long? = null, val qty: Double? = null, val place: String = "", val note: String = "", val dealId: String? = null, val opId: String? = null,
     val opPrevDate: String? = null, val opPrevKm: Long? = null,
+    /** «Чим оплачено»; [walletId] — the wallet when [pay] is WALLET. */
+    val pay: Pay? = null, val walletId: String? = null,
 )
+
+/** A prepaid wallet (an EV charging network): top-ups are the spending, sessions paid from it are only analytics. */
+@Serializable
+data class Wallet(val id: String, val name: String, val hidden: Boolean = false)
+
+/** Money put into a wallet: a «Кошелі» record. [pay] CARD — taken from a bank operation; null — typed by hand (counted as before). */
+@Serializable
+data class Topup(val id: String, val walletId: String, val date: String, val kop: Long, val note: String = "", val pay: Pay? = null)
 
 /** An odometer reading with no money. */
 @Serializable
@@ -86,6 +97,8 @@ data class Kolesa(
     val withCapital: Boolean = false,
     /** «Кошелі» operations the owner said are not about a vehicle: left out of «З Кошелів». */
     val skipOps: Set<String> = emptySet(),
+    val wallets: List<Wallet> = emptyList(),
+    val topups: List<Topup> = emptyList(),
 )
 
 val Kolesa.inUsd: Boolean get() = currency == "USD"

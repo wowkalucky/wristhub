@@ -195,7 +195,7 @@ class BuildsActivity : Activity() {
         if (months.isNotEmpty()) into.addView(ui.cardBox().apply {
             addView(LinearLayout(this@BuildsActivity).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                addView(ui.label("По місяцях, тис. " + if (chartUsd) "$" else "₴", 15f, ui.muted), LinearLayout.LayoutParams(0, -2, 1f))
+                addView(ui.label("По місяцях, " + if (chartUsd) "$" else "₴", 15f, ui.muted), LinearLayout.LayoutParams(0, -2, 1f))
                 if (!report && dual) listOf(false to "₴", true to "$").forEach { (usd, t) ->
                     addView(ui.pill(t, chartUsd == usd, 13f) { chartUsd = usd; show() }.apply { setPadding(ui.dp(14), paddingTop, ui.dp(14), paddingBottom) },
                         LinearLayout.LayoutParams(-2, -2).apply { leftMargin = ui.dp(4) })
@@ -204,8 +204,8 @@ class BuildsActivity : Activity() {
             addView(MonthBarsView(this@BuildsActivity).apply {
                 money = true
                 bars = months.map { m -> MonthBarsView.Bar(if (m.month == Forecast.UNDATED) "—" else m.month,
-                    listOf(ui.ok to m.paidKop / 100_000f, ui.warn to m.committedKop / 100_000f, Color.parseColor("#5C6670") to m.expectedKop / 100_000f)) }
-                runningTotal = Forecast.cumulative(months.map { (it.paidKop + it.committedKop + it.expectedKop) / 100_000f })
+                    listOf(ui.ok to m.paidKop / 100f, ui.warn to m.committedKop / 100f, Color.parseColor("#5C6670") to m.expectedKop / 100f)) }
+                runningTotal = Forecast.cumulative(months.map { (it.paidKop + it.committedKop + it.expectedKop) / 100f })
             }, LinearLayout.LayoutParams(-1, ui.dp(170)).apply { topMargin = ui.dp(6) })
             addView(ui.legend(this@BuildsActivity, listOf(LegendItem(ui.ok, "сплачено"), LegendItem(ui.warn, "зобов'язання"),
                 LegendItem(Color.parseColor("#5C6670"), "очікувані"), LegendItem(ui.accent, "наростаючим (шкала праворуч)", line = true)),

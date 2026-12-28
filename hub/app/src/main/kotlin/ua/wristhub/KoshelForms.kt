@@ -66,6 +66,29 @@ object KoshForms {
             splitB.text = if (parts.isEmpty()) "Розподілити на категорії…" else "Розподілено ${Fmt.uah(used)} з ${Fmt.uah(-op.kop)} · ${parts.size} част."
         }
         splitB.visibility = if (op.kop < 0) View.VISIBLE else View.GONE
+        // «Готівкова кишеня»: cash withdrawn and kept — not spending, it stays in «Статки» and pays for cash records later.
+        var pocket = mark.pocket
+        val pocketB = BuildsForms.wide(ui, box)
+        val usdOp = op.origCurrency == 840
+        fun pockets(kk: ua.wristhub.core.koshel.Koshel) = kk.assets.filter { !it.hidden && it.kind == ua.wristhub.core.koshel.AssetKind.CASH }
+        var newPocket: ua.wristhub.core.koshel.Asset? = null
+        fun showPocket() { pocketB.text = "Готівкова кишеня: " + ((pockets(k) + listOfNotNull(newPocket)).firstOrNull { it.id == pocket }?.name ?: "ні (витрата)") + " ▾" }
+        pocketB.visibility = if (op.kop < 0 && (cat.startsWith("cash.") || pocket != null)) View.VISIBLE else View.GONE
+        pocketB.setOnClickListener {
+            val ps = pockets(k) + listOfNotNull(newPocket)
+            val items = listOf("ні — витрата одразу (уточнюється записами)") + ps.map { "${it.name} (${if (it.currency == "USD") "$" else "₴"})" } + "+ нова кишеня"
+            dlg(a).setTitle("У кишеню").setItems(items.toTypedArray()) { _, i ->
+                when {
+                    i == 0 -> pocket = null
+                    i <= ps.size -> pocket = ps[i - 1].id
+                    else -> { val cur = if (usdOp) "USD" else "UAH"
+                        newPocket = ua.wristhub.core.koshel.Asset(java.util.UUID.randomUUID().toString().take(8), if (usdOp) "Готівка $" else "Готівка ₴", ua.wristhub.core.koshel.AssetKind.CASH, cur)
+                        pocket = newPocket!!.id }
+                }
+                showPocket()
+            }.showStyled()
+        }
+        showPocket()
         splitB.setOnClickListener { split(a, ui, -op.kop, parts) { p -> parts = p; showSplit() } }
         showSplit()
         fun show() { catB.text = "Категорія: " + catName(cat) }
@@ -79,7 +102,8 @@ object KoshForms {
                         transfer = if (transfer.isChecked != auto) transfer.isChecked else null,
                         // Stored only when it differs from what the pair says.
                         capital = if (capital.isChecked || mark.capital != null || linked?.capital == true) capital.isChecked else null,
-                        ignored = ignore.isChecked)
+                        ignored = ignore.isChecked, pocket = pocket)
+                    newPocket?.takeIf { np -> pocket == np.id && x.assets.none { it.id == np.id } }?.let { np -> x = x.copy(assets = x.assets + np) }
                     x.copy(marks = x.marks.filter { it.opId != op.id } + m,
                         splits = x.splits.filter { it.opId != op.id } + listOfNotNull(ua.wristhub.core.koshel.Split(op.id, parts).takeIf { parts.isNotEmpty() }))
                 }

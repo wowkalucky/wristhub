@@ -103,7 +103,8 @@ class KoshelOpsActivity : Activity() {
                     addView(ui.label(if (hidden) "•••" else (if (e.kop > 0) "+" else "") + Fmt.uah(Math.abs(e.kop)), 14.5f,
                         when { e.transfer || e.capital || e.ignored -> ui.muted; e.kop > 0 -> ui.ok; else -> ui.text }))
                     setOnClickListener {
-                        val op = k.ops.firstOrNull { it.id == e.id.substringBefore('~') }
+                        // A part refined by a cash record («ref@opId») opens its withdrawal.
+                        val op = k.ops.firstOrNull { it.id == e.id.substringAfter('@').substringBefore('~') }
                         val m = k.manual.firstOrNull { "manual:${it.id}" == e.id }
                         when {
                             op != null -> KoshForms.op(this@KoshelOpsActivity, ui, store, op, pairs[op.id]) { cache = null; show() }

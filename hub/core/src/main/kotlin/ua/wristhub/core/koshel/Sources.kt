@@ -23,18 +23,24 @@ object KSources {
         val names = k.vehicles.associate { it.id to it.name }
         // A hidden vehicle (sold long ago, an example) stays out of «Кошелі».
         val hidden = k.vehicles.filter { it.hidden }.map { it.id }.toSet()
-        val recs = k.records.filter { it.catId != "sell" && it.vehicleId !in hidden }.mapNotNull { r ->
+        // Paid from a wallet: its top-up was the spending, the session is only «Колеса» analytics.
+        val recs = k.records.filter { it.catId != "sell" && it.vehicleId !in hidden && it.pay != ua.wristhub.core.money.Pay.WALLET }.mapNotNull { r ->
             val sum = kop(r.kop, r.usdCents, r.date, usdKop) ?: return@mapNotNull null
             val cat = k.categories.firstOrNull { it.id == r.catId }?.name ?: r.catId
             AppRecord("kolesa:${r.id}", "kolesa", r.date, false, sum, KOLESA[r.catId] ?: "transport.service",
-                "Колеса · ${names[r.vehicleId] ?: ""} · $cat", r.catId == "buy")
+                "Колеса · ${names[r.vehicleId] ?: ""} · $cat", r.catId == "buy", pay = r.pay)
         }
         val buys = k.vehicles.filter { !it.hidden }.mapNotNull { v ->
             val d = v.boughtOn ?: return@mapNotNull null
             val sum = kop(v.buyKop ?: 0, v.buyUsdCents, d, usdKop) ?: return@mapNotNull null
             AppRecord("kolesa-buy:${v.id}", "kolesa", d, false, sum, "transport.service", "Колеса · купівля · ${v.name}", true)
         }
-        return recs + buys
+        val wallets = k.wallets.associate { it.id to it.name }
+        val topups = k.topups.filter { it.kop > 0 }.map { t ->
+            AppRecord("kolesa-topup:${t.id}", "kolesa", t.date, false, t.kop, "transport.fuel", "Колеса · поповнення · ${wallets[t.walletId] ?: ""}", false,
+                pay = t.pay)
+        }
+        return recs + buys + topups
     }
 
     fun builds(b: Builds, usdKop: (String, Long) -> Long?): List<AppRecord> {
@@ -48,7 +54,7 @@ object KSources {
             val sum = kop(e.kop, e.usdCents, e.date, usdKop) ?: return@mapNotNull null
             val obj = objs[e.objId ?: stageObj[e.stageId]] ?: ""
             val cat = b.categories.firstOrNull { it.id == e.catId }?.name ?: e.catId
-            AppRecord("builds:${e.id}", "builds", e.date, false, sum, "renovation.all", "Будови · $obj · $cat", e.stageId in capital)
+            AppRecord("builds:${e.id}", "builds", e.date, false, sum, "renovation.all", "Будови · $obj · $cat", e.stageId in capital, pay = e.pay)
         }
     }
 

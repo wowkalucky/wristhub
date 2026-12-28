@@ -31,7 +31,10 @@ object KWealth {
     private fun money(minor: Long, cur: String) = if (cur == "USD") "$ " + "%,d".format(minor / 100).replace(',', ' ') else "%,d".format(minor / 100).replace(',', ' ') + " ₴"
 
     /** [usdKop]: US cents → ₴ at today's НБУ (null — no rate). */
-    fun compute(k: Koshel, kolesa: Kolesa?, builds: Builds?, oseli: Oseli?, today: String, usdKop: (Long) -> Long?): Wealth {
+    /** [fromPocket]: cash records no withdrawal covered ([Life.fromPocket]) — they come out of the ₴ pocket. */
+    fun compute(k: Koshel, kolesa: Kolesa?, builds: Builds?, oseli: Oseli?, today: String, usdKop: (Long) -> Long?,
+                fromPocket: List<Entry> = emptyList()): Wealth {
+        val uahPocket = KPocket.uah(k)?.id
         val liquid = ArrayList<WealthLine>()
         k.accounts.filter { it.bank == Bank.MONO && it.own && it.balance != null }.forEach { a ->
             val own = a.balance!! - (a.creditLimit ?: 0)
@@ -47,7 +50,7 @@ object KWealth {
                 if (kop == null) "без курсу" else "", j.reserve)
         }
         k.assets.filter { !it.hidden }.forEach { s ->
-            val v = s.latest
+            val v = if (s.kind == AssetKind.CASH) KPocket.value(k, s, if (s.id == uahPocket) fromPocket else emptyList()) else s.latest
             val kop = v?.let { if (s.currency == "USD") usdKop(it.amount) else it.amount }
             liquid += WealthLine("asset:${s.id}", s.name, "hand", kop, v?.let { money(it.amount, s.currency) } ?: "—", v?.date,
                 older(v?.date, today, HAND_STALE_DAYS), kop != null, true, if (v == null) "без значення" else if (kop == null) "без курсу" else "", s.reserve)
@@ -77,5 +80,30 @@ object KWealth {
         val cur = k.wealth.firstOrNull { it.month == m } ?: return null
         val prev = k.wealth.filter { it.month < m }.maxByOrNull { it.month } ?: return null
         return cur.liquidKop + cur.illiquidKop - prev.liquidKop - prev.illiquidKop
+    }
+}
+
+/**
+ * «Готівкова кишеня»: a hand CASH asset. Its value is the latest typed one plus withdrawals put into it after that day,
+ * minus cash records it paid for after that day. A $ pocket takes the dollar amount of a dollar operation.
+ */
+object KPocket {
+    /** The ₴ pocket that pays for cash records no withdrawal covered: the first visible ₴ CASH asset. */
+    fun uah(k: Koshel): Asset? = k.assets.firstOrNull { !it.hidden && it.kind == AssetKind.CASH && it.currency == "UAH" }
+
+    /** The pocket's value now (dated by its last movement); null — never typed and nothing moved. */
+    fun value(k: Koshel, a: Asset, spent: List<Entry>): AssetValue? {
+        val base = a.latest
+        val after = base?.date ?: ""
+        val marked = k.marks.filter { it.pocket == a.id }.map { it.opId }.toSet()
+        val ins = k.ops.filter { it.id in marked && it.date > after && it.kop < 0 }.mapNotNull { op ->
+            val amt = if (a.currency == "UAH") -op.kop else if (a.currency == "USD" && op.origCurrency == 840) op.origAmount?.let { Math.abs(it) } else null
+            amt?.let { op.date to it }
+        }
+        val outs = spent.filter { it.date > after }.map { it.date to it.kop }
+        if (base == null && ins.isEmpty() && outs.isEmpty()) return null
+        val sum = (base?.amount ?: 0) + ins.sumOf { it.second } + outs.sumOf { it.second }
+        val on = (listOfNotNull(base?.date) + ins.map { it.first } + outs.map { it.first }).max()
+        return AssetValue(on, sum)
     }
 }

@@ -115,7 +115,9 @@ class KoshelStore(ctx: Context) {
         val kol = try { if (Lab.on(app, "kolesa")) KolesaStore(app).load() else null } catch (e: Exception) { null }
         val bld = try { if (Lab.on(app, "remonty")) BuildsStore(app, readOnly = true).load() else null } catch (e: Exception) { null }
         val os = try { if (Lab.on(app, "oseli")) OseliStore(app).load() else null } catch (e: Exception) { null }
-        return ua.wristhub.core.koshel.KWealth.compute(k, kol, bld, os, t) { cents -> rate?.let { RateBook.kop(cents, it) } }
+        // Cash records no withdrawal covered come out of the ₴ pocket.
+        val fromPocket = try { life().second.fromPocket } catch (e: Exception) { emptyList() }
+        return ua.wristhub.core.koshel.KWealth.compute(k, kol, bld, os, t, usdKop = { cents -> rate?.let { RateBook.kop(cents, it) } }, fromPocket = fromPocket)
     }
 
     /**

@@ -60,9 +60,9 @@ class KoshelIncomeActivity : Activity() {
         if (months.size >= 2) card("По місяцях") {
             addView(MonthBarsView(this@KoshelIncomeActivity).apply {
                 money = true
-                bars = months.map { m -> MonthBarsView.Bar(m, ids.mapNotNull { id -> byMonth[m]?.get(id)?.let { color.getValue(id) to it / 100_000f } }) }
+                bars = months.map { m -> MonthBarsView.Bar(m, ids.mapNotNull { id -> byMonth[m]?.get(id)?.let { color.getValue(id) to it / 100f } }) }
             }, LinearLayout.LayoutParams(-1, ui.dp(170)))
-            addView(ui.legend(this@KoshelIncomeActivity, ids.map { LegendItem(color.getValue(it), name(it)) }, columns = 1, notes = listOf("тис. ₴; дохід джерела — нарахування з виписки")))
+            addView(ui.legend(this@KoshelIncomeActivity, ids.map { LegendItem(color.getValue(it), name(it)) }, columns = 1, notes = listOf("₴; дохід джерела — нарахування з виписки")))
         }
         val n = entries.filter { it.month in win && it.kind != ua.wristhub.core.koshel.EntryKind.NO_RATE }.map { it.month }.distinct().size.coerceAtLeast(1)
         val totals = ids.associateWith { id -> byMonth.values.sumOf { it[id] ?: 0L } / n }
