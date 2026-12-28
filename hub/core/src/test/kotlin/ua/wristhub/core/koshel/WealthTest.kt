@@ -112,4 +112,10 @@ class WealthTest {
         val line = KWealth.compute(k, null, null, null, today, usd, fromPocket = listOf(spent("2026-12-10", 300_00))).liquid.single()
         assertEquals(150_00L * 40, line.kop)
     }
+
+    @Test fun aHomePastItsEndIsNotInWealth() {
+        val o = Oseli(homes = listOf(Home("a", "Продана", ua.wristhub.core.oseli.Kind.FLAT, until = "2026-11", estKop = 1_000_00),
+            Home("b", "Ця", ua.wristhub.core.oseli.Kind.FLAT, until = "2026-12", estKop = 2_000_00)))
+        assertEquals(listOf("Ця"), w(Koshel(), o = o).illiquid.map { it.name })
+    }
 }

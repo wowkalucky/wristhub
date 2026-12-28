@@ -62,7 +62,7 @@ object KWealth {
                 older(on, today, ESTIMATE_STALE_DAYS), kop != null, false, if (estKop == null && estUsd == null) "без оцінки" else if (kop == null) "без курсу" else "")
         }
         kolesa?.vehicles?.filter { !it.sold && !it.hidden }?.forEach { obj("kolesa-veh:${it.id}", it.name, "kolesa", it.estKop, it.estUsdCents, it.estOn) }
-        oseli?.homes?.filter { !it.hidden && it.kind != ua.wristhub.core.oseli.Kind.RENTED }?.forEach { obj("oseli-home:${it.id}", it.name, "oseli", it.estKop, it.estUsdCents, it.estOn) }
+        oseli?.homes?.filter { !it.hidden && it.kind != ua.wristhub.core.oseli.Kind.RENTED && (it.until == null || it.until >= today.take(7)) }?.forEach { obj("oseli-home:${it.id}", it.name, "oseli", it.estKop, it.estUsdCents, it.estOn) }
         builds?.objects?.filter { !it.hidden }?.forEach { obj("remonty-obj:${it.id}", it.name, "remonty", it.estKop, it.estUsdCents, it.estOn) }
         return Wealth(liquid, illiquid)
     }

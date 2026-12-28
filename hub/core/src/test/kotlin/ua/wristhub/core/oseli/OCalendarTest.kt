@@ -14,24 +14,7 @@ class OCalendarTest {
         Oseli(homes = listOf(home), types = t.toList(), charges = charges, events = events, remindDays = 2)
     private fun at(ms: Long) = Instant.ofEpochMilli(ms).atZone(kyiv)
 
-    @Test fun readEventWindow() {
-        val e = OCalendar.events(o(gas), "2026-12-24", kyiv)
-        val jan = e.first { it.key == "oseli:read:g:2027-01" }
-        assertEquals("Передати показники: Тестова · Газ (до 5)", jan.title)
-        assertEquals(2027, at(jan.startMs).year); assertEquals(1, at(jan.startMs).dayOfMonth); assertEquals(9, at(jan.startMs).hour)
-        assertEquals(2 * 1440, jan.remindMin)
-        assertEquals(listOf("oseli:read:g:2027-01", "oseli:read:g:2027-02", "oseli:read:g:2027-03"), e.map { it.key })
-    }
-
-    @Test fun pastEventsNotCreated() {
-        val g = gas.copy(readFrom = 20, readTo = 25)
-        assertEquals(listOf("2026-12", "2027-01", "2027-02", "2027-03").drop(1).map { "oseli:read:g:$it" }, OCalendar.events(o(g), "2026-12-24", kyiv).map { it.key })
-    }
-
-    @Test fun readEventGoneWhenEntered() {
-        val e = OCalendar.events(o(gas, charges = listOf(Charge("c", "g", "2027-01", 0, qty = 10.0))), "2026-12-24", kyiv)
-        assertTrue(e.none { it.key == "oseli:read:g:2027-01" })
-    }
+    @Test fun noMeterReadingEvents() = assertTrue(OCalendar.events(o(gas), "2026-12-24", kyiv).none { it.key.startsWith("oseli:read:") })
 
     @Test fun payDayClampedFeb() {
         val net = CType("n", "h", "Інтернет", payDay = 31)

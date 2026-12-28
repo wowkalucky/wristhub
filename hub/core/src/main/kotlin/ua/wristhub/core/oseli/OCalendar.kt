@@ -8,7 +8,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 
 /**
- * The «Оселі» calendar: «Передати показники» on a metered type's first reading day, «Сплатити» on its pay day, for the
+ * The «Оселі» calendar: «Сплатити» on a type's pay day, for the
  * next 3 months; a home's own events on their next date (within a year). 09:00, reminders [Oseli.remindDays] ahead.
  * Diffed against the calendar by [ua.wristhub.core.kolesa.KCalendar.diff].
  */
@@ -32,12 +32,6 @@ object OCalendar {
         val months = (0L..3L).map { YearMonth.from(from).plusMonths(it) }
         for (t in o.types.filter { !it.hidden && it.homeId in homes }) {
             val home = homes.getValue(t.homeId).name
-            if (t.basis == Basis.METERED && t.readFrom != null) for (m in months) {
-                val d = day(m, t.readFrom)
-                if (d.isBefore(from) || !d.isBefore(horizon)) continue
-                val entered = o.charges.any { it.typeId == t.id && it.month == m.toString() && (it.reading != null || it.qty != null) }
-                if (!entered) out += ev("${PREFIX}read:${t.id}:$m", "Передати показники: $home · ${t.name}" + (t.readTo?.let { " (до $it)" } ?: ""), d)
-            }
             if (t.sign == Sign.EXPENSE && t.payDay != null) for (m in months) {
                 if (t.yearMonth != null && m.monthValue != t.yearMonth) continue  // once a year: its month only
                 val d = day(m, t.payDay)
