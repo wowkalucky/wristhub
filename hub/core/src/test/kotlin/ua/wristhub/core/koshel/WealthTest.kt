@@ -153,4 +153,17 @@ class WealthTest {
         val k2 = Koshel(wealth = listOf(WealthSnap("2026-11", 100_00, 0, basis = KWealth.BASIS), WealthSnap("2026-12", 50_00, 0, basis = KWealth.BASIS)))
         assertEquals(-50_00L, KWealth.change(k2, today))
     }
+
+    @Test fun dollarLinesCarryTheirDollarsAndTheSnapshotItsRate() {
+        val r = w(Koshel(accounts = listOf(mono("u", 100_00, cur = 840)), assets = listOf(Asset("s", "Долари", AssetKind.CASH, "USD", listOf(AssetValue("2026-12-01", 50_00))))))
+        assertEquals(150_00L, r.usdCents)
+        val snap = KWealth.snapshot(Koshel(), r, today, rate = 40.0).wealth.single()
+        assertEquals(150_00L, snap.usdCents); assertEquals(40.0, snap.rate)
+    }
+
+    @Test fun monthChangeSplitsOutTheCurrency() {
+        val k = Koshel(wealth = listOf(WealthSnap("2026-11", 4_000_00, 0, basis = KWealth.BASIS, usdCents = 100_00, rate = 40.0),
+            WealthSnap("2026-12", 4_300_00, 0, basis = KWealth.BASIS, usdCents = 100_00, rate = 42.0)))
+        assertEquals(300_00L to 200_00L, KWealth.changeSplit(k, today))
+    }
 }

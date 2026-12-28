@@ -98,11 +98,16 @@ object Metrics {
 
     private fun round1(x: Double) = Math.round(x * 10) / 10.0
 
-    /** A ₴/$ pair on its own date: typed $ wins, the other side from the day's rate. */
+    /**
+     * A ₴/$ pair on its own date: what was typed wins. Hryvnias of dollars are the fact's and the same everywhere — НБУ
+     * of the day (rule 1); dollars of hryvnias are this app's own view — its main rate, else НБУ.
+     */
     internal fun pair(k: Kolesa, date: String?, kop: Long?, usdCents: Long?): SumUsd {
         if (kop == null && usdCents == null) return SumUsd(0, 0, 0)
-        val rate = date?.let { RateBook(k.rates).on(it, k.mainRate)?.first ?: RateBook(k.rates).on(it, ua.wristhub.core.money.RateSource.NBU)?.first }
-        val uah = kop ?: rate?.let { RateBook.kop(usdCents!!, it) }
+        val book = RateBook(k.rates)
+        val nbu = date?.let { book.on(it, ua.wristhub.core.money.RateSource.NBU)?.first }
+        val rate = date?.let { book.on(it, k.mainRate)?.first } ?: nbu
+        val uah = kop ?: (nbu ?: rate)?.let { RateBook.kop(usdCents!!, it) }
         val usd = usdCents ?: rate?.let { RateBook.cents(kop!!, it) }
         return SumUsd(uah ?: 0, usd ?: 0, if (uah == null || usd == null) 1 else 0)
     }

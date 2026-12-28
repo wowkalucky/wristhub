@@ -61,7 +61,7 @@ object KLife {
             val refund = op.kop > 0 && !transit && !transfer && payer == null && !capital && shown.substringBefore('.') !in NOT_REFUND && (mark?.category != null || shopEvidence(op))
             Entry(op.id, op.date.take(7), op.date, op.kop, shown, shown.substringBefore('.'), op.source.name.lowercase(),
                 capital, transfer || payer != null || pocket || transit, linked?.title ?: (op.counter?.takeIf { it.isNotBlank() } ?: op.description),
-                mark?.ignored == true, if (payer != null) EntryKind.PAYOUT else if (refund) EntryKind.REDUCTION else EntryKind.NORMAL, payer?.id)
+                mark?.ignored == true, if (KFx.need(op)) EntryKind.NO_RATE else if (payer != null) EntryKind.PAYOUT else if (refund) EntryKind.REDUCTION else EntryKind.NORMAL, payer?.id)
         }
         // A fund split: parts become entries of their own (capped at the operation), the operation keeps the rest.
         val splits = k.splits.associateBy { it.opId }
@@ -124,8 +124,8 @@ object KLife {
 
     fun summary(entries: List<Entry>, window: List<String>, today: String): Summary {
         val inWin = entries.filter { it.month in window && !it.ignored && data(it) }
-        val months = inWin.filter(::spendData).map { it.month }.distinct().size
-        val incomeMonths = inWin.map { it.month }.distinct().size
+        val months = span(inWin, window)
+        val incomeMonths = inWin.minOfOrNull { it.month }?.let { f -> window.count { it >= f } } ?: 0
         val spent = inWin.sumOf(::cost).coerceAtLeast(0)
         val avg = if (spent == 0L) 0 else (spent.toDouble() / months.coerceAtLeast(1)).roundToLong()
         val cur = today.take(7)
@@ -137,10 +137,16 @@ object KLife {
         return Summary(avg, thisMonth, pct, capital, incomeAvg, months, capitalIn, spent + capital - capitalIn)
     }
 
+    /** Months an average divides by: from the first month with spending data among [months] to the last — an empty month inside is zero. */
+    private fun span(inWin: List<Entry>, months: List<String>): Int {
+        val first = inWin.filter(::spendData).minOfOrNull { it.month } ?: return 0
+        return months.count { it >= first }
+    }
+
     /** Average per month over the months with any data — the same denominator everywhere, so parts add up to the whole. */
     private fun per(entries: List<Entry>, months: List<String>, only: (Entry) -> Boolean = { true }, key: (Entry) -> String): Map<String, Long> {
         val inWin = entries.filter { it.month in months && data(it) }
-        val n = inWin.filter(::spendData).map { it.month }.distinct().size.coerceAtLeast(1)
+        val n = span(inWin, months).coerceAtLeast(1)
         return net(inWin.filter(only), key).mapValues { (_, v) -> (v.toDouble() / n).roundToLong() }
     }
 
@@ -170,9 +176,11 @@ object KLife {
     fun years(entries: List<Entry>): List<Int> = entries.filter(::spendData).map { it.month.take(4).toInt() }.distinct().sortedDescending()
 
     /** Spending of what [only] keeps, year by year (newest first); the average is over the year's months with any data. */
-    fun byYear(entries: List<Entry>, only: (Entry) -> Boolean): List<YearRow> = years(entries).mapNotNull { y ->
-        val inYear = entries.filter { it.month.startsWith("$y") && data(it) && !it.ignored }
-        val months = inYear.filter(::spendData).map { it.month }.distinct().size
+    fun byYear(entries: List<Entry>, today: String? = null, only: (Entry) -> Boolean): List<YearRow> = years(entries).mapNotNull { y ->
+        // Full months only (today's is in progress), counted like every average: from the first with data, empty ones zero.
+        val ms = (1..12).map { "%d-%02d".format(y, it) }.filter { today == null || it < today.take(7) }
+        val inYear = entries.filter { it.month in ms && data(it) && !it.ignored }
+        val months = span(inYear, ms)
         val total = inYear.filter(only).sumOf(::cost).coerceAtLeast(0)
         if (total == 0L) null else YearRow(y, total, months, if (months == 0) 0 else Math.round(total.toDouble() / months))
     }

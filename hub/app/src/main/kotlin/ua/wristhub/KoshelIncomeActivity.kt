@@ -45,11 +45,11 @@ class KoshelIncomeActivity : Activity() {
         val byMonth = KIncome.byMonthBySource(entries, win)
         val cur = KIncome.byMonthBySource(entries, listOf(t.take(7)))[t.take(7)]?.values?.sum() ?: 0L
         card("Дохід") {
-            addView(ui.label("${KoshPeriod.label(period)} · середнє за ${s.months} міс з даними", 12.5f, ui.muted))
+            addView(ui.label("${KoshPeriod.label(period)} · середнє за ${s.months} повних міс", 12.5f, ui.muted))
             addView(ui.label(Fmt.uah(s.incomeAvg) + " на місяць", 22f, ui.ok, bold = true))
             if (KoshPeriod.hasNow(period, t)) addView(ui.label("Цей місяць досі: ${Fmt.uah(cur)}", 14f))
         }
-        val years = KIncome.byYear(entries, null)
+        val years = KIncome.byYear(entries, null, t)
         if (years.size >= 2) card("За роками") {
             years.forEach { y -> addView(ui.label("${y.year}  ${Fmt.uah(y.total)}  ·  ≈ ${Fmt.uah(y.avg)}/міс · ${y.months} міс", 14.5f).apply { setPadding(0, ui.dp(4), 0, ui.dp(4)) }) }
         }

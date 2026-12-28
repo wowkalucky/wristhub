@@ -49,8 +49,13 @@ class KoshelStore(ctx: Context) {
     fun load(): Koshel {
         val k = ua.wristhub.core.koshel.KMigrate.upgrade(file.decoded { KoshelCodec.decode(it) } ?: return Koshel())
         val book by lazy { ua.wristhub.core.money.RateBook(KursyStore(app).read()) }
-        return ua.wristhub.core.koshel.KFx.uah(k) { date, cents -> book.on(date, ua.wristhub.core.money.RateSource.NBU)?.first?.let { ua.wristhub.core.money.RateBook.kop(cents, it) } }
+        // Only the day's own rate: an earlier day's would hide the need to fetch the right one (the operation stays «без курсу»).
+        return ua.wristhub.core.koshel.KFx.uah(k) { date, cents -> book.on(date, ua.wristhub.core.money.RateSource.NBU)?.takeIf { it.second == null }?.first?.let { ua.wristhub.core.money.RateBook.kop(cents, it) } }
     }
+
+    /** Whether «Кошелі» need НБУ rates — kept when the data is written, so checking costs no reading of the file. */
+    fun needsRates(): Boolean = p.getBoolean("needsRates", File(app.filesDir, "koshel.json").exists())
+    private fun remember(k: Koshel) = p.edit().putBoolean("needsRates", ua.wristhub.core.koshel.KDualK.on(k) || ua.wristhub.core.koshel.KFx.dates(k).isNotEmpty()).apply()
 
     /** Statement currencies → hryvnias: UAH as is, USD at НБУ of the day; others without a rate. */
     fun fx(): ua.wristhub.core.koshel.Fx {
@@ -69,13 +74,14 @@ class KoshelStore(ctx: Context) {
     fun save(k: Koshel): Boolean {
         if (broken) File(app.filesDir, "koshel.json").delete()
         val ok = file.write(KoshelCodec.encode(k))
-        if (ok) Thread { KoshelCalendar(app).sync() }.start()
+        if (ok) { remember(k); Thread { KoshelCalendar(app).sync() }.start() }
         return ok
     }
 
     fun update(change: (Koshel) -> Koshel): Boolean {
-        val ok = file.update { text -> KoshelCodec.encode(change(file.decoded { KoshelCodec.decode(it) } ?: KoshelCodec.decode(text) ?: Koshel())) }
-        if (ok) Thread { KoshelCalendar(app).sync() }.start()
+        var written: Koshel? = null
+        val ok = file.update { text -> KoshelCodec.encode(change(file.decoded { KoshelCodec.decode(it) } ?: KoshelCodec.decode(text) ?: Koshel()).also { written = it }) }
+        if (ok) { written?.let(::remember); Thread { KoshelCalendar(app).sync() }.start() }
         return ok
     }
 
@@ -150,8 +156,9 @@ class KoshelStore(ctx: Context) {
     fun snapshot(w: ua.wristhub.core.koshel.Wealth) {
         val t = today().toString(); val m = t.substring(0, 7)
         val cur = load().wealth.firstOrNull { it.month == m }
-        if (cur != null && cur.liquidKop == w.liquidKop && cur.illiquidKop == w.illiquidKop) return
-        update { ua.wristhub.core.koshel.KWealth.snapshot(it, w, t) }
+        val rate = RateBook(KursyStore(app).read()).today(RateSource.NBU, t)
+        if (cur != null && cur.liquidKop == w.liquidKop && cur.illiquidKop == w.illiquidKop && cur.usdCents == w.usdCents && cur.rate == rate && cur.basis == ua.wristhub.core.koshel.KWealth.BASIS) return
+        update { ua.wristhub.core.koshel.KWealth.snapshot(it, w, t, rate) }
     }
 
     companion object {
@@ -318,8 +325,8 @@ class KoshelCalendar(private val ctx: Context) {
 object KoshelUsd {
     fun on(k: Koshel) = KDualK.on(k)
     fun of(ctx: Context, kop: Long): String {
-        val r = RateBook(KursyStore(ctx).read()).today(RateSource.NBU, KoshelStore.today().toString()) ?: return "$ —"
-        return "≈ " + Fmt.usd(RateBook.cents(kop, r))
+        val (r, note) = RateBook(KursyStore(ctx).read()).todayWithNote(RateSource.NBU, KoshelStore.today().toString()) ?: return "$ —"
+        return "≈ " + Fmt.usd(RateBook.cents(kop, r)) + (note?.let { " (${it.removePrefix("≈ ")})" } ?: "")
     }
 }
 

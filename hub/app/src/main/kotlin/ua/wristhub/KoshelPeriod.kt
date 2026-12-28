@@ -17,7 +17,8 @@ object KoshPeriod {
     }
 
     /** True when «this month» belongs to the period (12 months, or the current year). */
-    fun hasNow(p: KPeriod, today: String) = p.kind == KPeriod.Kind.LAST12 || (p.kind == KPeriod.Kind.YEAR && p.year == today.take(4).toInt())
+    fun hasNow(p: KPeriod, today: String) = p.kind == KPeriod.Kind.LAST12 || (p.kind == KPeriod.Kind.YEAR && p.year == today.take(4).toInt()) ||
+        (p.kind == KPeriod.Kind.CUSTOM && maxOf(p.from ?: "", p.to ?: "") >= today.take(7))
 
     fun bar(a: Activity, ui: Ui, store: KoshelStore, years: List<Int>, dataMonths: List<String>, onChange: () -> Unit): View {
         val cur = store.period
@@ -27,7 +28,9 @@ object KoshPeriod {
                 orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(10), 0, 0)
                 fun chip(text: String, on: Boolean, tap: () -> Unit) = addView(ui.pill(text, on, 14f) { tap() }, LinearLayout.LayoutParams(-2, -2).apply { rightMargin = ui.dp(6) })
                 chip("12 міс", cur.kind == KPeriod.Kind.LAST12) { store.period = KPeriod.LAST12; onChange() }
-                years.forEach { y -> chip("$y", cur.kind == KPeriod.Kind.YEAR && cur.year == y) { store.period = KPeriod.year(y); onChange() } }
+                // A year with no full month yet (January) would show nothing: its chip waits for February.
+                val now = KoshelStore.today().toString()
+                years.filter { it != now.take(4).toInt() || now.substring(5, 7) != "01" }.forEach { y -> chip("$y", cur.kind == KPeriod.Kind.YEAR && cur.year == y) { store.period = KPeriod.year(y); onChange() } }
                 chip(if (cur.kind == KPeriod.Kind.CUSTOM) label(cur) else "Свій…", cur.kind == KPeriod.Kind.CUSTOM) { custom(a, store, dataMonths, onChange) }
             })
         }

@@ -121,10 +121,13 @@ object KIncome {
     }
 
     /** Income year by year (newest first): all of it, or one source's gross; the average is over the year's months with income data. */
-    fun byYear(entries: List<Entry>, sourceId: String?): List<YearRow> {
-        val inc = entries.filter { KLife.isIncome(it) && (sourceId == null || (it.sourceId == sourceId && it.category == "income.source")) }
+    fun byYear(entries: List<Entry>, sourceId: String?, today: String? = null): List<YearRow> {
+        val inc = entries.filter { KLife.isIncome(it) && (sourceId == null || (it.sourceId == sourceId && it.category == "income.source")) && (today == null || it.month < today.take(7)) }
         return inc.map { it.month.take(4).toInt() }.distinct().sortedDescending().map { y ->
-            val months = entries.filter { it.month.startsWith("$y") && KLife.hasData(it) }.map { it.month }.distinct().size
+            // Full months from the year's first with data: an empty month inside is zero, like every average.
+            val ms = (1..12).map { "%d-%02d".format(y, it) }.filter { today == null || it < today.take(7) }
+            val first = entries.filter { it.month in ms && KLife.hasData(it) }.minOfOrNull { it.month }
+            val months = if (first == null) 0 else ms.count { it >= first }
             val total = inc.filter { it.month.startsWith("$y") }.sumOf { it.kop }
             YearRow(y, total, months, if (months == 0) 0 else Math.round(total.toDouble() / months))
         }

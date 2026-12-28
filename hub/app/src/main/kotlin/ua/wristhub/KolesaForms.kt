@@ -48,7 +48,7 @@ object KFmt {
         if (!k.inUsd) uah(s.kop) else if (s.noRate > 0 && s.usdCents == 0L && s.kop != 0L) "$ —" else usd(s.usdCents) + if (s.noRate > 0) "*" else ""
     /** The other currency, for the second line when «Подвійний облік» is on. */
     fun moneyOther(k: Kolesa, s: ua.wristhub.core.kolesa.SumUsd): String =
-        if (k.inUsd) uah(s.kop) else if (s.noRate > 0 && s.usdCents == 0L && s.kop != 0L) "$ —" else usd(s.usdCents)
+        if (k.inUsd) uah(s.kop) else if (s.noRate > 0 && s.usdCents == 0L && s.kop != 0L) "$ —" else usd(s.usdCents) + if (s.noRate > 0) "*" else ""
     /** An expected ₴ sum in the main currency: $ at today's rate. */
     fun moneyKop(k: Kolesa, kop: Long, today: String): String = if (!k.inUsd) uah(kop) else rate(k, today)?.let { usd(RateBook.cents(kop, it)) } ?: "$ —"
     /** A kilometre in the main currency: «1,62 ₴», or «$0,036» from historic rates ([usd] — $ per km; null — unknown). */

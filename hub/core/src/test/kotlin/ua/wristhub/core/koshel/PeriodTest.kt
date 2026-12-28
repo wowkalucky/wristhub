@@ -29,8 +29,9 @@ class PeriodTest {
         val food = KLife.byYear(e) { it.group == "food" }
         assertEquals(listOf(2025, 2024), food.map { it.year })
         val y24 = food.first { it.year == 2024 }
-        assertEquals(400_000L, y24.total); assertEquals(2, y24.months); assertEquals(200_000L, y24.avg)
-        assertEquals(50_000L, food.first { it.year == 2025 }.total); assertEquals(3, food.first { it.year == 2025 }.months)   // months with any data
+        // From the year's first month with data to its end: March..December 2024.
+        assertEquals(400_000L, y24.total); assertEquals(10, y24.months); assertEquals(40_000L, y24.avg)
+        assertEquals(50_000L, food.first { it.year == 2025 }.total); assertEquals(12, food.first { it.year == 2025 }.months)
     }
 
     @Test fun topTitlesInPeriod() {
@@ -49,5 +50,22 @@ class PeriodTest {
         val k = Koshel(ops = listOf(op("2025-01-02", -600_000, mcc = null, desc = "KOLO, ID платежу: 111"), op("2025-02-02", -600_000, mcc = null, desc = "KOLO, ID платежу: 222")),
             marks = listOf(OpMark("o0", category = "army.help"), OpMark("o1", category = "army.help")))
         assertEquals(listOf("KOLO" to 1_200_000L), KLife.topTitles(KLife.entries(k, emptyList(), today), KPeriod.year(2025).months(today), 3) { it.group == "army" })
+    }
+
+    @Test fun theCurrentMonthIsNeverInAPeriodsAverage() {
+        assertEquals((1..11).map { "2026-%02d".format(it) }, KPeriod.year(2026).months(today))
+        assertEquals(listOf("2026-10", "2026-11"), KPeriod.custom("2026-10", "2027-02").months(today))
+    }
+
+    @Test fun anEmptyMonthInsideTheRangeIsZero() {
+        val k = Koshel(ops = listOf(op("2026-09-03", -30_000), op("2026-11-03", -30_000)))
+        val s = KLife.summary(KLife.entries(k, emptyList(), today), KLife.window(today), today)
+        assertEquals(20_000L, s.avg)
+    }
+
+    @Test fun yearRowsUseFullMonthsAndTheSameSpan() {
+        val k = Koshel(ops = listOf(op("2026-09-03", -30_000), op("2026-11-03", -30_000), op("2026-12-03", -90_000)))
+        val row = KLife.byYear(KLife.entries(k, emptyList(), today), today) { it.group == "food" }.single()
+        assertEquals(60_000L, row.total); assertEquals(3, row.months); assertEquals(20_000L, row.avg)
     }
 }

@@ -80,7 +80,9 @@ object KursyJob {
     /** Rates are needed while «Курси» are on, or «Будови» / «Колеса» count in dollars too. */
     fun wanted(ctx: Context) = Lab.on(ctx, "kursy") ||
         (Lab.on(ctx, "remonty") && ua.wristhub.core.builds.Dual.on(BuildsStore(ctx, readOnly = true).load())) ||
-        (Lab.on(ctx, "kolesa") && ua.wristhub.core.kolesa.KDual.on(KolesaStore(ctx).load()))
+        (Lab.on(ctx, "kolesa") && ua.wristhub.core.kolesa.KDual.on(KolesaStore(ctx).load())) ||
+        // «Кошелі» need НБУ for dollar operations and statements, and dollars of the apps' records — whatever is switched on.
+        (Lab.on(ctx, "koshel") && KoshelStore(ctx).needsRates())
 
     fun run(ctx: Context): Boolean = synchronized(lock) {
         if (!wanted(ctx)) return false
@@ -94,7 +96,9 @@ object KursyJob {
         val lastNbu = have.filter { it.source == RateSource.NBU }.maxOfOrNull { it.date }?.let(LocalDate::parse)
         val from = listOfNotNull(lastNbu?.plusDays(1), today.minusDays(31)).maxOrNull() ?: today
         // Dates that records of «Будови» and «Колеса» lack a НБУ rate for (at most 60 a run).
-        val wantedDates = (remonty?.let { RatesNeeded.nbuDates(it) } ?: emptyList()) + (kolesa?.let { KRatesNeeded.nbuDates(it) } ?: emptyList())
+        val koshel = if (Lab.on(ctx, "koshel")) try { KoshelStore(ctx).load() } catch (e: Exception) { null } else null
+        val wantedDates = ((remonty?.let { RatesNeeded.nbuDates(it) } ?: emptyList()) + (kolesa?.let { KRatesNeeded.nbuDates(it) } ?: emptyList()) +
+            (koshel?.let { ua.wristhub.core.koshel.KFx.dates(it) } ?: emptyList())).filter { d -> have.none { it.source == RateSource.NBU && it.date == d } }
         val days = (generateSequence(from) { it.plusDays(1) }.takeWhile { it <= today }.toList() + wantedDates.distinct().take(60).map(LocalDate::parse)).distinct()
         val got = mutableListOf<DayRate>()
         var nbuOk = true

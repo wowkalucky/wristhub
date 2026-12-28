@@ -43,4 +43,9 @@ class OCalendarTest {
         val tax = CType("t", "h", "Податок на нерухомість", payDay = 30, yearMonth = 1)
         assertEquals(listOf("oseli:pay:t:2027-01"), OCalendar.events(o(tax), "2026-12-24", kyiv).map { it.key })
     }
+
+    @Test fun aRepeatingEventFromThe31stDoesNotDrift() {
+        val x = o(gas).copy(events = listOf(Event("e", "h", "Огляд", "2026-01-31", everyMonths = 1)))
+        assertTrue(OCalendar.events(x, "2026-04-02", kyiv).any { it.key == "oseli:ev:e:2026-04-30" })
+    }
 }

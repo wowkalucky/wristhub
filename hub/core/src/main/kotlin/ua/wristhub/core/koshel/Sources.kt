@@ -24,7 +24,10 @@ object KSources {
         // A hidden vehicle (sold long ago, an example) stays out of «Кошелі».
         val hidden = k.vehicles.filter { it.hidden }.map { it.id }.toSet()
         // Paid from a wallet: its top-up was the spending, the session is only «Колеса» analytics.
-        val recs = k.records.filter { it.catId != "sell" && it.vehicleId !in hidden && it.pay != ua.wristhub.core.money.Pay.WALLET }.mapNotNull { r ->
+        // A sold vehicle counts for its months of ownership (the same rule as «Колеса» fact).
+        val soldOn = k.vehicles.filter { it.soldOn != null }.associate { it.id to it.soldOn!! }
+        val recs = k.records.filter { it.catId != "sell" && it.vehicleId !in hidden && it.pay != ua.wristhub.core.money.Pay.WALLET &&
+            soldOn[it.vehicleId]?.let { s -> it.date <= s } ?: true }.mapNotNull { r ->
             val sum = kop(r.kop, r.usdCents, r.date, usdKop) ?: return@mapNotNull null
             val cat = k.categories.firstOrNull { it.id == r.catId }?.name ?: r.catId
             AppRecord("kolesa:${r.id}", "kolesa", r.date, false, sum, KOLESA[r.catId] ?: "transport.service",

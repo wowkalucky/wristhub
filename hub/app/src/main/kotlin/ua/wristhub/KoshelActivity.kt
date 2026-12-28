@@ -108,10 +108,10 @@ class KoshelActivity : Activity() {
         body.addView(HubTour.mark(KoshPeriod.bar(this, ui, store, KLife.years(entries), entries.map { it.month }) { show() }, "period"))
         val usd = KoshelUsd.on(k)
         card("Ціна життя", "life") {
-            addView(ui.label("${KoshPeriod.label(period)} · середнє за ${s.months} міс з даними", 12.5f, ui.muted))
+            addView(ui.label("${KoshPeriod.label(period)} · середнє за ${s.months} повних міс", 12.5f, ui.muted))
             addView(row({ tile(it, "На місяць", Fmt.uah(s.avg), if (usd) KoshelUsd.of(this@KoshelActivity, s.avg) else null, ui.accent) },
                 { if (KoshPeriod.hasNow(period, t)) tile(it, "Цей місяць досі", Fmt.uah(s.thisMonth), s.vsAvgPct?.let { p -> (if (p >= 0) "+" else "−") + Math.abs(p) + " % до середнього" })
-                  else tile(it, "Усього за період", Fmt.uah(s.avg * s.months), "${s.months} міс з даними") }))
+                  else tile(it, "Усього за період", Fmt.uah(s.avg * s.months), "за ${s.months} повних міс") }))
             val nextMonth = java.time.YearMonth.parse(t.take(7)).plusMonths(1).toString()
             // Plans and the apps' expectations together; the split says where it comes from.
             fun appSum(m: String, app: String) = appsExpected.filter { it.month == m && it.app == app }.sumOf { it.kop ?: 0 }
@@ -191,6 +191,13 @@ class KoshelActivity : Activity() {
 
     /** Card records with no bank operation: not counted (the bank is the truth) — a sign something is off. */
     private fun missing(pairing: ua.wristhub.core.koshel.Pairing) {
+        // Fresh ones within their week: waiting for the bank, said so rather than hidden.
+        pairing.pending.sortedByDescending { it.date }.takeIf { it.isNotEmpty() }?.let { p ->
+            card("Очікують пари · ${p.size}") {
+                addView(ui.label("Свіжі записи застосунків: банк ще не показав їхньої операції. Без пари після свого вікна (тиждень; місячні — до кінця наступного місяця) — у витратах, а карткові — сигналом.", 12.5f, ui.muted))
+                p.take(5).forEach { r -> addView(ui.label("${Fmt.dmy(r.date)} · ${r.title} · ${Fmt.uah(r.kop)}", 13f).apply { setPadding(0, ui.dp(4), 0, 0); setOnClickListener { PlanLinks.open(this@KoshelActivity, r.ref) } }) }
+            }
+        }
         val m = pairing.missing.sortedByDescending { it.date }
         if (m.isEmpty()) return
         card("Карткові записи без операції · ${m.size}") {

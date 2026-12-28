@@ -45,13 +45,22 @@ object Dues {
 
     /** Every due date up to [horizon] (an overdue one counts as today); a one-off has at most one. */
     fun next(k: Kolesa, op: Op, today: String, horizon: String): List<String> {
-        val first = of(k, op, today).date ?: return emptyList()
+        val due = of(k, op, today)
+        // Overdue by km with no speed to date it: still due — today, as everywhere else.
+        val first = if (due.state == DueState.OVERDUE) today else due.date ?: return emptyList()
         val out = mutableListOf(maxOf(first, today))
         if (!op.repeats) return out.filter { it <= horizon }
         val s = Mileage.speed(k, op.vehicleId, today)?.takeIf { it > 0 }
+        // Months count from the first date, not from the last one: a 31st stays the month's end, never drifts to the 28th.
+        val anchor = LocalDate.parse(first)
+        fun monthStep(prev: LocalDate, every: Long): LocalDate {
+            var j = 1L
+            while (!anchor.plusMonths(every * j).isAfter(prev)) j++
+            return anchor.plusMonths(every * j)
+        }
         while (true) {
             val prev = LocalDate.parse(out.last())
-            val steps = listOfNotNull(op.everyMonths?.let { prev.plusMonths(it.toLong()) },
+            val steps = listOfNotNull(op.everyMonths?.takeIf { it > 0 }?.let { monthStep(prev, it.toLong()) },
                 op.everyKm?.let { km -> s?.let { prev.plusDays(ceil(km / it).toLong()) } })
             val n = steps.minOrNull()?.toString() ?: break
             if (n > horizon) break

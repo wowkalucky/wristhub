@@ -120,4 +120,10 @@ class SourcesTest {
         val s = KSources.kolesa(k, noUsd).single { it.ref == "kolesa-sale:v" }
         assertTrue(s.inflow && s.capital); assertEquals(300_000_00L, s.kop); assertEquals("2026-06-10", s.date)
     }
+
+    @Test fun recordsAfterASaleStayOutOfKoshel() {
+        val k = Kolesa(vehicles = listOf(Vehicle("v", "Тест-авто", Kind.ICE, soldOn = "2026-06-10")),
+            records = listOf(Rec("a", "v", "2026-06-01", 100, catId = "fuel"), Rec("b", "v", "2026-06-20", 100, catId = "fuel")))
+        assertEquals(setOf("kolesa:a"), KSources.kolesa(k, noUsd).filter { it.ref.startsWith("kolesa:") }.map { it.ref }.toSet())
+    }
 }

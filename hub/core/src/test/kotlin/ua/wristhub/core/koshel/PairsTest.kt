@@ -147,4 +147,10 @@ class PairsTest {
         val r = rec("kolesa-sale:v", "2026-06-10", 300_000_00).copy(inflow = true, capital = true)
         assertTrue(KPairs.pair(Koshel(), listOf(r), today).unpaired.isEmpty())
     }
+
+    @Test fun aFreshRecordWithoutAPairIsPendingNotHidden() {
+        val r = rec("kolesa:r", "2026-12-22", 50000)
+        val p = KPairs.pair(Koshel(), listOf(r), today)
+        assertTrue(p.unpaired.isEmpty()); assertEquals(listOf("kolesa:r"), p.pending.map { it.ref })
+    }
 }

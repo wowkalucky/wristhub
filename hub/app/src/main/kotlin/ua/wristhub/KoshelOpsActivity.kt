@@ -95,7 +95,7 @@ class KoshelOpsActivity : Activity() {
                     addView(LinearLayout(this@KoshelOpsActivity).apply {
                         orientation = LinearLayout.VERTICAL
                         addView(ui.label("${Fmt.dm(e.date)} · ${e.title}", 14.5f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-                        val tags = listOfNotNull(KoshForms.catName(e.category), "не враховано".takeIf { e.ignored }, "переказ".takeIf { e.transfer }, "капітальне".takeIf { e.capital },
+                        val tags = listOfNotNull(KoshForms.catName(e.category), "не враховано".takeIf { e.ignored }, "переказ".takeIf { e.transfer }, "капітальне".takeIf { e.capital }, "без курсу — не в сумах".takeIf { e.kind == ua.wristhub.core.koshel.EntryKind.NO_RATE }, "повернення".takeIf { e.kind == ua.wristhub.core.koshel.EntryKind.REDUCTION },
                             SOURCES[e.source]?.takeIf { e.source != "mono" && e.source != "privat" }, "пара".takeIf { pairs.containsKey(e.id) }).joinToString(" · ")
                         addView(ui.label(tags, 12f, ui.muted).apply { maxLines = 1 })
                     }, LinearLayout.LayoutParams(0, -2, 1f))
