@@ -82,7 +82,7 @@ object KExpected {
         return r.deals.flatMap { d ->
             val obj = d.objId ?: d.stageId?.let { stages[it]?.objId }
             if (obj in hidden) return@flatMap emptyList()
-            val capital = d.stageId?.let { stages[it]?.capital } == true
+            val capital = d.stageId?.let { stages[it]?.let { s -> s.capital || s.startup } } == true
             // No rate today: dollar payments cannot be weighed against what was paid — listed without a sum, not dropped.
             val noRate = ua.wristhub.core.money.RateBook(r.rates).today(r.mainRate, today) == null
             val dollars = if (!noRate) emptyList() else d.planned.filter { it.kop == null && it.usdCents != null && it.date != null && it.date >= today && it.date.substring(0, 7) in months }

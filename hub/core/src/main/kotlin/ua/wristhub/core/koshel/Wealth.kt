@@ -17,13 +17,15 @@ data class WealthLine(val ref: String, val name: String, val app: String, val ko
 data class Wealth(val liquid: List<WealthLine>, val illiquid: List<WealthLine>) {
     val liquidKop: Long get() = liquid.filter { it.counted }.sumOf { it.kop ?: 0 }
     /** What the reserves are: liquid lines not set aside, and every debt (a debt is never set aside). */
-    val reserveKop: Long get() = liquid.filter { it.counted && (it.reserve || (it.kop ?: 0) < 0) }.sumOf { it.kop ?: 0 }
+    val reserveKop: Long get() = liquid.filter { it.counted && (it.reserve || (it.kop ?: 0) < 0) && !it.ref.startsWith("kolesa-deal:") }.sumOf { it.kop ?: 0 }
     val illiquidKop: Long get() = illiquid.filter { it.counted }.sumOf { it.kop ?: 0 }
     val totalKop: Long get() = liquidKop + illiquidKop
     val doubles: Set<String> get() = illiquid.groupBy { it.name.trim().lowercase() }.filterValues { l -> l.map { it.app }.distinct().size > 1 }.keys
 }
 
 object KWealth {
+    /** 2 — debts of «Колеса» subtracted, switched-off sources left out (0.26). */
+    const val BASIS = 2
     const val HAND_STALE_DAYS = 90L
     const val ESTIMATE_STALE_DAYS = 182L
 
@@ -92,7 +94,7 @@ object KWealth {
     /** This month's snapshot replaced (or added); earlier months never change. */
     fun snapshot(k: Koshel, w: Wealth, today: String): Koshel {
         val m = today.substring(0, 7)
-        val snap = WealthSnap(m, w.liquidKop, w.illiquidKop)
+        val snap = WealthSnap(m, w.liquidKop, w.illiquidKop, basis = BASIS)
         return k.copy(wealth = (k.wealth.filter { it.month != m } + snap).sortedBy { it.month })
     }
 
@@ -101,6 +103,8 @@ object KWealth {
         val m = today.substring(0, 7)
         val cur = k.wealth.firstOrNull { it.month == m } ?: return null
         val prev = k.wealth.filter { it.month < m }.maxByOrNull { it.month } ?: return null
+        // Counted another way (debts now subtracted): not a change of wealth.
+        if (prev.basis != cur.basis) return null
         return cur.liquidKop + cur.illiquidKop - prev.liquidKop - prev.illiquidKop
     }
 }

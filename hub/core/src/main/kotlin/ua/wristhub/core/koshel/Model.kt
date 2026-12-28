@@ -78,7 +78,8 @@ data class Asset(val id: String, val name: String, val kind: AssetKind, val curr
 }
 
 /** «Статки» of a month: liquid and illiquid totals (₴), with a note of what changed in how it is counted. */
-@Serializable data class WealthSnap(val month: String, val liquidKop: Long, val illiquidKop: Long, val note: String = "")
+@Serializable data class WealthSnap(val month: String, val liquidKop: Long, val illiquidKop: Long, val note: String = "",
+    /** How «Статки» were counted (see [KWealth.BASIS]); months counted differently are not compared. */ val basis: Int = 1)
 
 /** A bank operation; [kop] in hryvnias with a sign (spending < 0); [origAmount] in [origCurrency] when not UAH. */
 @Serializable

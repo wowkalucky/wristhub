@@ -115,4 +115,12 @@ class ExpectedTest {
         val f = listOf(ua.wristhub.core.oseli.Expected("g", "2026-12", 1_000_00, ""), ua.wristhub.core.oseli.Expected("g", "2027-01", 1_000_00, ""))
         assertEquals(listOf("g:2027-01"), KExpected.oseli(o, f, ms).map { it.ref.substringAfter("oseli-exp:") })
     }
+
+    @Test fun startupStageDealPaymentsAreCapital() {
+        val r = ua.wristhub.core.builds.Builds(objects = listOf(ua.wristhub.core.builds.Obj("o", "Тест")), categories = listOf(ua.wristhub.core.builds.Category("work", "Робота")),
+            stages = listOf(ua.wristhub.core.builds.Stage("s", "o", "Перший ремонт", startup = true)),
+            deals = listOf(ua.wristhub.core.builds.Deal("d", "Підрядник", stageId = "s", catId = "work", totalKop = 1_000_00,
+                planned = listOf(ua.wristhub.core.money.Planned("2027-01-10", kop = 1_000_00)))))
+        assertTrue(KExpected.builds(r, "2026-12-28", listOf("2027-01")).single().capital)
+    }
 }

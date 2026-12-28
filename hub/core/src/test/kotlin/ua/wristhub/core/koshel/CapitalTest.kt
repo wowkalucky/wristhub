@@ -34,4 +34,16 @@ class CapitalTest {
         val k = Koshel(ops = listOf(op("o", "2026-11-05", -500_00)))
         assertSame(k, KCapital.sync(k, KPairs.pair(k, listOf(rec("builds:e", 500_00, false)), today)))
     }
+
+    @Test fun aRejectedPairClearsItsAutomaticMark() {
+        val k = Koshel(ops = listOf(op("o", "2026-11-05", -500_00)), marks = listOf(OpMark("o", capital = true, capitalRef = "builds:e")),
+            links = listOf(Link("o", "builds:e", false)))
+        assertTrue(KCapital.sync(k, KPairs.pair(k, listOf(rec("builds:e", 500_00, true)), today)).marks.isEmpty())
+    }
+
+    @Test fun aRecordGoneFromAnAppThatIsOnClearsTheMark() {
+        val k = Koshel(ops = listOf(op("o", "2026-11-05", -500_00)), marks = listOf(OpMark("o", capital = true, capitalRef = "builds:e")))
+        assertTrue(KCapital.sync(k, KPairs.pair(k, emptyList(), today), on = setOf("builds")).marks.isEmpty())
+        assertSame(k, KCapital.sync(k, KPairs.pair(k, emptyList(), today), on = setOf("kolesa")))
+    }
 }

@@ -141,9 +141,8 @@ class OseliActivity : Activity() {
     private fun buildKop(o: Oseli, homeId: String): Long {
         val id = o.homes.firstOrNull { it.id == homeId }?.buildId ?: return 0
         return try {
-            val r = BuildsStore(this, readOnly = true).load()
-            val stages = r.stages.filter { it.objId == id }.map { it.id }.toSet()
-            r.expenses.filter { it.objId == id || it.stageId in stages }.sumOf { it.kop }
+            val book = RateBook(KursyStore(this).read())
+            ua.wristhub.core.builds.Money.objectSpentKop(BuildsStore(this, readOnly = true).load(), id) { d, c -> book.on(d, RateSource.NBU)?.first?.let { RateBook.kop(c, it) } }
         } catch (e: Exception) { 0 }
     }
 

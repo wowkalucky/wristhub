@@ -107,7 +107,8 @@ class KoshelStore(ctx: Context) {
         val k = load()
         val v = k to ua.wristhub.core.koshel.KLife.analyse(k, records(k), t, fx())
         // Capital decisions go onto the operations, so switching an app off never turns them into running cost.
-        if (ua.wristhub.core.koshel.KCapital.sync(k, v.second.pairing) !== k) { if (update { ua.wristhub.core.koshel.KCapital.sync(it, v.second.pairing) }) return life() }
+        val on = listOf("kolesa" to "kolesa", "builds" to "remonty", "oseli" to "oseli").filter { (s, lab) -> k.settings.sources[s] == true && Lab.on(app, lab) }.map { it.first }.toSet()
+        if (ua.wristhub.core.koshel.KCapital.sync(k, v.second.pairing, on) !== k) { if (update { ua.wristhub.core.koshel.KCapital.sync(it, v.second.pairing, on) }) return life() }
         snapshot = key to v
         return v
     }

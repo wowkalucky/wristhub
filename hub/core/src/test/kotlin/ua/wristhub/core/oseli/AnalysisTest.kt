@@ -109,4 +109,11 @@ class AnalysisTest {
         assertEquals(50_000_00L, cap.investedKop)
         assertNull(OAnalysis.capital(x, "h"))
     }
+
+    @Test fun buildSpentCountsDollarsAtTheirDay() {
+        val r = ua.wristhub.core.builds.Builds(objects = listOf(ua.wristhub.core.builds.Obj("o", "Тест")), categories = listOf(ua.wristhub.core.builds.Category("work", "Робота")),
+            expenses = listOf(ua.wristhub.core.builds.Expense("e1", "2026-02-01", 100_00, catId = "work", objId = "o"),
+                ua.wristhub.core.builds.Expense("e2", "2026-02-02", 0, usdCents = 10_00, catId = "work", objId = "o")))
+        assertEquals(100_00L + 400_00L, ua.wristhub.core.builds.Money.objectSpentKop(r, "o") { _, c -> c * 40 })
+    }
 }
