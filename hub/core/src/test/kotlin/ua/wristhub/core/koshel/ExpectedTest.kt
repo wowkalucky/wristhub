@@ -108,4 +108,11 @@ class ExpectedTest {
         val l = KExpected.oseli(o, listOf(ua.wristhub.core.oseli.Expected("t", "2026-12", 300_00, "")), ms)
         assertTrue(l.single().average)
     }
+
+    @Test fun oseliFactInTheMonthSkipsIt() {
+        val o = Oseli(homes = listOf(Home("h", "Тест-оселя", ua.wristhub.core.oseli.Kind.FLAT)), types = listOf(CType("g", "h", "Газ")),
+            charges = listOf(Charge("f", "g", "2026-12", 900_00, date = "2026-12-03"), Charge("old", "g", "2027-01", 900_00)))
+        val f = listOf(ua.wristhub.core.oseli.Expected("g", "2026-12", 1_000_00, ""), ua.wristhub.core.oseli.Expected("g", "2027-01", 1_000_00, ""))
+        assertEquals(listOf("g:2027-01"), KExpected.oseli(o, f, ms).map { it.ref.substringAfter("oseli-exp:") })
+    }
 }

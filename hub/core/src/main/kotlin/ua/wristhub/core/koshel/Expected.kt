@@ -64,7 +64,7 @@ object KExpected {
     fun oseli(o: Oseli, forecast: List<ua.wristhub.core.oseli.Expected>, months: List<String>): List<ExpLine> {
         val homes = o.homes.filter { !it.hidden }.associateBy { it.id }
         val types = o.types.filter { !it.hidden && it.sign == Sign.EXPENSE && it.homeId in homes }.associateBy { it.id }
-        val entered = o.charges.map { it.typeId to it.month }.toSet()
+        val entered = ua.wristhub.core.oseli.OFacts.counted(o).map { it.typeId to it.month }.toSet()
         return forecast.filter { it.month in months && it.kop > 0 && it.typeId in types && (it.typeId to it.month) !in entered }.map { e ->
             val t = types.getValue(e.typeId)
             // Every line gets a day: the type's own, a yearly one the 30th, the rest the homes' utilities day (20th).

@@ -58,22 +58,14 @@ object KSources {
         }
     }
 
-    /** Charges of expense types; for a home's month with ≥ 2 charges also one «together» record (one payment for all). */
+    /** Facts of expense types — money that moved, on its day; old charges (history typed from bills) stay in «Оселі». */
     fun oseli(o: Oseli): List<AppRecord> {
         val hiddenHomes = o.homes.filter { it.hidden }.map { it.id }.toSet()
         val types = o.types.filter { it.sign == Sign.EXPENSE && it.homeId !in hiddenHomes }.associateBy { it.id }
         val homes = o.homes.associate { it.id to it.name }
-        val cs = o.charges.filter { it.typeId in types && it.kop > 0 }
-        val groups = cs.groupBy { types.getValue(it.typeId).homeId to it.month }.filterValues { it.size >= 2 }
-        fun gref(home: String, month: String) = "oseli-month:$home:$month"
-        val single = cs.map { c ->
+        val facts = o.charges.filter { it.isFact && it.typeId in types && it.kop > 0 }.map { c ->
             val t = types.getValue(c.typeId)
-            AppRecord("oseli:${c.id}", "oseli", "${c.month}-01", true, c.kop, chargeCat(t.name),
-                "Оселі · ${homes[t.homeId] ?: ""} · ${t.name}", false, gref(t.homeId, c.month).takeIf { (t.homeId to c.month) in groups })
-        }
-        val together = groups.map { (key, list) ->
-            AppRecord(gref(key.first, key.second), "oseli", "${key.second}-01", true, list.sumOf { it.kop }, "home.utilities",
-                "Оселі · ${homes[key.first] ?: ""} · разом за місяць", false)
+            AppRecord("oseli:${c.id}", "oseli", c.date!!, false, c.kop, chargeCat(t.name), "Оселі · ${homes[t.homeId] ?: ""} · ${t.name}", false, pay = c.pay)
         }
         // Capital of a home (buying it, a renovation) — capital in «Кошелі» too, dated to the day.
         val capital = o.homes.filter { !it.hidden }.flatMap { h ->
@@ -82,7 +74,7 @@ object KSources {
                 AppRecord("oseli-cap:${c.id}", "oseli", c.date, false, c.kop, cat, "Оселі · ${h.name} · $what", true)
             }
         }
-        return single + together + capital
+        return facts + capital
     }
 
     internal fun chargeCat(name: String): String {
