@@ -55,6 +55,8 @@ data class Stage(
     val progressPct: Int? = null, val notes: List<Note> = emptyList(),
     /** The object's «Придбання»: capital costs, not renovation — see [Acquisition]. */
     val capital: Boolean = false,
+    /** A start-up stage (the first renovation before moving in): its expenses are capital in «Кошелі». */
+    val startup: Boolean = false,
 )
 
 @Serializable

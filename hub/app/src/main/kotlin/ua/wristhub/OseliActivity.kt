@@ -49,10 +49,11 @@ class OseliActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (!::body.isInitialized) return
+        if (store.load().factsOn == null) Thread { try { OseliMigration.run(this) } catch (e: Exception) {}; runOnUiThread { if (!isDestroyed) show() } }.start()
         show()
         tourAfterShow()
         // «Внести місяць · <оселя>» desktop shortcut: straight to the month (once per launch).
-        intent?.getStringExtra(OseliSettingsActivity.EXTRA_MONTH_HOME)?.let { id -> intent.removeExtra(OseliSettingsActivity.EXTRA_MONTH_HOME); OseliMonthActivity.open(this, id) }
+        intent?.getStringExtra(OseliSettingsActivity.EXTRA_MONTH_HOME)?.let { _ -> intent.removeExtra(OseliSettingsActivity.EXTRA_MONTH_HOME); OseliInboxActivity.open(this) }
     }
 
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); intent = i }
@@ -66,7 +67,7 @@ class OseliActivity : Activity() {
         val shown = o.homes.filter { !it.hidden }
         if (shown.isEmpty()) {
             body.addView(ui.cardBox().apply {
-                addView(ui.label("Додай оселю — квартиру, будинок, орендоване житло. Далі: нарахування щомісяця (з рахунку чи з голови), лічильники, середнє утримання, сезонність і що чекати далі.", 15f))
+                addView(ui.label("Додай оселю — квартиру, будинок, орендоване житло. Далі: оплати з «Кошелів» прив'язуються до типів, середнє утримання, сезонність і що чекати далі.", 15f))
                 addView(ui.pill("+ оселя", true, 15f) { OForms.newHome(this@OseliActivity, ui, store) { id -> store.setHome(id); show() } },
                     LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(12) })
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
@@ -88,7 +89,7 @@ class OseliActivity : Activity() {
         actions(o, sel)
     }
 
-    private fun dual(o: Oseli) = ODual.on(o)
+    private fun dual(o: Oseli) = false // 0.25: no dollars in «Оселі»
     private fun usd(o: Oseli, kop: Long): String? {
         if (!dual(o)) return null
         val rates = KursyStore(this).read()
@@ -107,7 +108,7 @@ class OseliActivity : Activity() {
     private fun expectedNext(o: Oseli, ids: Set<String>): Pair<String, Long>? {
         val win = OAnalysis.window(o, ids).lastOrNull() ?: return null
         val from = maxOf(win, nowMonth().let { java.time.YearMonth.parse(it).minusMonths(1).toString() })
-        val e = ids.flatMap { h -> OForecast.next(o, h, from, 1) { t, m -> store.tariffPrice(t, m) } }
+        val e = ids.flatMap { h -> OForecast.next(o, h, from, 1) }
         if (e.isEmpty()) return null
         return e.first().month to e.filter { it.kop > 0 }.sumOf { it.kop }
     }
@@ -115,7 +116,7 @@ class OseliActivity : Activity() {
     private fun summary(o: Oseli, ids: Set<String>, sel: String) {
         val months = OAnalysis.window(o, ids)
         body.addView(HubTour.mark(ui.cardBox(), "summary").apply {
-            if (months.isEmpty()) { addView(ui.label("Ще немає нарахувань. «Внести місяць» — усі типи поспіль, з рахунків чи з голови.", 14f, ui.muted)); return@apply }
+            if (months.isEmpty()) { addView(ui.label("Ще немає оплат. «З Кошелів» — прив'язати операції банку до типів; «+ Оплата» — готівкою чи поза банком.", 14f, ui.muted)); return@apply }
             val s = OAnalysis.summary(o, ids, months)
             addView(ui.label("Утримання за ${months.size} міс (${OForms.monthShort(months.first())} — ${OForms.monthShort(months.last())})", 12.5f, ui.muted))
             // A year from the averages: months not entered yet are not zeros. What was entered — below, when not the whole year.
@@ -126,7 +127,7 @@ class OseliActivity : Activity() {
             addView(row(
                 { if (s.avgIncome > 0) tile(it, "Чисте (мінус доходи)", OForms.signed(s.net), "доходи ≈ ${Fmt.uah(s.avgIncome)}/міс") else tile(it, "", "", null) },
                 { exp?.let { (m, k) -> tile(it, "Очікувано: ${OForms.monthName(m)}", "≈ " + Fmt.uah(k), null) } ?: tile(it, "", "", null) }))
-            if (sel != OseliStore.ALL) OAnalysis.capital(o, sel)?.let { c ->
+            if (sel != OseliStore.ALL) OAnalysis.capital(o, sel, buildKop(o, sel))?.let { c ->
                 addView(ui.label("Вкладено ${Fmt.uah(c.investedKop)}" + (c.upkeepPctYear?.let { " · утримання ${Fmt.dec(it, 1)} % від вкладеного на рік" } ?: ""), 13f).apply { setPadding(0, ui.dp(6), 0, 0) })
                 addView(ui.label("Володіння" + (c.since?.let { " з ${OForms.monthFrom(it)}" } ?: "") + ": ${Fmt.uah(c.ownershipKop)} (вкладене + усе утримання)", 13f, ui.muted))
             }
@@ -134,6 +135,15 @@ class OseliActivity : Activity() {
                 addView(ui.label("${OForms.monthName(months.last())} неповний: бракує " + miss.joinToString { id -> o.types.first { it.id == id }.name }, 12.5f, ui.warn).apply { setPadding(0, ui.dp(6), 0, 0) })
             }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+    }
+
+    /** Every expense of the home's incoming «Будова», ₴. */
+    private fun buildKop(o: Oseli, homeId: String): Long {
+        val id = o.homes.firstOrNull { it.id == homeId }?.buildId ?: return 0
+        return try {
+            val book = RateBook(KursyStore(this).read())
+            ua.wristhub.core.builds.Money.objectSpentKop(BuildsStore(this, readOnly = true).load(), id) { d, c -> book.on(d, RateSource.NBU)?.first?.let { RateBook.kop(c, it) } }
+        } catch (e: Exception) { 0 }
     }
 
     private fun colorOf(o: Oseli, typeId: String, ids: Set<String>): Int {
@@ -186,10 +196,10 @@ class OseliActivity : Activity() {
         body.addView(LinearLayout(this).apply {
             HubTour.mark(this, "month")
             orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(12), 0, 0)
-            if (homeId != null) addView(ui.pill("Внести місяць", true, 14f) { OseliMonthActivity.open(this@OseliActivity, homeId) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(8) })
-            addView(ui.pill("+ Нарахування", homeId == null, 14f) { addCharge(o, homeId) }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ui.pill("З Кошелів", true, 14f) { OseliInboxActivity.open(this@OseliActivity) }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(8) })
+            addView(ui.pill("+ Оплата", false, 14f) { addCharge(o, homeId) }, LinearLayout.LayoutParams(0, -2, 1f))
         })
-        body.addView(ui.pill("Історія нарахувань", false, 14f) { OseliListActivity.open(this, homeId) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
+        body.addView(ui.pill("Оплати й історія", false, 14f) { OseliListActivity.open(this, homeId) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
     }
 
     private fun addCharge(o: Oseli, homeId: String?) {
@@ -201,7 +211,7 @@ class OseliActivity : Activity() {
         }
     }
 
-    private fun defaultMonth(t: CType) = if (t.basis == Basis.METERED) java.time.YearMonth.parse(nowMonth()).minusMonths(1).toString() else nowMonth()
+    private fun defaultMonth(t: CType) = nowMonth()
 
     companion object {
         const val ACTION = "ua.wristhub.OSELI"

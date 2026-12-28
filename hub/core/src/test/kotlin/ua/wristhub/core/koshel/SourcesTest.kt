@@ -42,21 +42,17 @@ class SourcesTest {
         assertEquals("renovation.all", rs.getValue("builds:e2").category); assertTrue(!rs.getValue("builds:e2").capital)
     }
 
-    @Test fun oseliChargesAndMonthGroup() {
+    @Test fun oseliOnlyFactsReachKoshel() {
         val o = Oseli(homes = listOf(Home("h", "Тестова", ua.wristhub.core.oseli.Kind.FLAT)),
             types = listOf(CType("g", "h", "Газ"), CType("w", "h", "Вода"), CType("i", "h", "Оренда (дохід)", sign = Sign.INCOME)),
-            charges = listOf(Charge("c1", "g", "2026-10", 80000), Charge("c2", "w", "2026-10", 20000), Charge("c3", "i", "2026-10", 800000)))
+            charges = listOf(Charge("c1", "g", "2026-10", 80000), Charge("c2", "w", "2026-10", 20000), Charge("c3", "i", "2026-10", 800000),
+                Charge("f1", "g", "2026-11", 81000, date = "2026-11-20", opId = "o", pay = ua.wristhub.core.money.Pay.CARD),
+                Charge("f2", "w", "2026-11", 1000, date = "2026-11-05", pay = ua.wristhub.core.money.Pay.CASH)))
         val rs = KSources.oseli(o).associateBy { it.ref }
-        assertEquals(setOf("oseli:c1", "oseli:c2", "oseli-month:h:2026-10"), rs.keys)
-        assertEquals("home.utilities", rs.getValue("oseli:c1").category); assertTrue(rs.getValue("oseli:c1").monthOnly)
-        assertEquals(100000L, rs.getValue("oseli-month:h:2026-10").kop)
-        assertEquals("oseli-month:h:2026-10", rs.getValue("oseli:c1").group)
-    }
-
-    @Test fun oseliNoGroupForSingleCharge() {
-        val o = Oseli(homes = listOf(Home("h", "Тестова", ua.wristhub.core.oseli.Kind.FLAT)), types = listOf(CType("g", "h", "Газ")),
-            charges = listOf(Charge("c1", "g", "2026-10", 80000)))
-        assertEquals(setOf("oseli:c1"), KSources.oseli(o).map { it.ref }.toSet())
+        assertEquals(setOf("oseli:f1", "oseli:f2"), rs.keys)
+        val f = rs.getValue("oseli:f1")
+        assertEquals("2026-11-20", f.date); assertTrue(!f.monthOnly); assertEquals("home.utilities", f.category); assertEquals(ua.wristhub.core.money.Pay.CARD, f.pay)
+        assertEquals(ua.wristhub.core.money.Pay.CASH, rs.getValue("oseli:f2").pay)
     }
 
     @Test fun oseliCapitalIsCapitalAndTaxesAreTaxes() {
@@ -64,7 +60,7 @@ class SourcesTest {
                 ua.wristhub.core.oseli.Capital("b", "2025-02-28", ua.wristhub.core.oseli.CapWhat.BUY, 2_000_000, 50_000, "Купівля"),
                 ua.wristhub.core.oseli.Capital("r", "2025-08-01", ua.wristhub.core.oseli.CapWhat.RENOVATION, 200_000)))),
             types = listOf(CType("t1", "g", "Плата за землю"), CType("t2", "g", "Податок на нерухомість")),
-            charges = listOf(Charge("c1", "t1", "2026-07", 285_300), Charge("c2", "t2", "2026-08", 102_800)))
+            charges = listOf(Charge("c1", "t1", "2026-07", 285_300, date = "2026-07-30"), Charge("c2", "t2", "2026-08", 102_800, date = "2026-08-30")))
         val rs = KSources.oseli(o).associateBy { it.ref }
         val buy = rs.getValue("oseli-cap:b")
         assertEquals("2025-02-28", buy.date); assertEquals(2_000_000L, buy.kop); assertTrue(buy.capital); assertTrue(!buy.monthOnly)
@@ -81,7 +77,7 @@ class SourcesTest {
         assertEquals(setOf("kolesa:r1"), KSources.kolesa(k) { _, _ -> null }.map { it.ref }.toSet())
         val o = Oseli(homes = listOf(Home("a", "Тестова", ua.wristhub.core.oseli.Kind.FLAT), Home("z", "Сховане", ua.wristhub.core.oseli.Kind.FLAT, hidden = true,
                 capital = listOf(ua.wristhub.core.oseli.Capital("c", "2026-01-01", ua.wristhub.core.oseli.CapWhat.BUY, 1000)))),
-            types = listOf(CType("g", "a", "Газ"), CType("w", "z", "Вода")), charges = listOf(Charge("c1", "g", "2026-10", 800), Charge("c2", "w", "2026-10", 200)))
+            types = listOf(CType("g", "a", "Газ"), CType("w", "z", "Вода")), charges = listOf(Charge("c1", "g", "2026-10", 800, date = "2026-10-20"), Charge("c2", "w", "2026-10", 200, date = "2026-10-20")))
         assertEquals(setOf("oseli:c1"), KSources.oseli(o).map { it.ref }.toSet())
     }
 
@@ -109,5 +105,19 @@ class SourcesTest {
             topups = listOf(ua.wristhub.core.kolesa.Topup("h", "w", "2026-11-01", 100), ua.wristhub.core.kolesa.Topup("b", "w", "2026-11-01", 200, pay = ua.wristhub.core.money.Pay.CARD)))
         val rs = KSources.kolesa(k, noUsd).associateBy { it.ref }
         assertEquals(null, rs.getValue("kolesa-topup:h").pay); assertEquals(ua.wristhub.core.money.Pay.CARD, rs.getValue("kolesa-topup:b").pay)
+    }
+
+    @Test fun startupStageIsCapital() {
+        val b = Builds(objects = listOf(Obj("o", "Тест")), categories = listOf(Category("work", "Робота")),
+            stages = listOf(Stage("s1", "o", "Перший ремонт", startup = true), Stage("s2", "o", "Пізніше")),
+            expenses = listOf(Expense("e1", "2026-02-01", 100_00, catId = "work", stageId = "s1"), Expense("e2", "2026-08-01", 100_00, catId = "work", stageId = "s2")))
+        val rs = KSources.builds(b, noUsd).associateBy { it.ref }
+        assertTrue(rs.getValue("builds:e1").capital); assertTrue(!rs.getValue("builds:e2").capital)
+    }
+
+    @Test fun carSaleIsACapitalInflowRecord() {
+        val k = Kolesa(vehicles = listOf(Vehicle("v", "Тест-авто", Kind.ICE, soldOn = "2026-06-10", soldKop = 300_000_00)))
+        val s = KSources.kolesa(k, noUsd).single { it.ref == "kolesa-sale:v" }
+        assertTrue(s.inflow && s.capital); assertEquals(300_000_00L, s.kop); assertEquals("2026-06-10", s.date)
     }
 }

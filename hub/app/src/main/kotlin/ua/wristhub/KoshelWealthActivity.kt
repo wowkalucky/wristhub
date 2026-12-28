@@ -113,13 +113,15 @@ class KoshelWealthActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             addView(ui.label(l.name, 15f, if (l.counted) ui.text else ui.muted))
             val sub = listOfNotNull(l.native.takeIf { it != "—" && l.kop != null && !l.native.endsWith("₴") }, l.on?.let { "від ${Fmt.dmy(it)}" },
-                l.note.takeIf { it.isNotEmpty() }, "застаріло — онови".takeIf { l.stale }, "не в запасах".takeIf { l.liquid && !l.reserve && l.kop != null }).joinToString(" · ")
+                l.note.takeIf { it.isNotEmpty() }, "застаріло — онови".takeIf { l.stale }, "не в запасах".takeIf { l.liquid && !l.reserve && l.kop != null && l.counted }).joinToString(" · ")
             if (sub.isNotEmpty()) addView(ui.label(sub, 12f, if (l.stale || l.note == "борг") ui.warn else ui.muted))
         }, LinearLayout.LayoutParams(0, -2, 1f))
         addView(ui.label(l.kop?.let { Fmt.uah(it) } ?: "—", 15f, if (l.counted) ui.text else ui.muted))
         setOnClickListener {
             when {
                 l.ref.startsWith("asset:") -> k.assets.firstOrNull { "asset:${it.id}" == l.ref }?.let { assetForm(k, it) }
+                l.ref.startsWith("kolesa-deal:") || l.ref.startsWith("builds-deal:") -> android.widget.Toast.makeText(this@KoshelWealthActivity,
+                    if (l.app == "kolesa") "Борг за домовленістю — «Колеса» → домовленості; платежі зменшують його" else "Зобов'язання за домовленістю «Будов» — показано, не віднімається", android.widget.Toast.LENGTH_LONG).show()
                 l.liquid -> toggleReserve(l)
                 else -> android.widget.Toast.makeText(this@KoshelWealthActivity, "Оцінка — у формі об'єкта: ${when (l.app) { "kolesa" -> "«Колеса» → ⚙ → транспорт"; "oseli" -> "«Оселі» → ⚙ → оселя"; else -> "«Будови» → ⚙ → об'єкт" }}", android.widget.Toast.LENGTH_LONG).show()
             }

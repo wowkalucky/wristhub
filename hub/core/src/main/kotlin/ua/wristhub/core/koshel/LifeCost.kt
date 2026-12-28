@@ -102,7 +102,9 @@ object KLife {
     private fun net(l: List<Entry>, key: (Entry) -> String): Map<String, Long> =
         l.filter { cost(it) != 0L }.groupBy(key).mapValues { (_, g) -> g.sumOf(::cost) }.filterValues { it > 0 }
 
-    data class Summary(val avg: Long, val thisMonth: Long, val vsAvgPct: Int?, val capitalYear: Long, val incomeAvg: Long, val months: Int)
+    /** [capitalYear] — capital spent, [capitalIn] — capital back (a sale); [grossYear] — the cost of living plus capital net, over the window. */
+    data class Summary(val avg: Long, val thisMonth: Long, val vsAvgPct: Int?, val capitalYear: Long, val incomeAvg: Long, val months: Int,
+                       val capitalIn: Long = 0, val grossYear: Long = 0)
 
     fun summary(entries: List<Entry>, window: List<String>, today: String): Summary {
         val inWin = entries.filter { it.month in window && !it.ignored && data(it) }
@@ -115,7 +117,8 @@ object KLife {
         val pct = if (avg > 0) Math.round((thisMonth - avg) * 100.0 / avg).toInt() else null
         val capital = inWin.filter { it.capital && it.kop < 0 && !it.transfer }.sumOf { -it.kop }
         val incomeAvg = if (incomeMonths == 0) 0 else (inWin.filter(::income).sumOf { it.kop }.toDouble() / incomeMonths).roundToLong()
-        return Summary(avg, thisMonth, pct, capital, incomeAvg, months)
+        val capitalIn = inWin.filter { it.capital && it.kop > 0 && !it.transfer }.sumOf { it.kop }
+        return Summary(avg, thisMonth, pct, capital, incomeAvg, months, capitalIn, spent + capital - capitalIn)
     }
 
     /** Average per month over the months with any data — the same denominator everywhere, so parts add up to the whole. */

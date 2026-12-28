@@ -78,7 +78,8 @@ data class Asset(val id: String, val name: String, val kind: AssetKind, val curr
 }
 
 /** «Статки» of a month: liquid and illiquid totals (₴), with a note of what changed in how it is counted. */
-@Serializable data class WealthSnap(val month: String, val liquidKop: Long, val illiquidKop: Long, val note: String = "")
+@Serializable data class WealthSnap(val month: String, val liquidKop: Long, val illiquidKop: Long, val note: String = "",
+    /** How «Статки» were counted (see [KWealth.BASIS]); months counted differently are not compared. */ val basis: Int = 1)
 
 /** A bank operation; [kop] in hryvnias with a sign (spending < 0); [origAmount] in [origCurrency] when not UAH. */
 @Serializable
@@ -118,7 +119,9 @@ data class SplitPart(val category: String, val kop: Long /* > 0 */, val note: St
 @Serializable
 data class OpMark(val opId: String, val category: String? = null, val transfer: Boolean? = null, val capital: Boolean? = null, val ignored: Boolean = false,
                   /** A cash withdrawal put into this hand cash asset («готівкова кишеня»): not spending, stays in «Статки». */
-                  val pocket: String? = null)
+                  val pocket: String? = null,
+                  /** Set automatically from the paired capital record (its ref); null — [capital] is the owner's own word. */
+                  val capitalRef: String? = null)
 
 @Serializable
 data class KSettings(

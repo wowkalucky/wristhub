@@ -168,6 +168,12 @@ class BuildsStagesActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0)
             addView(ui.label("Завершено — залишок бюджету стає «зекономлено»", 13f), LinearLayout.LayoutParams(0, -2, 1f)); addView(done)
         })
+        // A start-up stage (the first renovation before moving in): its money is capital in «Кошелі», not the cost of living.
+        if (!s.capital) v.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0)
+            addView(ui.label("Стартовий — капітальне в «Кошелях» (перший ремонт до заселення)", 13f), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ui.switch(s.startup) { s = s.copy(startup = it) })
+        })
         val pct = EditText(this).apply { hint = "Готовність, % (необов'язково)"; inputType = InputType.TYPE_CLASS_NUMBER; s.progressPct?.let { setText("$it") } }.also { v.addView(it) }
         val note = EditText(this).apply { hint = "Нотатка про прогрес — з сьогоднішньою датою" }.also { v.addView(it) }
         s.notes.sortedByDescending { it.date }.take(5).forEach { n -> v.addView(ui.label("${fmt(n.date)} · ${n.text}", 12f, ui.muted)) }

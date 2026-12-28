@@ -98,12 +98,17 @@ class KoshelStore(ctx: Context) {
      * source apps' files, today, which apps are on. Every Кошелі screen and the hub's summary share one computation.
      */
     fun life(): Pair<Koshel, ua.wristhub.core.koshel.Life> {
+        // 0.25: old «Оселі» charges paid from the bank become facts before «Кошелі» counts without them.
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) try { OseliMigration.run(app) } catch (e: Exception) {}
         val t = today().toString()
         val key = listOf("koshel", "kursy", "kolesa", "remonty", "oseli").joinToString("|") { n -> File(app.filesDir, "$n.json").let { "${it.lastModified()}:${it.length()}" } } +
             "|$t|" + listOf("kolesa", "remonty", "oseli").joinToString("") { if (Lab.on(app, it)) "1" else "0" }
         snapshot?.let { (k0, v) -> if (k0 == key) return v }
         val k = load()
         val v = k to ua.wristhub.core.koshel.KLife.analyse(k, records(k), t, fx())
+        // Capital decisions go onto the operations, so switching an app off never turns them into running cost.
+        val on = listOf("kolesa" to "kolesa", "builds" to "remonty", "oseli" to "oseli").filter { (s, lab) -> k.settings.sources[s] == true && Lab.on(app, lab) }.map { it.first }.toSet()
+        if (ua.wristhub.core.koshel.KCapital.sync(k, v.second.pairing, on) !== k) { if (update { ua.wristhub.core.koshel.KCapital.sync(it, v.second.pairing, on) }) return life() }
         snapshot = key to v
         return v
     }
@@ -112,9 +117,11 @@ class KoshelStore(ctx: Context) {
     fun wealth(k: Koshel = load()): ua.wristhub.core.koshel.Wealth {
         val t = today().toString()
         val rate = RateBook(KursyStore(app).read()).today(RateSource.NBU, t)
-        val kol = try { if (Lab.on(app, "kolesa")) KolesaStore(app).load() else null } catch (e: Exception) { null }
-        val bld = try { if (Lab.on(app, "remonty")) BuildsStore(app, readOnly = true).load() else null } catch (e: Exception) { null }
-        val os = try { if (Lab.on(app, "oseli")) OseliStore(app).load() else null } catch (e: Exception) { null }
+        // An app whose source is off in «Кошелі» is not part of «Статки» either.
+        val on = k.settings.sources
+        val kol = try { if (on["kolesa"] == true && Lab.on(app, "kolesa")) KolesaStore(app).load() else null } catch (e: Exception) { null }
+        val bld = try { if (on["builds"] == true && Lab.on(app, "remonty")) BuildsStore(app, readOnly = true).load() else null } catch (e: Exception) { null }
+        val os = try { if (on["oseli"] == true && Lab.on(app, "oseli")) OseliStore(app).load() else null } catch (e: Exception) { null }
         // Cash records no withdrawal covered come out of the ₴ pocket.
         val fromPocket = try { life().second.fromPocket } catch (e: Exception) { emptyList() }
         return ua.wristhub.core.koshel.KWealth.compute(k, kol, bld, os, t, usdKop = { cents -> rate?.let { RateBook.kop(cents, it) } }, fromPocket = fromPocket)
@@ -132,7 +139,7 @@ class KoshelStore(ctx: Context) {
         try { if (on["kolesa"] == true && Lab.on(app, "kolesa")) out += ua.wristhub.core.koshel.KExpected.kolesa(KolesaStore(app).load(), t, ms) } catch (e: Exception) {}
         try { if (on["oseli"] == true && Lab.on(app, "oseli")) { val os = OseliStore(app); val o = os.load()
             val prev = java.time.YearMonth.parse(ms.first()).minusMonths(1).toString()
-            val f = o.homes.filter { !it.hidden }.flatMap { h -> ua.wristhub.core.oseli.OForecast.next(o, h.id, prev, n) { tt, m -> os.tariffPrice(tt, m) } }
+            val f = o.homes.filter { !it.hidden }.flatMap { h -> ua.wristhub.core.oseli.OForecast.next(o, h.id, prev, n) }
             out += ua.wristhub.core.koshel.KExpected.oseli(o, f, ms) } } catch (e: Exception) {}
         try { if (on["builds"] == true && Lab.on(app, "remonty")) out += ua.wristhub.core.koshel.KExpected.builds(BuildsStore(app, readOnly = true).load(), t, ms) } catch (e: Exception) {}
         val dues = ua.wristhub.core.koshel.KPlans.dues(k, "${ms.first()}-01", java.time.YearMonth.parse(ms.last()).atEndOfMonth().toString())

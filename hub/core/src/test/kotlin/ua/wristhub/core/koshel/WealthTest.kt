@@ -80,7 +80,7 @@ class WealthTest {
         val k = Koshel(wealth = listOf(WealthSnap("2026-11", 1, 1), WealthSnap("2026-12", 5, 5)))
         val r = Wealth(listOf(WealthLine("x", "x", "mono", 300, "", null, false, true, true)), emptyList())
         val s = KWealth.snapshot(k, r, today).wealth
-        assertEquals(listOf(WealthSnap("2026-11", 1, 1), WealthSnap("2026-12", 300, 0)), s)
+        assertEquals(listOf(WealthSnap("2026-11", 1, 1), WealthSnap("2026-12", 300, 0, basis = KWealth.BASIS)), s)
         assertEquals(listOf("2026-11", "2026-12", "2027-01"), KWealth.snapshot(Koshel(wealth = s), r, "2027-01-02").wealth.map { it.month })
     }
     @Test fun changeAgainstPreviousMonth() {
@@ -111,5 +111,46 @@ class WealthTest {
             assets = listOf(Asset("p", "Долари", AssetKind.CASH, "USD", listOf(AssetValue("2026-12-01", 50_00)))))
         val line = KWealth.compute(k, null, null, null, today, usd, fromPocket = listOf(spent("2026-12-10", 300_00))).liquid.single()
         assertEquals(150_00L * 40, line.kop)
+    }
+
+    @Test fun aHomePastItsEndIsNotInWealth() {
+        val o = Oseli(homes = listOf(Home("a", "Продана", ua.wristhub.core.oseli.Kind.FLAT, until = "2026-11", estKop = 1_000_00),
+            Home("b", "Ця", ua.wristhub.core.oseli.Kind.FLAT, until = "2026-12", estKop = 2_000_00)))
+        assertEquals(listOf("Ця"), w(Koshel(), o = o).illiquid.map { it.name })
+    }
+
+    @Test fun creditRestIsADebtAndBuildDealsAreCommitments() {
+        val kol = Kolesa(vehicles = listOf(Vehicle("v", "Тест-авто", Kind.ICE)),
+            deals = listOf(ua.wristhub.core.kolesa.KDeal("d", "v", "Кредит", catId = "credit", totalKop = 100_000_00)),
+            records = listOf(ua.wristhub.core.kolesa.Rec("r", "v", "2026-11-01", 30_000_00, catId = "credit", dealId = "d")))
+        val b = ua.wristhub.core.builds.Builds(objects = listOf(Obj("o", "Тест")), categories = listOf(ua.wristhub.core.builds.Category("work", "Робота")),
+            deals = listOf(ua.wristhub.core.builds.Deal("bd", "Підрядник", objId = "o", catId = "work", totalKop = 50_000_00)))
+        val r = w(Koshel(), kol = kol, b = b)
+        val debt = r.liquid.single { it.ref == "kolesa-deal:d" }
+        assertEquals(-70_000_00L, debt.kop); assertTrue(debt.counted)
+        val dealLine = r.liquid.single { it.ref == "builds-deal:bd" }
+        assertEquals(-50_000_00L, dealLine.kop); assertTrue(!dealLine.counted)
+        assertEquals(-70_000_00L, r.liquidKop)
+    }
+
+    @Test fun aPaidOffCreditIsNoLine() {
+        val kol = Kolesa(vehicles = listOf(Vehicle("v", "Тест-авто", Kind.ICE)),
+            deals = listOf(ua.wristhub.core.kolesa.KDeal("d", "v", "Кредит", catId = "credit", totalKop = 100_00)),
+            records = listOf(ua.wristhub.core.kolesa.Rec("r", "v", "2026-11-01", 100_00, catId = "credit", dealId = "d")))
+        assertTrue(w(Koshel(), kol = kol).liquid.none { it.ref.startsWith("kolesa-deal:") })
+    }
+
+    @Test fun aCarCreditIsOutOfTheReserves() {
+        val kol = Kolesa(vehicles = listOf(Vehicle("v", "Тест-авто", Kind.ICE)),
+            deals = listOf(ua.wristhub.core.kolesa.KDeal("d", "v", "Кредит", catId = "credit", totalKop = 100_000_00)))
+        val r = w(Koshel(accounts = listOf(mono("a", 10_000_00))), kol = kol)
+        assertEquals(10_000_00L, r.reserveKop); assertEquals(10_000_00L - 100_000_00L, r.liquidKop)
+    }
+
+    @Test fun noMonthChangeAcrossACountingChange() {
+        val k = Koshel(wealth = listOf(WealthSnap("2026-11", 100_00, 0), WealthSnap("2026-12", 50_00, 0, basis = KWealth.BASIS)))
+        assertNull(KWealth.change(k, today))
+        val k2 = Koshel(wealth = listOf(WealthSnap("2026-11", 100_00, 0, basis = KWealth.BASIS), WealthSnap("2026-12", 50_00, 0, basis = KWealth.BASIS)))
+        assertEquals(-50_00L, KWealth.change(k2, today))
     }
 }

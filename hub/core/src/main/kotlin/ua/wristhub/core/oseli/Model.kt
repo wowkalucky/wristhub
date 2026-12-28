@@ -20,7 +20,14 @@ data class Oseli(
     val usd: Boolean? = null,
     /** The day utilities are planned for when a type has none of its own. */
     val payDay: Int = 20,
+    /** When old charges were turned into facts (once); null — not yet. */
+    val factsOn: String? = null,
+    /** «Кошелі» operations the owner said are not about a home: left out of «З Кошелів». */
+    val skipOps: Set<String> = emptySet(),
 )
+
+/** How a type's future is expected: by a planned sum, from the history of facts, or not at all. */
+enum class Expect { PLAN, EXTRAPOLATE, NONE }
 
 enum class Kind { FLAT, HOUSE, RENTED, OTHER }
 enum class CapWhat { BUY, RENOVATION, OTHER }
@@ -37,6 +44,8 @@ data class Home(
     val hidden: Boolean = false,
     /** The estimated market value now, set on [estOn] — part of «Статки» (not for a rented home). */
     val estKop: Long? = null, val estUsdCents: Long? = null, val estOn: String? = null,
+    /** The incoming «Будова» (a «Будови» object): all its expenses are part of what was put into the home. */
+    val buildId: String? = null,
 )
 
 @Serializable
@@ -58,15 +67,21 @@ data class CType(
     val payDay: Int? = null, val readFrom: Int? = null, val readTo: Int? = null,
     val irregular: Boolean = false, val hidden: Boolean = false,
     val yearMonth: Int? = null,
+    /** null — PLAN when a rate is set and there are no facts, else EXTRAPOLATE (irregular, not yearly — NONE). */
+    val expect: Expect? = null,
 )
 
-/** What a type cost (or brought) in a month; [reading] — the meter at the month's end, [newMeter] — a new base. */
+/**
+ * What a type cost (or brought). A **fact** has [date] — the day money moved ([month] is its month), [opId] — the
+ * «Кошелі» operation it is, [pay]. Without [date] — an old charge typed from a bill: history only.
+ */
 @Serializable
 data class Charge(
     val id: String, val typeId: String, val month: String, val kop: Long, val usdCents: Long? = null,
     val qty: Double? = null, val qtyNight: Double? = null, val priceKop: Long? = null, val priceNightKop: Long? = null,
     val reading: Double? = null, val readingNight: Double? = null, val newMeter: Boolean = false, val note: String = "",
-)
+    val date: String? = null, val opId: String? = null, val pay: ua.wristhub.core.money.Pay? = null,
+) { val isFact: Boolean get() = date != null }
 
 /** A home's event in the calendar: meter check, boiler service, insurance… — repeated every [everyMonths]. */
 @Serializable

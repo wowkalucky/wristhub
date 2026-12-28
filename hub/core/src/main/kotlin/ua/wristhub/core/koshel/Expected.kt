@@ -64,14 +64,14 @@ object KExpected {
     fun oseli(o: Oseli, forecast: List<ua.wristhub.core.oseli.Expected>, months: List<String>): List<ExpLine> {
         val homes = o.homes.filter { !it.hidden }.associateBy { it.id }
         val types = o.types.filter { !it.hidden && it.sign == Sign.EXPENSE && it.homeId in homes }.associateBy { it.id }
-        val entered = o.charges.map { it.typeId to it.month }.toSet()
+        val entered = ua.wristhub.core.oseli.OFacts.counted(o).map { it.typeId to it.month }.toSet()
         return forecast.filter { it.month in months && it.kop > 0 && it.typeId in types && (it.typeId to it.month) !in entered }.map { e ->
             val t = types.getValue(e.typeId)
             // Every line gets a day: the type's own, a yearly one the 30th, the rest the homes' utilities day (20th).
             val d = t.payDay ?: if (t.yearMonth != null) 30 else o.payDay
             val day = YearMonth.parse(e.month).let { m -> m.atDay(d.coerceIn(1, m.lengthOfMonth())).toString() }
             ExpLine("oseli-exp:${t.id}:${e.month}", "oseli", day, e.month, e.kop, "Оселі · ${homes.getValue(t.homeId).name} · ${t.name}",
-                KSources.chargeCat(t.name), t.yearMonth == null && (t.basis != Basis.FIXED || t.irregular), false)
+                KSources.chargeCat(t.name), t.yearMonth == null && (t.irregular || ua.wristhub.core.oseli.OForecast.mode(o, t) == ua.wristhub.core.oseli.Expect.EXTRAPOLATE), false)
         }
     }
 
@@ -82,7 +82,7 @@ object KExpected {
         return r.deals.flatMap { d ->
             val obj = d.objId ?: d.stageId?.let { stages[it]?.objId }
             if (obj in hidden) return@flatMap emptyList()
-            val capital = d.stageId?.let { stages[it]?.capital } == true
+            val capital = d.stageId?.let { stages[it]?.let { s -> s.capital || s.startup } } == true
             // No rate today: dollar payments cannot be weighed against what was paid — listed without a sum, not dropped.
             val noRate = ua.wristhub.core.money.RateBook(r.rates).today(r.mainRate, today) == null
             val dollars = if (!noRate) emptyList() else d.planned.filter { it.kop == null && it.usdCents != null && it.date != null && it.date >= today && it.date.substring(0, 7) in months }

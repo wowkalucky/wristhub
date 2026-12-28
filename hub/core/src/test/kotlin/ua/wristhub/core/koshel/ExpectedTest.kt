@@ -53,7 +53,7 @@ class ExpectedTest {
     }
     @Test fun oseliFixedAndAverageEnteredMonthSkipped() {
         val o = Oseli(homes = listOf(Home("h", "Тест-оселя", ua.wristhub.core.oseli.Kind.FLAT)),
-            types = listOf(CType("r", "h", "Оренда", basis = Basis.FIXED, payDay = 12), CType("g", "h", "Газ", basis = Basis.METERED),
+            types = listOf(CType("r", "h", "Оренда", basis = Basis.FIXED, payDay = 12, rateKop = 12_000_00), CType("g", "h", "Газ", basis = Basis.METERED),
                 CType("i", "h", "Здача в оренду", sign = Sign.INCOME)),
             charges = listOf(Charge("c1", "g", "2026-12", 900_00)))
         val f = listOf(ua.wristhub.core.oseli.Expected("r", "2026-12", 12_000_00, ""), ua.wristhub.core.oseli.Expected("g", "2026-12", 1_000_00, ""),
@@ -107,5 +107,20 @@ class ExpectedTest {
         val o = Oseli(homes = listOf(Home("h", "Тест-оселя", ua.wristhub.core.oseli.Kind.HOUSE)), types = listOf(CType("t", "h", "Земельний податок", basis = Basis.FIXED, irregular = true)))
         val l = KExpected.oseli(o, listOf(ua.wristhub.core.oseli.Expected("t", "2026-12", 300_00, "")), ms)
         assertTrue(l.single().average)
+    }
+
+    @Test fun oseliFactInTheMonthSkipsIt() {
+        val o = Oseli(homes = listOf(Home("h", "Тест-оселя", ua.wristhub.core.oseli.Kind.FLAT)), types = listOf(CType("g", "h", "Газ")),
+            charges = listOf(Charge("f", "g", "2026-12", 900_00, date = "2026-12-03"), Charge("old", "g", "2027-01", 900_00)))
+        val f = listOf(ua.wristhub.core.oseli.Expected("g", "2026-12", 1_000_00, ""), ua.wristhub.core.oseli.Expected("g", "2027-01", 1_000_00, ""))
+        assertEquals(listOf("g:2027-01"), KExpected.oseli(o, f, ms).map { it.ref.substringAfter("oseli-exp:") })
+    }
+
+    @Test fun startupStageDealPaymentsAreCapital() {
+        val r = ua.wristhub.core.builds.Builds(objects = listOf(ua.wristhub.core.builds.Obj("o", "Тест")), categories = listOf(ua.wristhub.core.builds.Category("work", "Робота")),
+            stages = listOf(ua.wristhub.core.builds.Stage("s", "o", "Перший ремонт", startup = true)),
+            deals = listOf(ua.wristhub.core.builds.Deal("d", "Підрядник", stageId = "s", catId = "work", totalKop = 1_000_00,
+                planned = listOf(ua.wristhub.core.money.Planned("2027-01-10", kop = 1_000_00)))))
+        assertTrue(KExpected.builds(r, "2026-12-28", listOf("2027-01")).single().capital)
     }
 }

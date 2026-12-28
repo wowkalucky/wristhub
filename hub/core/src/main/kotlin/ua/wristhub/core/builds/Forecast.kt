@@ -60,6 +60,13 @@ object Schedule {
 
 /** Deals: what is still owed. */
 object Money {
+    /** Every expense of object [objId] (directly or by its stages), ₴; dollars alone at their day's rate. */
+    fun objectSpentKop(r: Builds, objId: String, usdKop: (String, Long) -> Long?): Long {
+        val stages = r.stages.filter { it.objId == objId }.map { it.id }.toSet()
+        return r.expenses.filter { it.objId == objId || it.stageId in stages }
+            .sumOf { e -> e.kop.takeIf { it > 0 } ?: e.usdCents?.let { usdKop(e.date, it) } ?: 0L }
+    }
+
     private fun paidOn(d: Deal, r: Builds) = r.expenses.filter { it.dealId == d.id }
     private fun terms(d: Deal) = Terms(d.totalKop, d.totalUsdCents, d.planned)
     private fun paid(d: Deal, r: Builds) = paidOn(d, r).map { Paid(it.date, it.kop, it.usdCents) }

@@ -9,7 +9,7 @@ import ua.wristhub.core.oseli.OTemplates
 import ua.wristhub.core.oseli.ODual
 import ua.wristhub.core.oseli.Sign
 
-/** «Оселі» settings: homes, the chosen home's types and events, the calendar, dollars, the desktop shortcut, export/import. */
+/** «Оселі» settings: homes, the chosen home's types and events, the calendar, the desktop shortcut, export/import. */
 class OseliSettingsActivity : Activity() {
     private lateinit var ui: Ui
     private lateinit var store: OseliStore
@@ -62,10 +62,10 @@ class OseliSettingsActivity : Activity() {
                 })
             })
             section("Типи · ${home.name}").apply {
-                addView(ui.label("Тап — спосіб, одиниця, ціна з «Тарифів», ставка, дні показників і оплати.", 12.5f, ui.muted))
+                addView(ui.label("Тап — назва, очікування (запланувати чи екстраполювати), сума, день оплати.", 12.5f, ui.muted))
                 o.types.filter { it.homeId == home.id }.forEach { t ->
-                    val sub = listOfNotNull(OForms.basisName.getValue(t.basis), t.unit.takeIf { it.isNotEmpty() }, "дохід".takeIf { t.sign == Sign.INCOME },
-                        "ціна з Тарифів".takeIf { t.tariffPoint != null }, t.readFrom?.let { "показники з $it" }, t.payDay?.let { "сплатити до $it" }, "приховано".takeIf { t.hidden }).joinToString(" · ")
+                    val sub = listOfNotNull(OForms.expectName.getValue(ua.wristhub.core.oseli.OForecast.mode(o, t)).substringBefore(" —"), "дохід".takeIf { t.sign == Sign.INCOME },
+                        t.yearMonth?.let { "раз на рік" }, t.payDay?.let { "день $it" }, "приховано".takeIf { t.hidden }).joinToString(" · ")
                     line(this, t.name, sub) { OForms.type(this@OseliSettingsActivity, ui, store, t, false) { show() } }
                 }
                 addView(ui.pill("+ тип", false, 14f) {
@@ -106,10 +106,8 @@ class OseliSettingsActivity : Activity() {
             })
             if (o.calendar && !cal.hasPermission()) addView(ui.label("немає дозволу на календар — увімкни ще раз", 12.5f, ui.warn))
         }
-        body.addView(ui.dualUsdCard(this, ODual.on(o), { v -> store.update { it.copy(usd = v) } }) { show() })
-        Shortcuts.card(this, ui, body, "oseli", o.homes.filter { !it.hidden }.map { h ->
-            "Внести місяць · ${h.name}" to Shortcuts.action(this, "oseli", "oseli-month-${h.id}", h.name.take(10), "Внести місяць · ${h.name}", mapOf(EXTRA_MONTH_HOME to h.id))
-        })
+        Shortcuts.card(this, ui, body, "oseli", listOf(
+            "З Кошелів" to Shortcuts.action(this, "oseli", "oseli-inbox", "З Кошелів", "Оселі · з Кошелів", mapOf(EXTRA_MONTH_HOME to "inbox"))))
         OseliBackup.section(this, ui, store, section("Експорт та імпорт")) { show() }
     }
 

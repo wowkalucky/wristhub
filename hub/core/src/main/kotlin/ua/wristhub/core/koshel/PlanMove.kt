@@ -85,14 +85,23 @@ object PlanMove {
         return k.copy(ops = k.ops + op)
     }
 
-    /** A paid latest due becomes the type's charge for its month, so it isn't expected again. */
-    fun toOseli(o: Oseli, p: Plan, homeId: String, id: String, last: KPlans.Due? = null): Oseli {
+    /** A paid latest due becomes the type's fact (the operation that paid it), so it isn't expected again. */
+    fun toOseli(o: Oseli, p: Plan, homeId: String, id: String, last: KPlans.Due? = null, paidOp: BankOp? = null): Oseli {
         val yearly = p.kind == PlanKind.EVERY_N
         val d = p.date?.let { LocalDate.parse(it) }
-        val t = CType(id, homeId, p.title, rateKop = Math.abs(p.kop),
+        val t = CType(id, homeId, p.title, rateKop = Math.abs(p.kop), expect = ua.wristhub.core.oseli.Expect.PLAN,
             payDay = if (yearly) d?.dayOfMonth else (p.day ?: 1), yearMonth = if (yearly) d?.monthValue else null)
-        val paid = last?.takeIf { it.paidBy != null }?.let { ua.wristhub.core.oseli.Charge("$id-paid", id, it.date.substring(0, 7), Math.abs(p.kop), note = "з «Кошелів»") }
+        // The fact is the operation that paid it — its day and sum (the plan's are only what was expected).
+        val paid = last?.takeIf { it.paidBy != null }?.let { d -> val day = paidOp?.date ?: d.date
+            ua.wristhub.core.oseli.Charge("$id-paid", id, day.substring(0, 7), paidOp?.kop?.let { Math.abs(it) } ?: Math.abs(p.kop), note = "з «Кошелів»",
+                date = day, opId = d.paidBy, pay = ua.wristhub.core.money.Pay.CARD) }
         return o.copy(types = o.types + t, charges = o.charges + listOfNotNull(paid))
+    }
+
+    /** The operation that paid the moved due is now that fact's — linked, so «Кошелі» counts it once. */
+    fun linkPaid(k: Koshel, last: KPlans.Due?, typeId: String): Koshel {
+        val op = last?.paidBy ?: return k
+        return k.copy(links = k.links.filter { it.opId != op } + Link(op, "oseli:$typeId-paid", true))
     }
 
     fun toBuilds(r: Builds, p: Plan, objId: String, id: String): Builds {

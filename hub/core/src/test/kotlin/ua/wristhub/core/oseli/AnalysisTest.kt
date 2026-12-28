@@ -102,4 +102,18 @@ class AnalysisTest {
         val x = Oseli(homes = listOf(home), types = listOf(tax), charges = listOf(c("tx", "2026-06", 1200)))
         assertEquals(100_00L, OAnalysis.typeAvg(x, "tx", months("2026-01", 12)))
     }
+
+    @Test fun capitalAddsTheIncomingBuild() {
+        val x = o(c("g", "2026-10", 100), h = home.copy(buildId = "b1", since = "2026-01"))
+        val cap = OAnalysis.capital(x, "h", buildKop = 50_000_00)!!
+        assertEquals(50_000_00L, cap.investedKop)
+        assertNull(OAnalysis.capital(x, "h"))
+    }
+
+    @Test fun buildSpentCountsDollarsAtTheirDay() {
+        val r = ua.wristhub.core.builds.Builds(objects = listOf(ua.wristhub.core.builds.Obj("o", "Тест")), categories = listOf(ua.wristhub.core.builds.Category("work", "Робота")),
+            expenses = listOf(ua.wristhub.core.builds.Expense("e1", "2026-02-01", 100_00, catId = "work", objId = "o"),
+                ua.wristhub.core.builds.Expense("e2", "2026-02-02", 0, usdCents = 10_00, catId = "work", objId = "o")))
+        assertEquals(100_00L + 400_00L, ua.wristhub.core.builds.Money.objectSpentKop(r, "o") { _, c -> c * 40 })
+    }
 }
