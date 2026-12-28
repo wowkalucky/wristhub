@@ -130,4 +130,13 @@ class MetricsTest {
         assertEquals(100.0 / 1_000, Metrics.costPerKmUsd(k, "v", "2025-03-01")!!, 0.0001) // 2 × 50 $ over 1 000 km
         assertEquals(100.0 / 1_000, Metrics.cleanCostPerKmUsd(k, "v", "2025-03-01")!!, 0.0001)
     }
+
+    @Test fun dollarsBecomeHryvniasAtTheNbuOfTheirDay() {
+        val k = Kolesa(vehicles = listOf(Vehicle("v", "Тест", Kind.ICE)), mainRate = ua.wristhub.core.money.RateSource.IF,
+            rates = listOf(ua.wristhub.core.money.DayRate("2026-03-01", ua.wristhub.core.money.RateSource.IF, 41.90), ua.wristhub.core.money.DayRate("2026-03-01", ua.wristhub.core.money.RateSource.NBU, 41.50)))
+        val p = Metrics.pair(k, "2026-03-01", null, 10_000_00)
+        assertEquals(415_000_00L, p.kop); assertEquals(10_000_00L, p.usdCents)
+        // The app's own $ view of hryvnias stays at its main rate.
+        assertEquals(Math.round(419_000_00 / 41.90), Metrics.pair(k, "2026-03-01", 419_000_00, null).usdCents)
+    }
 }
