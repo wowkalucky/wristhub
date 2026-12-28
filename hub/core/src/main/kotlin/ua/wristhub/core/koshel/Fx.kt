@@ -12,5 +12,8 @@ object KFx {
         })
     }
 
-    private fun need(op: BankOp) = op.kop == 0L && op.origCurrency == 840 && (op.origAmount ?: 0L) != 0L
+    /** Days a НБУ rate is needed for: dollar operations without hryvnias, statements in dollars. */
+    fun dates(k: Koshel): List<String> = (k.ops.filter { need(it) }.map { it.date } + k.statements.filter { it.currency == "USD" }.map { it.date }).distinct().sorted()
+
+    internal fun need(op: BankOp) = op.kop == 0L && op.origCurrency == 840 && (op.origAmount ?: 0L) != 0L
 }

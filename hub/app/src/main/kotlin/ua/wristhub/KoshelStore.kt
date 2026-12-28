@@ -318,8 +318,8 @@ class KoshelCalendar(private val ctx: Context) {
 object KoshelUsd {
     fun on(k: Koshel) = KDualK.on(k)
     fun of(ctx: Context, kop: Long): String {
-        val r = RateBook(KursyStore(ctx).read()).today(RateSource.NBU, KoshelStore.today().toString()) ?: return "$ —"
-        return "≈ " + Fmt.usd(RateBook.cents(kop, r))
+        val (r, note) = RateBook(KursyStore(ctx).read()).todayWithNote(RateSource.NBU, KoshelStore.today().toString()) ?: return "$ —"
+        return "≈ " + Fmt.usd(RateBook.cents(kop, r)) + (note?.let { " ($it)" } ?: "")
     }
 }
 

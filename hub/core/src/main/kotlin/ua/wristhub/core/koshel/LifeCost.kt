@@ -61,7 +61,7 @@ object KLife {
             val refund = op.kop > 0 && !transit && !transfer && payer == null && !capital && shown.substringBefore('.') !in NOT_REFUND && (mark?.category != null || shopEvidence(op))
             Entry(op.id, op.date.take(7), op.date, op.kop, shown, shown.substringBefore('.'), op.source.name.lowercase(),
                 capital, transfer || payer != null || pocket || transit, linked?.title ?: (op.counter?.takeIf { it.isNotBlank() } ?: op.description),
-                mark?.ignored == true, if (payer != null) EntryKind.PAYOUT else if (refund) EntryKind.REDUCTION else EntryKind.NORMAL, payer?.id)
+                mark?.ignored == true, if (KFx.need(op)) EntryKind.NO_RATE else if (payer != null) EntryKind.PAYOUT else if (refund) EntryKind.REDUCTION else EntryKind.NORMAL, payer?.id)
         }
         // A fund split: parts become entries of their own (capped at the operation), the operation keeps the rest.
         val splits = k.splits.associateBy { it.opId }

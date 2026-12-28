@@ -84,6 +84,8 @@ class KoshelWealthActivity : Activity() {
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             })
             addView(ui.label(KWealth.change(k, t)?.let { (if (it >= 0) "+" else "−") + Fmt.uah(Math.abs(it)) + " за місяць" } ?: "перший місяць — зміна з'явиться наступного", 13f).apply { setPadding(0, ui.dp(8), 0, 0) })
+            // Dollars are valued at today's НБУ; an older day's rate says so.
+            ua.wristhub.core.money.RateBook(KursyStore(this@KoshelWealthActivity).read()).todayWithNote(ua.wristhub.core.money.RateSource.NBU, t)?.second?.let { addView(ui.label("Долари — $it (НБУ)", 12.5f, ui.warn)) }
             w.doubles.takeIf { it.isNotEmpty() }?.let { addView(ui.label("Можливо, рахується двічі: ${it.joinToString()} — оцінку лиши в одному застосунку.", 12.5f, ui.warn)) }
         }
         card("Ліквідні") {

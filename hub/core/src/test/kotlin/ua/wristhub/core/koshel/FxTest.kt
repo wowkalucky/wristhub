@@ -19,4 +19,16 @@ class FxTest {
     }
 
     @Test fun noRateKeepsZero() = assertEquals(0L, KFx.uah(Koshel(ops = listOf(op("u", 0, -220000, 840))), { _, _ -> null }).ops[0].kop)
+
+    @Test fun datesThatNeedARate() {
+        val k = Koshel(ops = listOf(BankOp("a", "u", 0, "2026-11-02", 0, origAmount = -10_00, origCurrency = 840, description = "x", source = Bank.MONO),
+            BankOp("b", "u", 0, "2026-11-03", -400_00, origAmount = -10_00, origCurrency = 840, description = "x", source = Bank.MONO)),
+            statements = listOf(Statement("s", "src", "2026-10-31", currency = "USD", gross = 100_00)))
+        assertEquals(listOf("2026-10-31", "2026-11-02"), KFx.dates(k))
+    }
+
+    @Test fun aDollarOperationWithNoRateIsMarkedNotZero() {
+        val k = Koshel(ops = listOf(BankOp("a", "u", 0, "2026-11-02", 0, origAmount = -10_00, origCurrency = 840, description = "x", mcc = 5411, source = Bank.MONO)))
+        assertEquals(EntryKind.NO_RATE, KLife.entries(k, emptyList(), "2026-12-29").single().kind)
+    }
 }
