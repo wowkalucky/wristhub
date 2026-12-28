@@ -71,8 +71,8 @@ object MonthBarsPainter {
         if (cum != null && cum.size == bars.size) {
             val cmax = (cum.maxOrNull() ?: 0f).coerceAtLeast(1f)
             p.textSize = 10f * scale; p.textAlign = Paint.Align.LEFT; p.color = Color.parseColor("#FF7A1A")
-            // The chart is in thousands: a running total past 1000 reads as «1,2 млн».
-            fun k(t: Float) = if (t >= 1000f) "%.1f млн".format(java.util.Locale.ROOT, t / 1000f).replace('.', ',') else "${Math.round(t)}"
+            // Whole units, like the left axis: «118k», «1,2 млн».
+            fun k(t: Float) = if (t >= 1_000_000f) "%.1f млн".format(java.util.Locale.ROOT, t / 1_000_000f).replace('.', ',') else MoneyFmt.axis(t)
             listOf(0f, cmax / 2, cmax).forEach { t -> c.drawText(k(t), w + 4f * scale, topPad + plotH - t / cmax * plotH + 4f * scale, p) }
             p.style = Paint.Style.STROKE; p.strokeWidth = 2f * scale; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND
             val path = android.graphics.Path()

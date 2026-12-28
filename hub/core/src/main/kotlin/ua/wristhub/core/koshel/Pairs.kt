@@ -30,8 +30,10 @@ object KPairs {
 
     /** [own]: the own-transfer ids when the caller has them already ([KTransfers.ids] is not cheap). */
     fun pair(k: Koshel, all: List<AppRecord>, today: String, own: Set<String> = KTransfers.ids(k)): Pairing {
-        val cash = all.filter { it.pay == ua.wristhub.core.money.Pay.CASH }
-        val records = if (cash.isEmpty()) all else all.filter { it.pay != ua.wristhub.core.money.Pay.CASH }
+        // A cash record linked by hand to an operation stays that operation's pair (never counted twice).
+        val linkedRefs = k.links.filter { it.confirmed }.mapTo(HashSet()) { it.ref }
+        val cash = all.filter { it.pay == ua.wristhub.core.money.Pay.CASH && it.ref !in linkedRefs }
+        val records = if (cash.isEmpty()) all else all.filter { it !in cash }
         val rejected = k.links.filter { !it.confirmed }.map { it.opId to it.ref }.toSet()
         val byRef = records.associateBy { it.ref }
         val byOp = mutableMapOf<String, AppRecord>()

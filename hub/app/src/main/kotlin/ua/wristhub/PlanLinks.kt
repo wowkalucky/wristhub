@@ -14,6 +14,8 @@ object PlanLinks {
                 "kolesa" -> KolesaStore(a).load().records.firstOrNull { it.id == id }?.let { KolesaListActivity.open(a, KolesaListActivity.RECORDS, it.vehicleId, it.date.take(7)) }
                 "builds" -> BuildsStore(a, readOnly = true).load().expenses.firstOrNull { it.id == id }?.let { e ->
                     BuildsExpensesActivity.open(a, obj = e.objId ?: BuildsStore(a, readOnly = true).load().stages.firstOrNull { it.id == e.stageId }?.objId) }
+                "kolesa-topup" -> KolesaStore(a).load().topups.firstOrNull { it.id == id }?.let {
+                    a.startActivity(android.content.Intent(a, KolesaWalletActivity::class.java).putExtra("wallet", it.walletId)) }
                 "kolesa-use" -> KolesaListActivity.open(a, KolesaListActivity.RECORDS, id)
                 "oseli-exp" -> OseliTypeActivity.open(a, id)
                 "builds-pay" -> BuildsExpensesActivity.open(a, deals = true, deal = id)

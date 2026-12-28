@@ -38,7 +38,7 @@ object KSources {
         val wallets = k.wallets.associate { it.id to it.name }
         val topups = k.topups.filter { it.kop > 0 }.map { t ->
             AppRecord("kolesa-topup:${t.id}", "kolesa", t.date, false, t.kop, "transport.fuel", "Колеса · поповнення · ${wallets[t.walletId] ?: ""}", false,
-                pay = ua.wristhub.core.money.Pay.CARD)
+                pay = t.pay)
         }
         return recs + buys + topups
     }

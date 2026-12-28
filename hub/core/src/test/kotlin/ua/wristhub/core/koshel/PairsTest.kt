@@ -129,4 +129,11 @@ class PairsTest {
         val p = KPairs.pair(Koshel(ops = listOf(op("o", "2026-11-05", -50000))), listOf(r), today)
         assertEquals("kolesa:r", p.byOp.getValue("o").ref); assertTrue(p.missing.isEmpty())
     }
+
+    @Test fun linkedCashRecordStaysPairedNotCash() {
+        val r = rec("kolesa:r", "2026-11-05", 50000).copy(pay = ua.wristhub.core.money.Pay.CASH)
+        val k = Koshel(ops = listOf(op("o", "2026-11-05", -50000)), links = listOf(Link("o", "kolesa:r", true)))
+        val p = KPairs.pair(k, listOf(r), today)
+        assertEquals("kolesa:r", p.byOp.getValue("o").ref); assertTrue(p.cash.isEmpty())
+    }
 }

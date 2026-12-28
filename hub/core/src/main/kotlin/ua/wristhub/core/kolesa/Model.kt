@@ -48,9 +48,9 @@ data class Rec(
 @Serializable
 data class Wallet(val id: String, val name: String, val hidden: Boolean = false)
 
-/** Money put into a wallet: a «Кошелі» record that pairs with its bank operation. */
+/** Money put into a wallet: a «Кошелі» record. [pay] CARD — taken from a bank operation; null — typed by hand (counted as before). */
 @Serializable
-data class Topup(val id: String, val walletId: String, val date: String, val kop: Long, val note: String = "")
+data class Topup(val id: String, val walletId: String, val date: String, val kop: Long, val note: String = "", val pay: Pay? = null)
 
 /** An odometer reading with no money. */
 @Serializable

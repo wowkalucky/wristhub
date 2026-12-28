@@ -88,7 +88,7 @@ class SourcesTest {
     @Test fun kolesaPayAndWallets() {
         val k = Kolesa(vehicles = listOf(Vehicle("v", "Тест-EV", Kind.EV)),
             wallets = listOf(ua.wristhub.core.kolesa.Wallet("w", "Тест-гаманець")),
-            topups = listOf(ua.wristhub.core.kolesa.Topup("t", "w", "2026-11-01", 100000)),
+            topups = listOf(ua.wristhub.core.kolesa.Topup("t", "w", "2026-11-01", 100000, pay = ua.wristhub.core.money.Pay.CARD)),
             records = listOf(Rec("r1", "v", "2026-11-02", 30000, catId = "charge", pay = ua.wristhub.core.money.Pay.WALLET, walletId = "w"),
                 Rec("r2", "v", "2026-11-03", 20000, catId = "wash", pay = ua.wristhub.core.money.Pay.CASH)))
         val rs = KSources.kolesa(k, noUsd).associateBy { it.ref }
@@ -102,5 +102,12 @@ class SourcesTest {
     @Test fun buildsPayPassed() {
         val b = Builds(objects = listOf(Obj("o", "Тест")), categories = listOf(Category("work", "Робота")), expenses = listOf(Expense("e", "2026-08-01", 2000_00, catId = "work", objId = "o", pay = ua.wristhub.core.money.Pay.CASH)))
         assertEquals(ua.wristhub.core.money.Pay.CASH, KSources.builds(b, noUsd).single().pay)
+    }
+
+    @Test fun handTopupHasNoPayFromBankIsCard() {
+        val k = Kolesa(wallets = listOf(ua.wristhub.core.kolesa.Wallet("w", "Тест")),
+            topups = listOf(ua.wristhub.core.kolesa.Topup("h", "w", "2026-11-01", 100), ua.wristhub.core.kolesa.Topup("b", "w", "2026-11-01", 200, pay = ua.wristhub.core.money.Pay.CARD)))
+        val rs = KSources.kolesa(k, noUsd).associateBy { it.ref }
+        assertEquals(null, rs.getValue("kolesa-topup:h").pay); assertEquals(ua.wristhub.core.money.Pay.CARD, rs.getValue("kolesa-topup:b").pay)
     }
 }

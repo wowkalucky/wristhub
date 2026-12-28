@@ -28,7 +28,7 @@ class WalletsTest {
     @Test fun topupFromKoshelLinksTheOperation() {
         val (k, kosh) = KWallets.topupFrom(Kolesa(wallets = listOf(Wallet("w", "Тест-мережа"))), Koshel(links = listOf(Link("o", "kolesa:old", true))),
             "o", "2026-11-03", 50000, "w", "t")
-        assertEquals(listOf(Topup("t", "w", "2026-11-03", 50000)), k.topups)
+        assertEquals(listOf(Topup("t", "w", "2026-11-03", 50000, pay = Pay.CARD)), k.topups)
         assertEquals(listOf(Link("o", "kolesa-topup:t", true)), kosh.links)
     }
 

@@ -26,5 +26,5 @@ object KWallets {
 
     /** «Поповнення гаманця» from «З Кошелів»: a top-up of the operation's sum, the operation linked to it. */
     fun topupFrom(k: Kolesa, kosh: Koshel, opId: String, date: String, kop: Long, walletId: String, id: String): Pair<Kolesa, Koshel> =
-        upsertTopup(k, Topup(id, walletId, date, kop)) to kosh.copy(links = kosh.links.filter { it.opId != opId } + Link(opId, "kolesa-topup:$id", true))
+        upsertTopup(k, Topup(id, walletId, date, kop, pay = Pay.CARD)) to kosh.copy(links = kosh.links.filter { it.opId != opId } + Link(opId, "kolesa-topup:$id", true))
 }

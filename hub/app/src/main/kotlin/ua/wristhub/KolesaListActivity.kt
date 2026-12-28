@@ -205,7 +205,7 @@ class KolesaListActivity : Activity() {
             done()
             Thread {
                 val ids = g.ops.map { it to KForms.newId() }
-                store.update { cur -> ids.fold(cur) { acc, (op, id) -> ua.wristhub.core.kolesa.KWallets.upsertTopup(acc, ua.wristhub.core.kolesa.Topup(id, walletId, op.date, op.kop)) } }
+                store.update { cur -> ids.fold(cur) { acc, (op, id) -> ua.wristhub.core.kolesa.KWallets.upsertTopup(acc, ua.wristhub.core.kolesa.Topup(id, walletId, op.date, op.kop, pay = ua.wristhub.core.money.Pay.CARD)) } }
                 KoshelStore(this).update { cur -> ids.fold(cur) { acc, (op, id) -> acc.copy(links = acc.links.filter { it.opId != op.opId } + ua.wristhub.core.koshel.Link(op.opId, "kolesa-topup:$id", true)) } }
                 runOnUiThread { if (!isDestroyed) { android.widget.Toast.makeText(this, "Поповнення «$name»: ${g.ops.size}", android.widget.Toast.LENGTH_SHORT).show(); show() } }
             }.start()
