@@ -15,7 +15,7 @@ object OAnalysis {
         o.homes.any { h -> h.id in homeIds && (h.since == null || m >= h.since) && (h.until == null || m <= h.until) }
 
     private fun typesOf(o: Oseli, homeIds: Set<String>) = o.types.filter { it.homeId in homeIds }
-    private fun chargesOf(o: Oseli, homeIds: Set<String>): List<Charge> { val ids = typesOf(o, homeIds).map { it.id }.toSet(); return o.charges.filter { it.typeId in ids } }
+    private fun chargesOf(o: Oseli, homeIds: Set<String>): List<Charge> { val ids = typesOf(o, homeIds).map { it.id }.toSet(); return OFacts.counted(o).filter { it.typeId in ids } }
     private fun signed(o: Oseli, c: Charge) = if (o.types.firstOrNull { it.id == c.typeId }?.sign == Sign.INCOME) -c.kop else c.kop
 
     /** 12 months up to the newest month with a charge (in the homes' since…until); empty without charges. */
@@ -35,7 +35,7 @@ object OAnalysis {
      * fee, a repair) is spread over all [months]: a 2 400 fee once a year is 200 a month, not 2 400.
      */
     fun typeAvg(o: Oseli, typeId: String, months: List<String>): Long? {
-        val per = o.charges.filter { it.typeId == typeId && it.month in months }.groupBy { it.month }.mapValues { (_, l) -> l.sumOf { it.kop } }
+        val per = OFacts.counted(o).filter { it.typeId == typeId && it.month in months }.groupBy { it.month }.mapValues { (_, l) -> l.sumOf { it.kop } }
         if (per.isEmpty()) return null
         val n = if (o.types.firstOrNull { it.id == typeId }?.let { it.irregular || it.yearMonth != null } == true) months.size else per.size
         return (per.values.sum().toDouble() / n).roundToLong()
@@ -48,14 +48,14 @@ object OAnalysis {
         val exp = ts.filter { it.sign == Sign.EXPENSE }.sumOf { typeAvg(o, it.id, months) ?: 0L }
         val inc = ts.filter { it.sign == Sign.INCOME }.sumOf { typeAvg(o, it.id, months) ?: 0L }
         val expIds = ts.filter { it.sign == Sign.EXPENSE }.map { it.id }.toSet()
-        val year = o.charges.filter { it.typeId in expIds && it.month in months }.sumOf { it.kop }
+        val year = OFacts.counted(o).filter { it.typeId in expIds && it.month in months }.sumOf { it.kop }
         return Summary(exp, inc, year, exp - inc)
     }
 
     /** Visible regular types with data in ≥ 2 of the 3 months before [month] and none in it. */
     fun incomplete(o: Oseli, homeId: String, month: String): List<String> =
         o.types.filter { it.homeId == homeId && !it.hidden && !it.irregular }.filter { t ->
-            val has = o.charges.filter { it.typeId == t.id }.map { it.month }.toSet()
+            val has = OFacts.counted(o).filter { it.typeId == t.id }.map { it.month }.toSet()
             month !in has && (1L..3L).count { shift(month, -it) in has } >= 2
         }.map { it.id }
 
@@ -71,7 +71,7 @@ object OAnalysis {
         val pct = if (invested > 0 && avg > 0) avg * 12.0 / invested * 100 else null
         val expIds = o.types.filter { it.homeId == homeId && it.sign == Sign.EXPENSE }.map { it.id }.toSet()
         val since = h.since ?: h.capital.minOf { it.date }.substring(0, 7)
-        val upkeep = o.charges.filter { it.typeId in expIds && it.month >= since }.sumOf { it.kop }
+        val upkeep = OFacts.counted(o).filter { it.typeId in expIds && it.month >= since }.sumOf { it.kop }
         return Capital(invested, pct, invested + upkeep, since)
     }
 
@@ -91,8 +91,8 @@ object OAnalysis {
      * ((Q₁ − Q₀) × P₀) and «the price changed» ((P₁ − P₀) × Q₁), per zone and summed. Null without quantities in both.
      */
     fun yoy(o: Oseli, typeId: String, month: String): Change? {
-        val now = o.charges.filter { it.typeId == typeId && it.month == month }
-        val ago = o.charges.filter { it.typeId == typeId && it.month == shift(month, -12) }
+        val now = OFacts.counted(o).filter { it.typeId == typeId && it.month == month }
+        val ago = OFacts.counted(o).filter { it.typeId == typeId && it.month == shift(month, -12) }
         var byQty = 0.0; var byPrice = 0.0; var any = false
         for (night in listOf(false, true)) {
             val a = qp(ago, night) ?: continue
@@ -106,7 +106,7 @@ object OAnalysis {
 
     /** Average by calendar month (1..12) — only with ≥ 13 months of data. */
     fun seasonal(o: Oseli, typeId: String): Map<Int, Long>? {
-        val per = o.charges.filter { it.typeId == typeId }.groupBy { it.month }.mapValues { (_, l) -> l.sumOf { it.kop } }
+        val per = OFacts.counted(o).filter { it.typeId == typeId }.groupBy { it.month }.mapValues { (_, l) -> l.sumOf { it.kop } }
         if (per.size < 13) return null
         return per.entries.groupBy { ym(it.key).monthValue }.mapValues { (_, l) -> (l.sumOf { it.value }.toDouble() / l.size).roundToLong() }
     }
