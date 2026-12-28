@@ -27,7 +27,10 @@ object KClassify {
         linked?.let { return it.category }
         KCats.market(op.description)?.let { return it }
         if (op.kop < 0 && KCats.foundation(op.description + " " + (op.counter ?: ""))) return "army.help"
-        jar(op.description)?.let { if (it !in ownJars(k)) return if (KCats.military(it)) "army.help" else "good.deeds" }
+        // Money taken out of one's own jar is one's own money coming back.
+        if (PAYOUT.containsMatchIn(op.description.trim())) return "transfer.own"
+        // Topping up one's own jar is saving (between own money); anyone else's jar is a donation.
+        jar(op.description)?.let { return if (it in ownJars(k)) "transfer.own" else if (KCats.military(it)) "army.help" else "good.deeds" }
         op.mcc?.let { KCats.fromMcc(it) }?.let { return it }
         KCats.fromBank(op.bankCategory)?.let { c ->
             val text = op.description + " " + (op.counter ?: "")
@@ -43,14 +46,14 @@ object KClassify {
 
     private val TOP_UP = Regex("^поповнення «(.+)»", RegexOption.IGNORE_CASE)
     private val PAYOUT = Regex("^виплата банки «(.+)»", RegexOption.IGNORE_CASE)
-    private fun jar(d: String) = TOP_UP.find(d.trim())?.groupValues?.get(1)?.lowercase()
+    private fun jar(d: String) = TOP_UP.find(d.trim())?.groupValues?.get(1)?.trim()?.lowercase()
 
-    // Own Monobank jars are the ones paid out to the owner; topping up anyone else's is a donation. Cached per data set.
-    @Volatile private var jarsOf: Pair<List<BankOp>, Set<String>>? = null
+    // Own Monobank jars: the ones the bank returns as the owner's and the ones paid out to the owner. Cached per data set.
+    @Volatile private var jarsOf: Triple<List<BankOp>, List<Jar>, Set<String>>? = null
     private fun ownJars(k: Koshel): Set<String> {
-        jarsOf?.let { if (it.first === k.ops) return it.second }
-        val s = k.ops.mapNotNull { PAYOUT.find(it.description.trim())?.groupValues?.get(1)?.lowercase() }.toSet()
-        jarsOf = k.ops to s
+        jarsOf?.let { if (it.first === k.ops && it.second === k.jars) return it.third }
+        val s = k.ops.mapNotNull { PAYOUT.find(it.description.trim())?.groupValues?.get(1)?.lowercase() }.toSet() + k.jars.map { it.title.trim().lowercase() }
+        jarsOf = Triple(k.ops, k.jars, s)
         return s
     }
 

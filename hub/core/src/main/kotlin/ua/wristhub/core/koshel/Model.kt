@@ -121,7 +121,11 @@ data class OpMark(val opId: String, val category: String? = null, val transfer: 
                   /** A cash withdrawal put into this hand cash asset («готівкова кишеня»): not spending, stays in «Статки». */
                   val pocket: String? = null,
                   /** Set automatically from the paired capital record (its ref); null — [capital] is the owner's own word. */
-                  val capitalRef: String? = null)
+                  val capitalRef: String? = null,
+                  /** An inflow that only passes through: neither income nor spending. */
+                  val transit: Boolean = false,
+                  /** An outflow that paid on the transit inflow with this id: out of spending too. */
+                  val transitFor: String? = null)
 
 @Serializable
 data class KSettings(

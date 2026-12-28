@@ -25,6 +25,14 @@ typealias Fx = (currency: String, date: String, minor: Long) -> Long?
  * the current one; months «with data» — months with any entry. Incomes apart.
  */
 object KLife {
+    /** Groups an inflow can belong to without being a refund. */
+    private val NOT_REFUND = setOf("income", "transfer", "people", "cash")
+    /** The inflow came from a shop: its merchant code or the bank's category is a spending one (an insurance payout is not a refund). */
+    private fun shopEvidence(op: BankOp): Boolean {
+        fun spending(c: String?) = c != null && c.substringBefore('.') !in NOT_REFUND && c != "other.other"
+        return spending(op.mcc?.let { KCats.fromMcc(it) }) ||
+            (op.bankCategory?.trim()?.lowercase() != "страхування" && spending(KCats.fromBank(op.bankCategory)))
+    }
     private val UAH_ONLY: Fx = { c, _, m -> if (c == "UAH") m else null }
 
     fun entries(k: Koshel, records: List<AppRecord>, today: String, fx: Fx = UAH_ONLY): List<Entry> = analyse(k, records, today, fx).entries
@@ -34,18 +42,26 @@ object KLife {
         val transfers = KTransfers.ids(k)
         val pairing = KPairs.pair(k, records, today, transfers)
         val marks = k.marks.associateBy { it.opId }
+        val opIds = k.ops.mapTo(HashSet()) { it.id }
         val bank = k.ops.map { op ->
             val linked = pairing.byOp[op.id]
             val cat = KClassify.category(k, op, linked)
-            val transfer = op.id in transfers || cat.startsWith("transfer.own")
             val mark = marks[op.id]
+            // The owner's mark is last: a jar top-up taken as own can still be said not to be.
+            val transfer = mark?.transfer ?: (op.id in transfers || cat.startsWith("transfer.own"))
             // Money of an income source reaching a card: its income is the statement, this is only the way it came.
             val payer = if (op.kop > 0 && mark?.transfer == null && mark?.category == null) KIncome.payer(k, op) else null
             val pocket = op.kop < 0 && mark?.pocket != null
-            val shown = if (pocket) "cash.pocket" else if (payer != null) "transfer.payout" else if (transfer) "transfer.own" else cat
+            // Money that only passed through, and what paid it on: out of income and spending, still visible.
+            val transit = (op.kop > 0 && mark?.transit == true) || (op.kop < 0 && mark?.transitFor?.let { marks[it]?.transit == true && it in opIds } == true)
+            val shown = if (transit) "transfer.transit" else if (pocket) "cash.pocket" else if (payer != null) "transfer.payout" else if (transfer) "transfer.own" else cat
+            // An inflow in a spending category is a refund: it lowers that category, it is not income.
+            // Only on evidence — the shop's own code or bank category, or the owner's word; a sale (capital) never.
+            val capital = mark?.capital ?: (linked?.capital ?: false)
+            val refund = op.kop > 0 && !transit && !transfer && payer == null && !capital && shown.substringBefore('.') !in NOT_REFUND && (mark?.category != null || shopEvidence(op))
             Entry(op.id, op.date.take(7), op.date, op.kop, shown, shown.substringBefore('.'), op.source.name.lowercase(),
-                mark?.capital ?: (linked?.capital ?: false), transfer || payer != null || pocket, linked?.title ?: (op.counter?.takeIf { it.isNotBlank() } ?: op.description),
-                mark?.ignored == true, if (payer != null) EntryKind.PAYOUT else EntryKind.NORMAL, payer?.id)
+                capital, transfer || payer != null || pocket || transit, linked?.title ?: (op.counter?.takeIf { it.isNotBlank() } ?: op.description),
+                mark?.ignored == true, if (payer != null) EntryKind.PAYOUT else if (refund) EntryKind.REDUCTION else EntryKind.NORMAL, payer?.id)
         }
         // A fund split: parts become entries of their own (capped at the operation), the operation keeps the rest.
         val splits = k.splits.associateBy { it.opId }
@@ -95,7 +111,7 @@ object KLife {
     internal fun spending(e: Entry) = e.kind == EntryKind.NORMAL && e.kop < 0 && !e.transfer && !e.capital && !e.ignored && e.group != "income"
     internal fun income(e: Entry) = e.kind == EntryKind.NORMAL && e.kop > 0 && !e.transfer && !e.capital && !e.ignored
     /** What an entry adds to spending: a cost, a compensation (negative), else nothing. */
-    internal fun cost(e: Entry): Long = when { spending(e) -> -e.kop; e.kind == EntryKind.REDUCTION && !e.ignored -> -e.kop; else -> 0 }
+    internal fun cost(e: Entry): Long = when { spending(e) -> -e.kop; e.kind == EntryKind.REDUCTION && !e.ignored && !e.capital -> -e.kop; else -> 0 }
     internal fun data(e: Entry) = e.kind != EntryKind.NO_RATE
     /** Months «with data» for spending: statements alone do not make a month (bank history may be shorter than statements). */
     internal fun spendData(e: Entry) = data(e) && e.source != "income"

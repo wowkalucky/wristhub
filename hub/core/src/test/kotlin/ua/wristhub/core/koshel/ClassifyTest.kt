@@ -57,7 +57,7 @@ class ClassifyTest {
         val mine = bop("m", "Поповнення «Моя банка»", mcc = 4829)
         val k = Koshel(ops = listOf(mine, BankOp("p", "a", 0, "2026-11-02", 500000, description = "Виплата банки «Моя банка»", source = Bank.MONO)))
         assertEquals("army.help", KClassify.category(k, bop("f", "Поповнення «На FPV»", mcc = 4829), null))
-        assertEquals("people.transfer", KClassify.category(k, mine, null))
+        assertEquals("transfer.own", KClassify.category(k, mine, null))
     }
 
     @Test fun peopleSplitAndTechnology() {
