@@ -58,6 +58,19 @@ object KoshForms {
         val transfer = CheckBox(a).apply { text = "переказ між своїми (не витрата)"; isChecked = mark.transfer ?: auto; setTextColor(ui.text) }.also { box.addView(it) }
         val capital = CheckBox(a).apply { text = "капітальне (окремо від ціни життя)"; isChecked = mark.capital ?: (linked?.capital ?: false); setTextColor(ui.text) }.also { box.addView(it) }
         val ignore = CheckBox(a).apply { text = "не враховувати"; isChecked = mark.ignored; setTextColor(ui.text) }.also { box.addView(it) }
+        // Transit: money that only passed through — the inflow is marked, the outflows that paid it on point to it.
+        val transit = CheckBox(a).apply { text = "транзит — пройшли через мене (не дохід)"; isChecked = mark.transit; setTextColor(ui.text); visibility = if (op.kop > 0) View.VISIBLE else View.GONE }.also { box.addView(it) }
+        var transitFor = mark.transitFor
+        val day = java.time.LocalDate.parse(op.date)
+        val transitIns = if (op.kop < 0) k.marks.filter { it.transit }.mapNotNull { m -> k.ops.firstOrNull { it.id == m.opId } }
+            .filter { Math.abs(java.time.temporal.ChronoUnit.DAYS.between(java.time.LocalDate.parse(it.date), day)) <= 60 } else emptyList()
+        val transitB = BuildsForms.wide(ui, box).apply { visibility = if (op.kop < 0 && (transitIns.isNotEmpty() || transitFor != null)) View.VISIBLE else View.GONE }
+        fun showTransit() { transitB.text = "Оплачено з транзиту: " + (k.ops.firstOrNull { it.id == transitFor }?.let { "${Fmt.dmy(it.date)} · ${Fmt.uah(it.kop)} · ${(it.counter ?: it.description).take(24)}" } ?: "ні") + " ▾" }
+        transitB.setOnClickListener {
+            val items = listOf<Pair<String?, String>>(null to "ні — звичайна витрата") + transitIns.map { it.id to "${Fmt.dmy(it.date)} · +${Fmt.uah(it.kop)} · ${(it.counter ?: it.description).take(30)}" }
+            dlg(a).setTitle("З якого транзиту").setItems(items.map { it.second }.toTypedArray()) { _, i -> transitFor = items[i].first; showTransit() }.showStyled()
+        }
+        showTransit()
         // A fund (cash taken out, money sent to someone): parts of it put on what they were really for.
         var parts = k.splits.firstOrNull { it.opId == op.id }?.parts ?: emptyList()
         val splitB = BuildsForms.wide(ui, box)
@@ -104,7 +117,7 @@ object KoshForms {
                         capital = if (capital.isChecked || mark.capital != null || linked?.capital == true) capital.isChecked else null,
                         // Unchanged — an automatic mark stays automatic; changed — it is the owner's word now.
                         capitalRef = mark.capitalRef?.takeIf { capital.isChecked == (mark.capital ?: false) },
-                        ignored = ignore.isChecked, pocket = pocket)
+                        ignored = ignore.isChecked, pocket = pocket, transit = op.kop > 0 && transit.isChecked, transitFor = if (op.kop < 0) transitFor else null)
                     newPocket?.takeIf { np -> pocket == np.id && x.assets.none { it.id == np.id } }?.let { np -> x = x.copy(assets = x.assets + np) }
                     x.copy(marks = x.marks.filter { it.opId != op.id } + m,
                         splits = x.splits.filter { it.opId != op.id } + listOfNotNull(ua.wristhub.core.koshel.Split(op.id, parts).takeIf { parts.isNotEmpty() }))

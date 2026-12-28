@@ -46,4 +46,9 @@ class CapitalTest {
         assertTrue(KCapital.sync(k, KPairs.pair(k, emptyList(), today), on = setOf("builds")).marks.isEmpty())
         assertSame(k, KCapital.sync(k, KPairs.pair(k, emptyList(), today), on = setOf("kolesa")))
     }
+
+    @Test fun clearingAnAutomaticMarkKeepsTransit() {
+        val k = Koshel(ops = listOf(op("o", "2026-11-05", -500_00)), marks = listOf(OpMark("o", capital = true, capitalRef = "builds:e", transitFor = "in")))
+        assertEquals(listOf(OpMark("o", transitFor = "in")), KCapital.sync(k, KPairs.pair(k, listOf(rec("builds:e", 500_00, false)), today)).marks)
+    }
 }
