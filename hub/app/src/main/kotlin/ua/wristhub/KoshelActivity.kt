@@ -119,7 +119,10 @@ class KoshelActivity : Activity() {
                 listOf("oseli" to "Оселі", "kolesa" to "Колеса", "builds" to "Будови").mapNotNull { (a, n) -> appSum(m, a).takeIf { it > 0 }?.let { "$n ${Fmt.uah(it)}" } }.joinToString(" · ").ifEmpty { null }).joinToString(" · ")
             val curAll = plans!!.first + appsExpected.filter { it.month == t.take(7) }.sumOf { it.kop ?: 0 }
             val expected = if (curAll > 0) "до кінця місяця ≈ ${Fmt.uah(curAll)} (${split(t.take(7), plans.first)})" else null
-            addView(row({ tile(it, if (period.kind == ua.wristhub.core.koshel.KPeriod.Kind.CUSTOM) "Капітальні за період" else "Капітальні за рік", Fmt.uah(s.capitalYear), "окремо від ціни життя") },
+            val per = if (period.kind == ua.wristhub.core.koshel.KPeriod.Kind.CUSTOM) "за період" else "за рік"
+            addView(row({ tile(it, "Капітальні $per", Fmt.uah(s.capitalYear - s.capitalIn), if (s.capitalIn > 0) "${Fmt.uah(s.capitalYear)} − повернено ${Fmt.uah(s.capitalIn)}" else "окремо від ціни життя") },
+                { tile(it, "Брутто $per", Fmt.uah(s.grossYear), "ціна життя + капітальні") }))
+            addView(row(
                 { tile(it, "Доходи на місяць", if (k.settings.hideIncome) "•••••" else Fmt.uah(s.incomeAvg), if (k.settings.hideIncome) "приховано" else "джерела ›", ui.ok,
                     if (k.settings.hideIncome) null else ({ startActivity(Intent(this@KoshelActivity, KoshelIncomeActivity::class.java)) })) }))
             val exp = plans.second + appsExpected.filter { it.month == nextMonth }.sumOf { it.kop ?: 0 }

@@ -106,6 +106,8 @@ class KoshelStore(ctx: Context) {
         snapshot?.let { (k0, v) -> if (k0 == key) return v }
         val k = load()
         val v = k to ua.wristhub.core.koshel.KLife.analyse(k, records(k), t, fx())
+        // Capital decisions go onto the operations, so switching an app off never turns them into running cost.
+        if (ua.wristhub.core.koshel.KCapital.sync(k, v.second.pairing) !== k) { if (update { ua.wristhub.core.koshel.KCapital.sync(it, v.second.pairing) }) return life() }
         snapshot = key to v
         return v
     }
@@ -114,9 +116,11 @@ class KoshelStore(ctx: Context) {
     fun wealth(k: Koshel = load()): ua.wristhub.core.koshel.Wealth {
         val t = today().toString()
         val rate = RateBook(KursyStore(app).read()).today(RateSource.NBU, t)
-        val kol = try { if (Lab.on(app, "kolesa")) KolesaStore(app).load() else null } catch (e: Exception) { null }
-        val bld = try { if (Lab.on(app, "remonty")) BuildsStore(app, readOnly = true).load() else null } catch (e: Exception) { null }
-        val os = try { if (Lab.on(app, "oseli")) OseliStore(app).load() else null } catch (e: Exception) { null }
+        // An app whose source is off in «Кошелі» is not part of «Статки» either.
+        val on = k.settings.sources
+        val kol = try { if (on["kolesa"] == true && Lab.on(app, "kolesa")) KolesaStore(app).load() else null } catch (e: Exception) { null }
+        val bld = try { if (on["builds"] == true && Lab.on(app, "remonty")) BuildsStore(app, readOnly = true).load() else null } catch (e: Exception) { null }
+        val os = try { if (on["oseli"] == true && Lab.on(app, "oseli")) OseliStore(app).load() else null } catch (e: Exception) { null }
         // Cash records no withdrawal covered come out of the ₴ pocket.
         val fromPocket = try { life().second.fromPocket } catch (e: Exception) { emptyList() }
         return ua.wristhub.core.koshel.KWealth.compute(k, kol, bld, os, t, usdKop = { cents -> rate?.let { RateBook.kop(cents, it) } }, fromPocket = fromPocket)

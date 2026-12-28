@@ -137,7 +137,10 @@ object OForms {
         var residents = h.residents.sortedBy { it.from }
         var capital = h.capital
         var since = h.since; var until = h.until
+        var buildId = h.buildId
+        val builds = try { if (Lab.on(a, "remonty")) BuildsStore(a, readOnly = true).load().objects.map { it.id to it.name } else emptyList() } catch (e: Exception) { emptyList() }
         val resB = BuildsForms.wide(ui, box); val capB = BuildsForms.wide(ui, box)
+        val buildB = BuildsForms.wide(ui, box).apply { visibility = if (builds.isEmpty() && buildId == null) View.GONE else View.VISIBLE }
         val sinceB = BuildsForms.wide(ui, box); val untilB = BuildsForms.wide(ui, box)
         val hide = CheckBox(a).apply { text = "приховати (не показувати й не рахувати)"; isChecked = h.hidden; setTextColor(ui.text) }.also { box.addView(it) }
         // The estimate: what it would sell for now — part of «Статки» in «Кошелі» (a rented home has none).
@@ -147,6 +150,7 @@ object OForms {
         }
         fun show() {
             resB.text = "Мешканці: " + (residents.joinToString { "${it.count} з ${monthShort(it.from)}" }.ifEmpty { "1 (не задано)" })
+            buildB.text = "Вхідна будова: " + (builds.firstOrNull { it.first == buildId }?.second ?: "—") + " ▾"
             capB.text = "Капітальні: " + (capital.takeIf { it.isNotEmpty() }?.let { Fmt.uah(it.sumOf { c -> c.kop }) + " · ${it.size} зап." } ?: "—")
             sinceB.text = "З місяця: " + (since?.let { monthName(it) } ?: "—"); untilB.text = "До місяця: " + (until?.let { monthName(it) } ?: "—")
         }
@@ -163,6 +167,8 @@ object OForms {
                 }
             }
         }
+        // The «Будова» that made this home (the first renovation): all its expenses count as put into the home.
+        buildB.setOnClickListener { pick(a, "Вхідна будова", listOf<Pair<String?, String>>(null to "—") + builds) { buildId = it; show() } }
         capB.setOnClickListener {
             val items = capital.map { c -> c.id to "${Fmt.dmy(c.date)} · ${capName(c.what)} · ${Fmt.uah(c.kop)} — прибрати" } + (null to "+ додати…")
             pick(a, "Капітальні вкладення", items) { cid ->
@@ -178,7 +184,7 @@ object OForms {
                 val e = est?.let { (u, d) -> ua.wristhub.core.money.MoneyInput.oneCurrency(u.text.toString(), d.text.toString()) }
                         if (est != null && e == null) android.widget.Toast.makeText(a, "Оцінка: або гривні, або долари — не змінено", android.widget.Toast.LENGTH_LONG).show()
                 val changed = e != null && (e.kop != h.estKop || e.usdCents != h.estUsdCents)
-                store.update { OOps.saveHome(it, h.copy(name = name.text.toString().trim().ifEmpty { h.name }, residents = residents, capital = capital, since = since, until = until, hidden = hide.isChecked,
+                store.update { OOps.saveHome(it, h.copy(name = name.text.toString().trim().ifEmpty { h.name }, residents = residents, capital = capital, since = since, until = until, hidden = hide.isChecked, buildId = buildId,
                     estKop = if (changed) e!!.kop else h.estKop, estUsdCents = if (changed) e!!.usdCents else h.estUsdCents,
                     estOn = if (!changed) h.estOn else if (e!!.kop == null && e.usdCents == null) null else OseliStore.today().toString())) }
                 done()

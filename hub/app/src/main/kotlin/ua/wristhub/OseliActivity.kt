@@ -127,7 +127,7 @@ class OseliActivity : Activity() {
             addView(row(
                 { if (s.avgIncome > 0) tile(it, "Чисте (мінус доходи)", OForms.signed(s.net), "доходи ≈ ${Fmt.uah(s.avgIncome)}/міс") else tile(it, "", "", null) },
                 { exp?.let { (m, k) -> tile(it, "Очікувано: ${OForms.monthName(m)}", "≈ " + Fmt.uah(k), null) } ?: tile(it, "", "", null) }))
-            if (sel != OseliStore.ALL) OAnalysis.capital(o, sel)?.let { c ->
+            if (sel != OseliStore.ALL) OAnalysis.capital(o, sel, buildKop(o, sel))?.let { c ->
                 addView(ui.label("Вкладено ${Fmt.uah(c.investedKop)}" + (c.upkeepPctYear?.let { " · утримання ${Fmt.dec(it, 1)} % від вкладеного на рік" } ?: ""), 13f).apply { setPadding(0, ui.dp(6), 0, 0) })
                 addView(ui.label("Володіння" + (c.since?.let { " з ${OForms.monthFrom(it)}" } ?: "") + ": ${Fmt.uah(c.ownershipKop)} (вкладене + усе утримання)", 13f, ui.muted))
             }
@@ -135,6 +135,16 @@ class OseliActivity : Activity() {
                 addView(ui.label("${OForms.monthName(months.last())} неповний: бракує " + miss.joinToString { id -> o.types.first { it.id == id }.name }, 12.5f, ui.warn).apply { setPadding(0, ui.dp(6), 0, 0) })
             }
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(12) })
+    }
+
+    /** Every expense of the home's incoming «Будова», ₴. */
+    private fun buildKop(o: Oseli, homeId: String): Long {
+        val id = o.homes.firstOrNull { it.id == homeId }?.buildId ?: return 0
+        return try {
+            val r = BuildsStore(this, readOnly = true).load()
+            val stages = r.stages.filter { it.objId == id }.map { it.id }.toSet()
+            r.expenses.filter { it.objId == id || it.stageId in stages }.sumOf { it.kop }
+        } catch (e: Exception) { 0 }
     }
 
     private fun colorOf(o: Oseli, typeId: String, ids: Set<String>): Int {

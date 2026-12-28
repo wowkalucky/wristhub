@@ -102,6 +102,8 @@ object KoshForms {
                         transfer = if (transfer.isChecked != auto) transfer.isChecked else null,
                         // Stored only when it differs from what the pair says.
                         capital = if (capital.isChecked || mark.capital != null || linked?.capital == true) capital.isChecked else null,
+                        // Unchanged — an automatic mark stays automatic; changed — it is the owner's word now.
+                        capitalRef = mark.capitalRef?.takeIf { capital.isChecked == (mark.capital ?: false) },
                         ignored = ignore.isChecked, pocket = pocket)
                     newPocket?.takeIf { np -> pocket == np.id && x.assets.none { it.id == np.id } }?.let { np -> x = x.copy(assets = x.assets + np) }
                     x.copy(marks = x.marks.filter { it.opId != op.id } + m,
