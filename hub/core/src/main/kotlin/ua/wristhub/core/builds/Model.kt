@@ -66,6 +66,8 @@ data class Expense(
     val id: String, val date: String, val kop: Long, val usdCents: Long? = null, val catId: String,
     val objId: String? = null, val stageId: String? = null, val roomIds: List<String> = emptyList(),
     val note: String = "", val dealId: String? = null,
+    /** «Чим оплачено» (card or cash); null — not said. */
+    val pay: ua.wristhub.core.money.Pay? = null,
 )
 
 /** An agreement: total in ₴ or in $; payments made are expenses with [Expense.dealId]; [planned] — expected payments with dates. */

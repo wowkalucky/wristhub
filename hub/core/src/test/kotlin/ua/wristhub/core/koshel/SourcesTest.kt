@@ -84,4 +84,23 @@ class SourcesTest {
             types = listOf(CType("g", "a", "Газ"), CType("w", "z", "Вода")), charges = listOf(Charge("c1", "g", "2026-10", 800), Charge("c2", "w", "2026-10", 200)))
         assertEquals(setOf("oseli:c1"), KSources.oseli(o).map { it.ref }.toSet())
     }
+
+    @Test fun kolesaPayAndWallets() {
+        val k = Kolesa(vehicles = listOf(Vehicle("v", "Тест-EV", Kind.EV)),
+            wallets = listOf(ua.wristhub.core.kolesa.Wallet("w", "Тест-гаманець")),
+            topups = listOf(ua.wristhub.core.kolesa.Topup("t", "w", "2026-11-01", 100000)),
+            records = listOf(Rec("r1", "v", "2026-11-02", 30000, catId = "charge", pay = ua.wristhub.core.money.Pay.WALLET, walletId = "w"),
+                Rec("r2", "v", "2026-11-03", 20000, catId = "wash", pay = ua.wristhub.core.money.Pay.CASH)))
+        val rs = KSources.kolesa(k, noUsd).associateBy { it.ref }
+        assertTrue("kolesa:r1" !in rs)
+        assertEquals(ua.wristhub.core.money.Pay.CASH, rs.getValue("kolesa:r2").pay)
+        val t = rs.getValue("kolesa-topup:t")
+        assertEquals(100000L, t.kop); assertEquals("transport.fuel", t.category); assertEquals("Колеса · поповнення · Тест-гаманець", t.title)
+        assertEquals(ua.wristhub.core.money.Pay.CARD, t.pay); assertTrue(!t.capital); assertTrue(!t.monthOnly)
+    }
+
+    @Test fun buildsPayPassed() {
+        val b = Builds(objects = listOf(Obj("o", "Тест")), categories = listOf(Category("work", "Робота")), expenses = listOf(Expense("e", "2026-08-01", 2000_00, catId = "work", objId = "o", pay = ua.wristhub.core.money.Pay.CASH)))
+        assertEquals(ua.wristhub.core.money.Pay.CASH, KSources.builds(b, noUsd).single().pay)
+    }
 }

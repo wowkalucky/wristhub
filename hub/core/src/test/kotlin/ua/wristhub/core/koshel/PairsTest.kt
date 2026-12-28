@@ -110,4 +110,23 @@ class PairsTest {
         val p = KPairs.pair(Koshel(ops = listOf(own)), listOf(rec("kolesa:r", "2026-11-04", 100000)), today)
         assertTrue(p.byOp.isEmpty()); assertEquals(listOf("kolesa:r"), p.unpaired.map { it.ref })
     }
+
+    @Test fun cashNeverPairs() {
+        val r = rec("builds:e", "2026-11-05", 50000).copy(pay = ua.wristhub.core.money.Pay.CASH)
+        val p = KPairs.pair(Koshel(ops = listOf(op("o", "2026-11-05", -50000))), listOf(r), today)
+        assertTrue(p.byOp.isEmpty()); assertTrue(p.unpaired.isEmpty()); assertTrue(p.doubtful.isEmpty())
+        assertEquals(listOf("builds:e"), p.cash.map { it.ref })
+    }
+
+    @Test fun unpairedCardIsMissingNotSpending() {
+        val r = rec("kolesa:r", "2026-11-05", 50000).copy(pay = ua.wristhub.core.money.Pay.CARD)
+        val p = KPairs.pair(Koshel(), listOf(r), today)
+        assertTrue(p.unpaired.isEmpty()); assertEquals(listOf("kolesa:r"), p.missing.map { it.ref })
+    }
+
+    @Test fun pairedCardIsNotMissing() {
+        val r = rec("kolesa:r", "2026-11-05", 50000).copy(pay = ua.wristhub.core.money.Pay.CARD)
+        val p = KPairs.pair(Koshel(ops = listOf(op("o", "2026-11-05", -50000))), listOf(r), today)
+        assertEquals("kolesa:r", p.byOp.getValue("o").ref); assertTrue(p.missing.isEmpty())
+    }
 }

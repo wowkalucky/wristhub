@@ -5,7 +5,9 @@ import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
 /** [byOp]: operation id → its app record; [unpaired]: records counted on their own; [doubtful]: a record with several candidates. */
-data class Pairing(val byOp: Map<String, AppRecord>, val unpaired: List<AppRecord>, val doubtful: List<Pair<AppRecord, List<BankOp>>>)
+data class Pairing(val byOp: Map<String, AppRecord>, val unpaired: List<AppRecord>, val doubtful: List<Pair<AppRecord, List<BankOp>>>,
+                   /** Card records past their window with no operation: a signal, not spending. */ val missing: List<AppRecord> = emptyList(),
+                   /** Cash records: never a bank operation's pair; they refine cash withdrawn ([KCash]). */ val cash: List<AppRecord> = emptyList())
 
 /**
  * Which bank operation is which app record — computed every time from the data; only a person's decisions are stored
@@ -27,7 +29,9 @@ object KPairs {
     private fun isGroup(r: AppRecord) = r.ref.startsWith("oseli-month:")
 
     /** [own]: the own-transfer ids when the caller has them already ([KTransfers.ids] is not cheap). */
-    fun pair(k: Koshel, records: List<AppRecord>, today: String, own: Set<String> = KTransfers.ids(k)): Pairing {
+    fun pair(k: Koshel, all: List<AppRecord>, today: String, own: Set<String> = KTransfers.ids(k)): Pairing {
+        val cash = all.filter { it.pay == ua.wristhub.core.money.Pay.CASH }
+        val records = if (cash.isEmpty()) all else all.filter { it.pay != ua.wristhub.core.money.Pay.CASH }
         val rejected = k.links.filter { !it.confirmed }.map { it.opId to it.ref }.toSet()
         val byRef = records.associateBy { it.ref }
         val byOp = mutableMapOf<String, AppRecord>()
@@ -68,7 +72,8 @@ object KPairs {
             r.ref !in usedRefs && r.ref !in inDoubt && !isGroup(r) && r.group !in pairedGroups && r.group !in inDoubt &&
                 (if (r.monthOnly) t.isAfter(YearMonth.parse(r.date.take(7)).plusMonths(1).atEndOfMonth()) else ChronoUnit.DAYS.between(LocalDate.parse(r.date), t) > 7)
         }
-        return Pairing(byOp, unpaired, doubtful.filter { !isGroup(it.first) || it.second.isNotEmpty() })
+        val (missing, counted) = unpaired.partition { it.pay == ua.wristhub.core.money.Pay.CARD }
+        return Pairing(byOp, counted, doubtful.filter { !isGroup(it.first) || it.second.isNotEmpty() }, missing, cash)
     }
 
     private fun span(ops: List<BankOp>) = ops.maxOf { it.time } - ops.minOf { it.time }
