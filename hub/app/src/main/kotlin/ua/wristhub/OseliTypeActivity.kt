@@ -54,9 +54,9 @@ class OseliTypeActivity : Activity() {
         if (last24.size >= 2) card("По місяцях") {
             addView(MonthBarsView(this@OseliTypeActivity).apply {
                 money = true
-                bars = last24.map { m -> MonthBarsView.Bar(m, listOf(ui.accent to mine.getValue(m).sumOf { it.kop } / 100_000f)) }
+                bars = last24.map { m -> MonthBarsView.Bar(m, listOf(ui.accent to mine.getValue(m).sumOf { it.kop } / 100f)) }
             }, LinearLayout.LayoutParams(-1, ui.dp(150)))
-            addView(ui.label("тис. ₴", 12f, ui.muted))
+            addView(ui.label("₴", 12f, ui.muted))
         }
         val lastMonth = mine.lastKey()
         OAnalysis.yoy(o, t.id, lastMonth)?.let { c ->

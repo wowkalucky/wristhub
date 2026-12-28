@@ -176,6 +176,11 @@ object KForms {
         }.also { box.addView(it) }
         fun places() = place.setAdapter(android.widget.ArrayAdapter(a, android.R.layout.simple_dropdown_item_1line, ua.wristhub.core.kolesa.KPlaces.suggest(k, cat)))
         val note = field(a, box, "Примітка", start?.note)
+        // «Чим оплачено»: a record from a bank operation is a card one; a wallet — the one this vehicle paid from last.
+        val payRow = PayRow(a, ui, box, start?.pay ?: if (prefill != null) ua.wristhub.core.money.Pay.CARD else null,
+            start?.walletId ?: ua.wristhub.core.kolesa.KWallets.lastWallet(k, vehicleId),
+            k.wallets.filter { !it.hidden || it.id == start?.walletId }.map { it.id to it.name }) { name ->
+                newId().also { id -> store.update { ua.wristhub.core.kolesa.KWallets.add(it, name, id) } } }
         // The category is set by the button that opened the form: last, to change only when needed.
         val catB = BuildsForms.wide(ui, box)
         val dealB = BuildsForms.wide(ui, box)
@@ -291,7 +296,9 @@ object KForms {
             val w = kmV?.let { KOps.warnKm(others, vehicleId, date, it) }
             if (w != null && !warned) { warned = true; toast(a, "Пробіг $w — збережи ще раз, якщо так і є"); return@setOnClickListener }
             val q = num(qty.text.toString())?.takeIf { fuelRow.visibility == View.VISIBLE && it > 0 }
-            val nr = Rec(rec?.id ?: newId(), vehicleId, date, am.kop, am.usdCents, cat, kmV, q, place.text.toString().trim(), note.text.toString().trim(), deal, rec?.opId)
+            val (pay, wallet) = payRow.value()
+            val nr = Rec(rec?.id ?: newId(), vehicleId, date, am.kop, am.usdCents, cat, kmV, q, place.text.toString().trim(), note.text.toString().trim(), deal, rec?.opId,
+                pay = pay, walletId = wallet)
             store.update { cur -> (if (opId != null) KOps.done(cur, opId, nr) else KOps.saveRecord(cur, nr.copy(opPrevDate = rec?.opPrevDate, opPrevKm = rec?.opPrevKm)))
                 .let { x -> if (owner != vehicleId) KOps.moveRecordTo(x, nr.id, owner) else x } }
             if (owner != vehicleId) toast(a, "Перенесено на ${owners.firstOrNull { it.id == owner }?.name ?: ""}")

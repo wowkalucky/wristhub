@@ -58,9 +58,9 @@ class KoshelSourceActivity : Activity() {
         if (months.size >= 2) card("По місяцях") {
             addView(MonthBarsView(this@KoshelSourceActivity).apply {
                 money = true
-                bars = months.map { m -> MonthBarsView.Bar(m, listOf(android.graphics.Color.parseColor("#4CC38A") to st.grossByMonth.getValue(m) / 100_000f)) }
+                bars = months.map { m -> MonthBarsView.Bar(m, listOf(android.graphics.Color.parseColor("#4CC38A") to st.grossByMonth.getValue(m) / 100f)) }
             }, LinearLayout.LayoutParams(-1, ui.dp(150)))
-            addView(ui.label("тис. ₴", 12f, ui.muted))
+            addView(ui.label("₴", 12f, ui.muted))
         }
         card("Утримано й компенсовано · ${KoshPeriod.label(period)}") {
             listOf(LineKind.TAX to "Податки й збори", LineKind.ARMY to "Допомога армії", LineKind.GOOD to "Добрі справи", LineKind.OTHER_DEDUCTION to "Інші утримання").forEach { (kd, n) ->

@@ -58,6 +58,24 @@ class KolesaSettingsActivity : Activity() {
             }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(8) })
         }
 
+        section("Гаманці").apply {
+            addView(ui.label("Передплачені (мережі зарядок): поповнення — витрата в «Кошелях», сесії з гаманця — лише тут.", 12.5f, ui.muted))
+            k.wallets.forEach { w ->
+                addView(LinearLayout(this@KolesaSettingsActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, ui.dp(4))
+                    addView(ui.label(w.name + if (w.hidden) " · прихований" else "", 15f, if (w.hidden) ui.muted else ui.text), LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(ui.label(KFmt.uah(ua.wristhub.core.kolesa.KWallets.balance(k, w.id)), 15f))
+                    setOnClickListener { startActivity(android.content.Intent(this@KolesaSettingsActivity, KolesaWalletActivity::class.java).putExtra("wallet", w.id)) }
+                })
+            }
+            addView(ui.pill("+ гаманець", false, 13f) {
+                val e = EditText(this@KolesaSettingsActivity).apply { hint = "Назва (мережа зарядок…)"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
+                AlertDialog.Builder(this@KolesaSettingsActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Новий гаманець").setView(e)
+                    .setPositiveButton("Додати") { _, _ -> store.update { ua.wristhub.core.kolesa.KWallets.add(it, e.text.toString(), KForms.newId()) }; show() }
+                    .setNegativeButton("Скасувати", null).showStyled()
+            }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(8) })
+        }
+
         section("Категорії").apply {
             addView(ui.label("Дотик — перейменувати чи приховати.", 12.5f, ui.muted))
             addView(ui.pill("+ категорія", false, 13f) { newCategory() }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(8); bottomMargin = ui.dp(4) })

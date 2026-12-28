@@ -99,9 +99,9 @@ class KoshelWealthActivity : Activity() {
         if (k.wealth.size > 1) card("Як змінюються") {
             addView(MonthBarsView(this@KoshelWealthActivity).apply {
                 money = true; highlight = t.substring(0, 7)
-                bars = k.wealth.map { MonthBarsView.Bar(it.month, listOf(ui.ok to it.liquidKop / 100_000f, Color.parseColor("#5B8DEF") to it.illiquidKop / 100_000f)) }
+                bars = k.wealth.map { MonthBarsView.Bar(it.month, listOf(ui.ok to it.liquidKop / 100f, Color.parseColor("#5B8DEF") to it.illiquidKop / 100f)) }
             }, LinearLayout.LayoutParams(-1, ui.dp(160)).apply { topMargin = ui.dp(6) })
-            addView(ui.legend(this@KoshelWealthActivity, listOf(LegendItem(ui.ok, "ліквідні"), LegendItem(Color.parseColor("#5B8DEF"), "неліквідні")), notes = listOf("тис. ₴, на кінець місяця")))
+            addView(ui.legend(this@KoshelWealthActivity, listOf(LegendItem(ui.ok, "ліквідні"), LegendItem(Color.parseColor("#5B8DEF"), "неліквідні")), notes = listOf("₴, на кінець місяця")))
         }
         reserve(k, w, entries, t)
         burn(entries, t)

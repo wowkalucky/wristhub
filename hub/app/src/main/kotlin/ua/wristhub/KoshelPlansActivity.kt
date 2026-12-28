@@ -102,12 +102,12 @@ class KoshelPlansActivity : Activity() {
         val b = KPlanView.bars(items, months)
         addView(MonthBarsView(this@KoshelPlansActivity).apply {
             money = true
-            bars = b.map { MonthBarsView.Bar(it.month, listOf(ui.ok to it.paidKop / 100_000f, ui.accent to it.dueKop / 100_000f)) }
+            bars = b.map { MonthBarsView.Bar(it.month, listOf(ui.ok to it.paidKop / 100f, ui.accent to it.dueKop / 100f)) }
             highlight = month
             onTap = { m -> month = m; day = null; show() }
         }, LinearLayout.LayoutParams(-1, ui.dp(160)).apply { topMargin = ui.dp(6) })
         addView(ui.legend(this@KoshelPlansActivity, listOf(LegendItem(ui.ok, "сплачено"), LegendItem(ui.accent, "очікується")), columns = 2,
-            notes = listOf("тис. ₴ · тап по стовпчику — місяць")))
+            notes = listOf("₴ · тап по стовпчику — місяць")))
     }
 
     private fun calendar(items: List<PlanItem>, m: String) = card(null) {

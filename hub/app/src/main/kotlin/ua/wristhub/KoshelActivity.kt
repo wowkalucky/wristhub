@@ -131,6 +131,7 @@ class KoshelActivity : Activity() {
         }
         if (wealth != null) wealthCards(k, wealth, entries, win, t)
         doubtful(life.pairing)
+        missing(life.pairing)
         bars(entries, win)
         groups(entries, win)
         body.addView(LinearLayout(this).apply {
@@ -185,6 +186,20 @@ class KoshelActivity : Activity() {
         }
     }
 
+    /** Card records with no bank operation: not counted (the bank is the truth) — a sign something is off. */
+    private fun missing(pairing: ua.wristhub.core.koshel.Pairing) {
+        val m = pairing.missing.sortedByDescending { it.date }
+        if (m.isEmpty()) return
+        card("Карткові записи без операції · ${m.size}") {
+            addView(ui.label("Записано «карткою», але банк такої операції не показав — у витрати не йде. Перевір суму й дату, рахунок або «Чим оплачено».", 12.5f, ui.muted))
+            m.take(8).forEach { r ->
+                addView(ui.pill("${Fmt.dmy(r.date)} · ${r.title} · ${Fmt.uah(r.kop)}", false, 13f) { PlanLinks.open(this@KoshelActivity, r.ref) }
+                    .apply { gravity = Gravity.START or Gravity.CENTER_VERTICAL }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
+            }
+            if (m.size > 8) addView(ui.label("і ще ${m.size - 8}", 12.5f, ui.muted))
+        }
+    }
+
     private fun bars(entries: List<Entry>, win: List<String>) {
         val months = win.filter { m -> entries.any { it.month == m } }
         if (months.size < 2) return
@@ -192,10 +207,10 @@ class KoshelActivity : Activity() {
             val groups = KCats.GROUPS.map { it.first }.filter { it != "transfer" && it != "income" }
             addView(MonthBarsView(this@KoshelActivity).apply {
                 money = true
-                bars = months.map { m -> val g = KLife.monthGroups(entries, m); MonthBarsView.Bar(m, groups.mapNotNull { gr -> g[gr]?.let { colorOf(gr) to it / 100_000f } }) }
+                bars = months.map { m -> val g = KLife.monthGroups(entries, m); MonthBarsView.Bar(m, groups.mapNotNull { gr -> g[gr]?.let { colorOf(gr) to it / 100f } }) }
             }, LinearLayout.LayoutParams(-1, ui.dp(170)))
             val used = groups.filter { gr -> months.any { KLife.monthGroups(entries, it).containsKey(gr) } }
-            addView(ui.legend(this@KoshelActivity, used.map { LegendItem(colorOf(it), KCats.groupName(it)) }, columns = 2, notes = listOf("тис. ₴; без переказів і капітальних")))
+            addView(ui.legend(this@KoshelActivity, used.map { LegendItem(colorOf(it), KCats.groupName(it)) }, columns = 2, notes = listOf("₴; без переказів і капітальних")))
         }
     }
 
