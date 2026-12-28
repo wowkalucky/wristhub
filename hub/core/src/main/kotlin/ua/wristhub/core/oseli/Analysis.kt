@@ -61,17 +61,20 @@ object OAnalysis {
 
     data class Capital(val investedKop: Long, val upkeepPctYear: Double?, val ownershipKop: Long, val since: String?)
 
-    /** A: upkeep per year against what was put in; B: put in + every expense since the start. Null without capital entries. */
-    fun capital(o: Oseli, homeId: String): Capital? {
+    /**
+     * A: upkeep per year against what was put in; B: put in + every expense since the start. Put in — the home's capital
+     * entries plus [buildKop], every expense of its incoming «Будова». Null when nothing was put in.
+     */
+    fun capital(o: Oseli, homeId: String, buildKop: Long = 0): Capital? {
         val h = o.homes.firstOrNull { it.id == homeId } ?: return null
-        if (h.capital.isEmpty()) return null
-        val invested = h.capital.sumOf { it.kop }
+        val invested = h.capital.sumOf { it.kop } + buildKop
+        if (invested <= 0) return null
         val ids = setOf(homeId)
         val avg = summary(o, ids, window(o, ids)).avgExpense
         val pct = if (invested > 0 && avg > 0) avg * 12.0 / invested * 100 else null
         val expIds = o.types.filter { it.homeId == homeId && it.sign == Sign.EXPENSE }.map { it.id }.toSet()
-        val since = h.since ?: h.capital.minOf { it.date }.substring(0, 7)
-        val upkeep = OFacts.counted(o).filter { it.typeId in expIds && it.month >= since }.sumOf { it.kop }
+        val since = h.since ?: h.capital.minOfOrNull { it.date }?.substring(0, 7)
+        val upkeep = OFacts.counted(o).filter { it.typeId in expIds && (since == null || it.month >= since) }.sumOf { it.kop }
         return Capital(invested, pct, invested + upkeep, since)
     }
 

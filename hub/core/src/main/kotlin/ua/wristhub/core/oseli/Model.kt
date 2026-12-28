@@ -44,6 +44,8 @@ data class Home(
     val hidden: Boolean = false,
     /** The estimated market value now, set on [estOn] — part of «Статки» (not for a rented home). */
     val estKop: Long? = null, val estUsdCents: Long? = null, val estOn: String? = null,
+    /** The incoming «Будова» (a «Будови» object): all its expenses are part of what was put into the home. */
+    val buildId: String? = null,
 )
 
 @Serializable

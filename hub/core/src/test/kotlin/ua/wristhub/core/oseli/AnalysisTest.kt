@@ -102,4 +102,11 @@ class AnalysisTest {
         val x = Oseli(homes = listOf(home), types = listOf(tax), charges = listOf(c("tx", "2026-06", 1200)))
         assertEquals(100_00L, OAnalysis.typeAvg(x, "tx", months("2026-01", 12)))
     }
+
+    @Test fun capitalAddsTheIncomingBuild() {
+        val x = o(c("g", "2026-10", 100), h = home.copy(buildId = "b1", since = "2026-01"))
+        val cap = OAnalysis.capital(x, "h", buildKop = 50_000_00)!!
+        assertEquals(50_000_00L, cap.investedKop)
+        assertNull(OAnalysis.capital(x, "h"))
+    }
 }
