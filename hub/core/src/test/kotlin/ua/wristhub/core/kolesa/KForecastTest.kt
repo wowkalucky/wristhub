@@ -105,4 +105,12 @@ class KForecastTest {
         assertEquals(true, r.days[qd]?.overdue); assertEquals(2_000_00L, r.days[qd]?.kop); assertEquals(1, r.events)
         assertEquals(null, r.days["2027-03-01"])
     }
+
+    @Test fun quarterSaysWhereItsWindowEndsAndWhatIsBeyond() {
+        val far = Op("f", "v", "Двірники", "parts", dueDate = java.time.LocalDate.parse(qd).plusDays(95).toString(), estimateKop = 46000)
+        val x = q(far)
+        assertEquals(java.time.LocalDate.parse(qd).plusDays(90).toString(), x.end)
+        assertEquals(0, x.events)
+        assertEquals(listOf(true), x.nearest.map { x.beyond(it) }, "the nearest one lies past the 90 days")
+    }
 }

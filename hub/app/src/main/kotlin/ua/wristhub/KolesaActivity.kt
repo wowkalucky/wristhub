@@ -214,7 +214,13 @@ class KolesaActivity : Activity() {
                 if (id != null) onTap = { _, _ -> KolesaListActivity.open(this@KolesaActivity, KolesaListActivity.PLAN, id) }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
             if (q.nearest.isEmpty()) addView(ui.label(if (id == null) "нічого не заплановано" else "нічого не заплановано — додай типові операції в «План»", 14f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) })
-            q.nearest.forEach { soonRow(this, k, it, id == null) }
+            // The header counts the 90 days; the nearest past them are shown too, under their own line.
+            if (q.events == 0 && q.nearest.isNotEmpty()) addView(ui.label("У найближчі 90 днів нічого.", 13f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) })
+            var past = false
+            q.nearest.forEach {
+                if (q.beyond(it) && !past) { past = true; addView(ui.label("Далі, поза 90 днями:", 13f, ui.muted).apply { setPadding(0, ui.dp(8), 0, 0) }) }
+                soonRow(this, k, it, id == null)
+            }
             if (id != null) setOnClickListener { KolesaListActivity.open(this@KolesaActivity, KolesaListActivity.PLAN, id) }
         })
     }
