@@ -63,4 +63,10 @@ class ForecastTest {
         val e = next(o(listOf(CType("i", "h", "Оренда (дохід)", sign = Sign.INCOME, rateKop = 8_000_00))), k = 1)
         assertEquals(-8_000_00L, e.single().kop)
     }
+
+    @Test fun oldPlaceholderRateDoesNotWinOverHistory() {
+        val r = CType("r", "h", "Оренда", rateKop = 1_00)
+        val e = next(o(listOf(r), old("r", "2026-10", 13_000)), k = 1)
+        assertEquals(13_000_00L, e.single().kop)
+    }
 }

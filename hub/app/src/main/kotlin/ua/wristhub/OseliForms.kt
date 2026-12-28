@@ -234,7 +234,8 @@ object OForms {
         val box = box(a, ui)
         val name = field(a, box, "Назва", t.name)
         var sign = t.sign
-        var expect = ua.wristhub.core.oseli.OForecast.mode(o, t)
+        val expect0 = ua.wristhub.core.oseli.OForecast.mode(o, t)
+        var expect = expect0
         var yearMonth = t.yearMonth
         val signB = BuildsForms.wide(ui, box); val expectB = BuildsForms.wide(ui, box)
         val rate = field(a, box, "Сума, ₴", t.rateKop?.let { MoneyInput.plain(it) }, money)
@@ -259,7 +260,8 @@ object OForms {
         val b = dlg(a).setTitle(if (isNew) "Новий тип" else "Тип").setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Зберегти") { _, _ ->
                 val plan = expect == ua.wristhub.core.oseli.Expect.PLAN
-                val next = t.copy(name = name.text.toString().trim().ifEmpty { t.name }, sign = sign, expect = expect,
+                // Stored only when chosen: left alone, the default follows the data (a plan until payments come).
+                val next = t.copy(name = name.text.toString().trim().ifEmpty { t.name }, sign = sign, expect = if (expect != expect0) expect else t.expect,
                     basis = if (plan && perPerson.isChecked) Basis.PER_PERSON else Basis.FIXED,
                     rateKop = if (plan) MoneyInput.moneyOrZero(rate.text.toString()) else t.rateKop,
                     yearMonth = if (expect == ua.wristhub.core.oseli.Expect.NONE) null else yearMonth, payDay = day(payDay),

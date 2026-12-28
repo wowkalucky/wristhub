@@ -99,7 +99,7 @@ class KoshelStore(ctx: Context) {
      */
     fun life(): Pair<Koshel, ua.wristhub.core.koshel.Life> {
         // 0.25: old «Оселі» charges paid from the bank become facts before «Кошелі» counts without them.
-        try { OseliMigration.run(app) } catch (e: Exception) {}
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) try { OseliMigration.run(app) } catch (e: Exception) {}
         val t = today().toString()
         val key = listOf("koshel", "kursy", "kolesa", "remonty", "oseli").joinToString("|") { n -> File(app.filesDir, "$n.json").let { "${it.lastModified()}:${it.length()}" } } +
             "|$t|" + listOf("kolesa", "remonty", "oseli").joinToString("") { if (Lab.on(app, it)) "1" else "0" }

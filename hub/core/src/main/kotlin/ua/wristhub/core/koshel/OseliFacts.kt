@@ -21,7 +21,8 @@ object KOseliFacts {
      * other apps' records, so pairing sees what it always saw.
      */
     fun migrate(o: Oseli, k: Koshel, others: List<AppRecord>, today: String): Pair<Oseli, Koshel> {
-        if (o.factsOn != null) return o to k
+        // Without bank data there is nothing to find yet: wait, not mark it done.
+        if (o.factsOn != null || k.ops.isEmpty()) return o to k
         val pairing = KPairs.pair(k, others + KSources.oseliLegacy(o), today)
         val ops = k.ops.associateBy { it.id }
         val byCharge = pairing.byOp.entries.filter { it.value.ref.startsWith("oseli:") }
@@ -50,7 +51,9 @@ object KOseliFacts {
     fun suggest(o: Oseli, k: Koshel, op: BankOp): String? {
         val ops = k.ops.associateBy { it.id }
         val who = payee(op)
-        return o.charges.filter { it.isFact && it.opId != null && ops[it.opId]?.let(::payee) == who && o.types.any { t -> t.id == it.typeId && !t.hidden } }
+        val income = op.kop > 0
+        return o.charges.filter { it.isFact && it.opId != null && ops[it.opId]?.let(::payee) == who &&
+            o.types.any { t -> t.id == it.typeId && !t.hidden && (t.sign == Sign.INCOME) == income } }
             .maxByOrNull { it.date!! }?.typeId
     }
 
@@ -64,9 +67,12 @@ object KOseliFacts {
         val linked = k.links.filter { it.confirmed }.map { it.opId }.toSet()
         val ignored = k.marks.filter { it.ignored }.map { it.opId }.toSet()
         val facts = o.charges.mapNotNull { it.opId }.toSet()
+        val doubtful = pairing.doubtful.flatMap { it.second }.map { it.id }.toSet()
+        // Before the cut-over the old charges are the history: their payments are not offered again.
+        val from = o.factsOn ?: ""
         val income = o.types.any { it.sign == Sign.INCOME && !it.hidden }
         return k.ops.filter { op ->
-            op.id !in linked && op.id !in own && op.id !in ignored && op.id !in o.skipOps && op.id !in facts && pairing.byOp[op.id] == null && run {
+            op.date >= from && op.id !in linked && op.id !in own && op.id !in ignored && op.id !in o.skipOps && op.id !in facts && op.id !in doubtful && pairing.byOp[op.id] == null && run {
                 val cat = KClassify.category(k, op, null)
                 (op.kop < 0 && cat in HOME) || (op.kop > 0 && income && cat == "income.rent")
             }

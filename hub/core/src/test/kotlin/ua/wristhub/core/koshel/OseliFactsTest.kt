@@ -63,4 +63,20 @@ class OseliFactsTest {
         val o = o0.copy(skipOps = setOf("o4"))
         assertEquals(listOf("o1"), KOseliFacts.candidates(o, k, emptyList(), today).map { it.id })
     }
+
+    @Test fun migrationWaitsForBankData() {
+        val o = o0.copy(charges = listOf(Charge("a", "g", "2026-10", 800_00)))
+        assertEquals(null, KOseliFacts.migrate(o, Koshel(), emptyList(), today).first.factsOn)
+    }
+
+    @Test fun candidatesStartAtTheCutover() {
+        val k = Koshel(ops = listOf(op("old", "2026-11-20", -850_00), op("new", "2026-12-29", -850_00)))
+        assertEquals(listOf("new"), KOseliFacts.candidates(o0.copy(factsOn = "2026-12-28"), k, emptyList(), today).map { it.id })
+    }
+
+    @Test fun suggestionKeepsTheSign() {
+        val k = Koshel(ops = listOf(op("o1", "2026-10-20", -800_00, "Тест Особа"), op("in", "2026-12-20", 800_00, "Тест Особа")))
+        val o = o0.copy(charges = listOf(Charge("f1", "g", "2026-10", 800_00, date = "2026-10-20", opId = "o1")))
+        assertEquals(null, KOseliFacts.suggest(o, k, k.ops.last()))
+    }
 }

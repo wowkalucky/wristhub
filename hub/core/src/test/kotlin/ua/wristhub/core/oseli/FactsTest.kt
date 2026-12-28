@@ -23,4 +23,10 @@ class FactsTest {
     @Test fun isFact() {
         assertEquals(true, fact("f", "g", "2026-09-20", 1).isFact); assertEquals(false, legacy("a", "g", "2026-09", 1).isFact)
     }
+
+    @Test fun afterMigrationOldMonthsCountUpToTheCutoverWhereNoFactIs() {
+        val o = o0.copy(factsOn = "2026-12-28", charges = listOf(fact("m", "g", "2026-03-20", 100), legacy("a", "g", "2026-04", 100), legacy("b", "g", "2026-03", 100),
+            legacy("c", "g", "2026-12", 100), fact("n", "g", "2027-01-20", 100)))
+        assertEquals(listOf("m", "a", "n"), OFacts.counted(o).map { it.id })
+    }
 }

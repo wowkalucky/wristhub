@@ -16,7 +16,7 @@ object OForecast {
     /** What the type's expectation rests on when the owner hasn't said. */
     fun mode(o: Oseli, t: CType): Expect = t.expect ?: when {
         t.irregular && t.yearMonth == null -> Expect.NONE
-        t.rateKop != null && o.charges.none { it.typeId == t.id && it.isFact } -> Expect.PLAN
+        t.rateKop != null && OFacts.counted(o).none { it.typeId == t.id } -> Expect.PLAN
         else -> Expect.EXTRAPOLATE
     }
 
