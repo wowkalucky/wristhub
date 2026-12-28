@@ -30,7 +30,7 @@ object KWealth {
     const val ESTIMATE_STALE_DAYS = 182L
 
     private fun older(date: String?, today: String, days: Long) = date != null && date < LocalDate.parse(today).minusDays(days).toString()
-    private fun money(minor: Long, cur: String) = if (cur == "USD") "$ " + "%,d".format(minor / 100).replace(',', ' ') else "%,d".format(minor / 100).replace(',', ' ') + " ₴"
+    private fun money(minor: Long, cur: String) = ua.wristhub.core.money.MoneyInput.uah(minor).let { if (cur == "USD") "$ $it" else "$it ₴" }
 
     /** [usdKop]: US cents → ₴ at today's НБУ (null — no rate). */
     /** [fromPocket]: cash records no withdrawal covered ([Life.fromPocket]) — they come out of the ₴ pocket. */

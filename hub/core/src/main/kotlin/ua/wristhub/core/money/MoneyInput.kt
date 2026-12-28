@@ -41,6 +41,6 @@ object MoneyInput {
         return try { LocalDate.of(y, p[1], p[0]).toString() } catch (e: Exception) { null }
     }
 
-    /** «12 345» — whole hryvnias (or dollars) with a space between thousands. */
-    fun uah(kop: Long): String = "%,d".format(kop / 100).replace(',', ' ')
+    /** «12 345» — whole hryvnias (or dollars) with a space between thousands, rounded — never cut: 99,99 is 100. */
+    fun uah(kop: Long): String = "%,d".format(Math.round(kop / 100.0)).replace(',', ' ')
 }
