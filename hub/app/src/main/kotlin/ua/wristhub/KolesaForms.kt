@@ -55,11 +55,12 @@ object KFmt {
     fun perKm(k: Kolesa, kop: Long, usd: Double?, noRate: Int = 0): String =
         if (!k.inUsd) dec(kop / 100.0, 2) + " ₴" else usd?.let { "$" + dec(it, 3) + if (noRate > 0) "*" else "" } ?: "$ —"
     /** A chart value: thousands of ₴, or plain $ (expected ₴ converted at today's rate). */
-    fun chart(k: Kolesa, s: ua.wristhub.core.kolesa.SumUsd): Float = if (k.inUsd) s.usdCents / 100f else s.kop / 100_000f
+    // Charts in whole units of either currency — the axis reads «69k» for ₴ just as «1,5k» for $.
+    fun chart(k: Kolesa, s: ua.wristhub.core.kolesa.SumUsd): Float = if (k.inUsd) s.usdCents / 100f else s.kop / 100f
     /** [minor] in the main currency's minor units (kopecks or cents) as a chart value. */
-    fun chartMinor(k: Kolesa, minor: Long): Float = if (k.inUsd) minor / 100f else minor / 100_000f
-    fun chartKop(k: Kolesa, kop: Long, today: String): Float = if (!k.inUsd) kop / 100_000f else rate(k, today)?.let { RateBook.cents(kop, it) / 100f } ?: 0f
-    fun unit(k: Kolesa) = if (k.inUsd) "$" else "тис. ₴"
+    fun chartMinor(k: Kolesa, minor: Long): Float = minor / 100f
+    fun chartKop(k: Kolesa, kop: Long, today: String): Float = if (!k.inUsd) kop / 100f else rate(k, today)?.let { RateBook.cents(kop, it) / 100f } ?: 0f
+    fun unit(k: Kolesa) = if (k.inUsd) "$" else "₴"
 
     val kindName = mapOf(Kind.ICE to "ДВЗ", Kind.EV to "Електро", Kind.HYBRID to "Гібрид", Kind.MOTO to "Мото")
     val fuelName = mapOf(Fuel.PETROL to "Бензин", Fuel.DIESEL to "Дизель", Fuel.GAS to "Газ")
