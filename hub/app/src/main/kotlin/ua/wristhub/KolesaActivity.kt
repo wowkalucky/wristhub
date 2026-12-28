@@ -185,7 +185,7 @@ class KolesaActivity : Activity() {
         })
     }
 
-    /** The next 90 days: sum, events, the nearest three, a 13-week heatmap. */
+    /** The next 90 days: sum, events, the nearest three, a heatmap of the weeks they cover. */
     private fun expectedCard(k: Kolesa, id: String?) {
         val t = today()
         val q = KForecast.quarter(k, id, t)
@@ -196,15 +196,17 @@ class KolesaActivity : Activity() {
             if (notes.isNotEmpty()) addView(ui.label(notes.joinToString(" · "), 12.5f, ui.muted))
             val start = java.time.LocalDate.parse(q.start)
             val days = listOf("пн", "вт", "ср", "чт", "пт", "сб", "нд")
+            // Weeks enough to reach the window's last day (13 from a Monday would leave it out midweek).
+            val weeks = (java.time.temporal.ChronoUnit.DAYS.between(start, java.time.LocalDate.parse(q.end)) / 7 + 1).toInt()
             addView(HeatmapView(this@KolesaActivity).apply {
                 color = ui.accent; warn = Color.parseColor("#E5484D")
                 rowLabels = days
-                colLabels = (0 until 13).map { w -> start.plusWeeks(w.toLong()).let { d -> if (w == 0 || d.dayOfMonth <= 7) MonthBarsPainter.label(d.toString().substring(0, 7), false) else "" } }
-                rows = (0 until 7).map { dow -> (0 until 13).map { w ->
+                colLabels = (0 until weeks).map { w -> start.plusWeeks(w.toLong()).let { d -> if (w == 0 || d.dayOfMonth <= 7) MonthBarsPainter.label(d.toString().substring(0, 7), false) else "" } }
+                rows = (0 until 7).map { dow -> (0 until weeks).map { w ->
                     val d = start.plusDays(w * 7L + dow).toString()
                     val load = q.days[d]
                     when {
-                        d < t -> HeatmapView.Cell(0f, HeatmapView.State.MUTED)
+                        d < t || d > q.end -> HeatmapView.Cell(0f, HeatmapView.State.MUTED)
                         load == null -> HeatmapView.Cell(0f)
                         load.overdue -> HeatmapView.Cell(load.kop.toFloat(), HeatmapView.State.WARN)
                         load.kop == 0L && load.unknown > 0 -> HeatmapView.Cell(0f, HeatmapView.State.OUTLINE)

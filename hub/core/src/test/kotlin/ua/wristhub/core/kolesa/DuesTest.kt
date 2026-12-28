@@ -52,4 +52,15 @@ class DuesTest {
         val kk = k(oil).copy(ops = listOf(oil, late))
         assertEquals(listOf("l", "o"), Dues.upcoming(kk, "v", "2027-03-10").map { it.op.id })
     }
+
+    @Test fun monthlyFromThe31stStaysAtMonthEnd() {
+        val k = Kolesa(vehicles = listOf(Vehicle("v", "Тест", Kind.ICE)), ops = listOf(Op("o", "v", "Мийка", "wash", everyMonths = 1, lastDate = "2026-12-31")))
+        assertEquals(listOf("2027-01-31", "2027-02-28", "2027-03-31"), Dues.next(k, k.ops.single(), "2027-01-02", "2027-04-15"))
+    }
+
+    @Test fun overdueByKmWithoutSpeedIsToday() {
+        val k = Kolesa(vehicles = listOf(Vehicle("v", "Тест", Kind.ICE)), readings = listOf(Reading("r", "v", "2026-12-01", 20_000)),
+            ops = listOf(Op("o", "v", "Ремінь", "service", dueKm = 15_000)))
+        assertEquals(listOf("2026-12-29"), Dues.next(k, k.ops.single(), "2026-12-29", "2027-03-29"))
+    }
 }

@@ -41,8 +41,10 @@ object OCalendar {
         }
         for (e in o.events) {
             val home = homes[e.homeId]?.name ?: continue
-            var d = LocalDate.parse(e.date)
-            if (e.everyMonths != null && e.everyMonths > 0) while (d.isBefore(from)) d = d.plusMonths(e.everyMonths.toLong())
+            val anchor = LocalDate.parse(e.date)
+            var d = anchor
+            // From the first date each time: a 31st stays the month's end.
+            if (e.everyMonths != null && e.everyMonths > 0) { var j = 0L; while (d.isBefore(from)) { j++; d = anchor.plusMonths(e.everyMonths * j) } }
             if (d.isBefore(from) || d.isAfter(from.plusYears(1))) continue
             out += ev("${PREFIX}ev:${e.id}:$d", "${e.name} · $home", d)
         }
