@@ -53,7 +53,7 @@ class ExpectedTest {
     }
     @Test fun oseliFixedAndAverageEnteredMonthSkipped() {
         val o = Oseli(homes = listOf(Home("h", "Тест-оселя", ua.wristhub.core.oseli.Kind.FLAT)),
-            types = listOf(CType("r", "h", "Оренда", basis = Basis.FIXED, payDay = 12), CType("g", "h", "Газ", basis = Basis.METERED),
+            types = listOf(CType("r", "h", "Оренда", basis = Basis.FIXED, payDay = 12, rateKop = 12_000_00), CType("g", "h", "Газ", basis = Basis.METERED),
                 CType("i", "h", "Здача в оренду", sign = Sign.INCOME)),
             charges = listOf(Charge("c1", "g", "2026-12", 900_00)))
         val f = listOf(ua.wristhub.core.oseli.Expected("r", "2026-12", 12_000_00, ""), ua.wristhub.core.oseli.Expected("g", "2026-12", 1_000_00, ""),
