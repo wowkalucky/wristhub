@@ -32,8 +32,8 @@ can only be refined by hand.
 5. **Signal list**: «Кошелі» main shows «Карткові записи без операції: N» → list (date, title, sum) next to the doubtful
    pairs; tap opens the record in its app.
 6. **Chart units**: «тис. ₴» bars in «Будови» and «Кошелі» (main, group, plans, source) in whole ₴ like «Колеса» 0.23.1.
-7. **Owner data redo** (phone, after release, with backups): unmark the 15 top-up transfers, make them top-ups of 3
-   wallets (GO TO-U, TOKA, Ecofactor), set the 17 charges to pay = wallet, remove the 3 wallet assets.
+7. **Owner data redo** (phone, after release, with backups): top-ups once marked as own transfers become wallet
+   top-ups, the charging records become wallet-paid, hand assets that stood in for wallets go.
 
 ## Non-goals
 

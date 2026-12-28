@@ -28,7 +28,7 @@ Decided with the owner on 2026-12-28 after an end-to-end audit of all screens (3
      details; the sum stays the bank's. A card record with no bank pair is a "bank data missing" signal, not new
      spending;
    - **cash** — refines «Готівка» or spends a pocket;
-   - **wallet** (GO TO-U, TOKA, Ecofactor, a car-wash card) — the top-up is the spending in «Кошелі»; records paid
+   - **wallet** (an EV charging network, a car-wash card) — the top-up is the spending in «Кошелі»; records paid
      from the wallet are the app's analytics only (sessions, kWh, cost per km); the app shows the wallet's balance.
 
 7. **Capital = start-up costs of a base**: buying a flat, a car, a garage — and the first renovation before moving
