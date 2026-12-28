@@ -65,157 +65,53 @@ object OForms {
     val basisName = mapOf(Basis.FIXED to "фіксована сума", Basis.PER_PERSON to "на людину", Basis.METERED to "за лічильником")
 
     /**
-     * A charge of [t] for [month]: by the type's way — a sum; a rate × residents; or a meter reading (wheels) giving the
-     * quantity, the unit price (from «Тарифи» when linked) and the sum — any two of quantity / price / sum give the third.
+     * A payment of [t] (a fact): sum, the day money moved, «Чим оплачено», note. A fact taken from «Кошелі» shows its
+     * operation and can be let go («Відв'язати»); an old charge (history typed from a bill) is only shown, or deleted.
      */
     fun charge(a: Activity, ui: Ui, store: OseliStore, t: CType, month0: String, ch: Charge?, done: (saved: Boolean) -> Unit) {
         val o = store.load()
-        var month = ch?.month ?: month0
         val home = o.homes.first { it.id == t.homeId }
         val box = box(a, ui)
-        val metered = t.basis == Basis.METERED
-        val two = metered && t.zones == 2
-        val prevOf = { OMeter.previous(store.load(), t.id, month, ch?.id) }
-        var prev = prevOf()
-        val pre = OPrefill.of(o, t, month, store.tariffPrice(t, month))
-
-        // Meter reading(s) on wheels; a reading equal to where the wheels started counts as «not entered».
-        var dayWheels: Pair<View, () -> Long>? = null; var nightWheels: Pair<View, () -> Long>? = null
-        var dayTouched = ch?.reading != null; var nightTouched = ch?.readingNight != null
-        var onWheels: () -> Unit = {}
-        var tariffNote: android.widget.TextView? = null; var perPerson: android.widget.TextView? = null
-        val newMeter = CheckBox(a).apply { text = "новий лічильник (показник — нова база)"; isChecked = ch?.newMeter == true; setTextColor(ui.text) }
-        val warn = ui.label("", 12.5f, ui.warn).apply { visibility = View.GONE }
-        val qty = EditText(a).apply { hint = "обсяг"; inputType = money }
-        val price = EditText(a).apply { hint = "ціна"; inputType = money }
-        val qtyN = EditText(a).apply { hint = "обсяг, ніч"; inputType = money }
-        val priceN = EditText(a).apply { hint = "ціна, ніч"; inputType = money }
-        val sum = EditText(a).apply { hint = "Сума"; inputType = money; textSize = 22f }
-        val usd = EditText(a).apply { hint = "у доларах — необов'язково"; inputType = money }
-        var filling = false
-        fun setText(e: EditText, s: String) { filling = true; e.setText(s); filling = false }
-
-        if (metered) {
-            fun wheels(label: String, start: Double?, prevValue: Double?, touched: () -> Unit): Pair<View, () -> Long> {
-                if (label.isNotEmpty()) caption(ui, box, label)
-                val init = (start ?: prevValue ?: 0.0).toLong()
-                return ui.odometerWheels(a, init, prevValue?.toLong(), t.unit, 6,
-                    note = { v -> if (v == init && start == null) (prevValue?.let { "Показник (минулий ${it.toLong()})" } ?: "Показник — необов'язково") else null },
-                    onChange = { touched(); onWheels() }).also { box.addView(it.first) }
-            }
-            dayWheels = wheels(if (two) "Показник, день" else "", ch?.reading, prev?.reading) { dayTouched = true }
-            if (two) nightWheels = wheels("Показник, ніч", ch?.readingNight, prev?.readingNight) { nightTouched = true }
-            box.addView(newMeter); box.addView(warn)
-            tariffNote = ui.label("Обсяг і ціна за ${t.unit.ifEmpty { "одиницю" }}" + if (store.tariffPrice(t, month) != null) " · ціна з «Тарифів»" else "", 12f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) }.also { box.addView(it) }
-            fun pair(q: EditText, p: EditText) = box.addView(LinearLayout(a).apply {
-                orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false
-                addView(q, LinearLayout.LayoutParams(0, -2, 1f)); addView(ui.label(t.unit, 13f, ui.muted).apply { setPadding(ui.dp(4), 0, ui.dp(12), 0) })
-                addView(p, LinearLayout.LayoutParams(0, -2, 1f)); addView(ui.label("₴/${t.unit}", 13f, ui.muted).apply { setPadding(ui.dp(4), 0, 0, 0) })
-            })
-            pair(qty, price); if (two) pair(qtyN, priceN)
+        if (ch != null && !ch.isFact) {
+            box.addView(ui.label("${Fmt.uah(ch.kop)} · ${monthName(ch.month)}", 20f, bold = true))
+            box.addView(ui.label("Нарахування з рахунку — історія. Відтепер рахуються оплати з «Кошелів».", 13f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) })
+            if (ch.note.isNotBlank()) box.addView(ui.label(ch.note, 13f))
+            dlg(a).setTitle("${home.name} · ${t.name}").setView(box).setPositiveButton("Закрити", null)
+                .setNeutralButton("Видалити") { _, _ -> val before = store.load(); store.update { OOps.removeCharge(it, ch.id) }; done(true)
+                    Undo.offerSnapshot(a, ui, "Видалено", before, { store.load() }, { store.save(it) }) { done(true) } }.showStyled()
+            return
         }
-        if (t.basis == Basis.PER_PERSON) perPerson = ui.label("${OPeople.at(home, month)} мешк. × ставка" + (t.rateKop?.let { " ${MoneyInput.plain(it)} ₴" } ?: " — задай у ⚙"), 12f, ui.muted).apply { setPadding(0, ui.dp(10), 0, 0) }.also { box.addView(it) }
-        caption(ui, box, if (t.sign == Sign.INCOME) "Дохід за місяць" else "Нараховано за місяць")
+        val linked = ch?.opId != null
+        val today = OseliStore.today().toString()
+        var date = ch?.date ?: if (month0 >= today.take(7)) today else YearMonth.parse(month0).atDay(minOf(o.payDay, YearMonth.parse(month0).lengthOfMonth())).toString()
+        val sum = EditText(a).apply { hint = "Сума, ₴"; inputType = money; textSize = 22f; ch?.let { setText(MoneyInput.plain(it.kop)) }; isEnabled = !linked }
         box.addView(sum)
-        if (ODual.on(o) || ch?.usdCents != null) box.addView(usd)
+        val dateB = BuildsForms.wide(ui, box)
+        fun showDate() { dateB.text = "Коли сплачено: " + Fmt.dmy(date) }
+        showDate()
+        if (!linked) dateB.setOnClickListener { val x = java.time.LocalDate.parse(date)
+            android.app.DatePickerDialog(a, { _, y, m, d -> date = java.time.LocalDate.of(y, m + 1, d).toString(); showDate() }, x.year, x.monthValue - 1, x.dayOfMonth).show() }
+        val payRow = if (linked) null else PayRow(a, ui, box, ch?.pay, null)
+        if (linked) box.addView(ui.label("З «Кошелів» — операція банку; сума й дата звідти.", 13f, ui.ok).apply { setPadding(0, ui.dp(8), 0, 0) })
         val note = field(a, box, "Примітка", ch?.note)
-
-        var order = listOf<FuelMath.Field>()
-        val typed = mutableSetOf<FuelMath.Field>(); var nightTyped = false
-        fun recompute() {
-            if (!metered) return
-            if (two) {
-                OSum.kop(num(qty.text.toString()), MoneyInput.money(price.text.toString()), num(qtyN.text.toString()), MoneyInput.money(priceN.text.toString()))
-                    ?.let { setText(sum, MoneyInput.plain(it)) }
-                return
-            }
-            val sv = MoneyInput.money(sum.text.toString()); val pv = MoneyInput.money(price.text.toString()); val qv = num(qty.text.toString())?.takeIf { it > 0 }
-            when (FuelMath.toCompute(order)) {
-                FuelMath.Field.SUM -> if (pv != null && qv != null) setText(sum, MoneyInput.plain(FuelMath.sum(pv, qv)))
-                FuelMath.Field.PRICE -> if (sv != null && qv != null) FuelMath.price(sv, qv)?.let { setText(price, MoneyInput.plain(it)) }
-                FuelMath.Field.QTY -> if (sv != null && pv != null) FuelMath.qty(sv, pv)?.let { setText(qty, qtyText(it)) }
-                null -> {}
-            }
+        val b = dlg(a).setTitle("${home.name} · ${t.name}").setView(android.widget.ScrollView(a).apply { addView(box) })
+            .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null)
+        if (ch != null) b.setNeutralButton(if (linked) "Відв'язати" else "Видалити") { _, _ ->
+            val before = store.load(); store.update { OOps.removeCharge(it, ch.id) }
+            if (linked) KoshelStore(a).update { k -> k.copy(links = k.links.filter { it.ref != "oseli:${ch.id}" }) }
+            done(true)
+            if (!linked) Undo.offerSnapshot(a, ui, "Видалено", before, { store.load() }, { store.save(it) }) { done(true) }
         }
-        fun watch(e: EditText, f: FuelMath.Field?) = e.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(x: CharSequence?, s: Int, c: Int, n: Int) {}
-            override fun onTextChanged(x: CharSequence?, s: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(x: android.text.Editable?) { if (!filling) { f?.let { order = FuelMath.touch(order, it); typed += it } ?: run { nightTyped = true }; recompute() } }
-        })
-        watch(sum, FuelMath.Field.SUM); watch(price, FuelMath.Field.PRICE); watch(qty, FuelMath.Field.QTY); watch(qtyN, null); watch(priceN, null)
-
-        /** Wheels moved: the quantity follows the readings; no base (or a new meter, or a lower reading) — no quantity. */
-        fun fromReadings() {
-            val d = dayWheels ?: return
-            warn.visibility = View.GONE
-            if (!dayTouched) return
-            val r = d.second().toDouble()
-            if (newMeter.isChecked) { setText(qty, ""); if (two) setText(qtyN, ""); return }
-            OMeter.warn(prev, r)?.let { warn.text = it; warn.visibility = View.VISIBLE }
-            setText(qty, qtyText(OMeter.qty(prev, r))); order = FuelMath.touch(order, FuelMath.Field.QTY)
-            nightWheels?.takeIf { nightTouched }?.let { n -> setText(qtyN, qtyText(OMeter.qty(prev, n.second().toDouble(), night = true))) }
-            recompute()
-        }
-        onWheels = { fromReadings() }
-        newMeter.setOnCheckedChangeListener { _, _ -> fromReadings() }
-
-        // Start values: the charge's own, else the prefill.
-        val q0 = ch?.qty ?: pre.qty; val p0 = ch?.priceKop ?: pre.priceKop; val k0 = ch?.kop ?: pre.kop
-        setText(qty, qtyText(q0)); setText(price, p0?.let { MoneyInput.plain(it) } ?: "")
-        setText(qtyN, qtyText(ch?.qtyNight)); setText(priceN, (ch?.priceNightKop ?: pre.priceNightKop)?.let { MoneyInput.plain(it) } ?: "")
-        setText(sum, k0?.takeIf { it >= 0 }?.let { MoneyInput.plain(it) } ?: "")
-        setText(usd, ch?.usdCents?.let { MoneyInput.plain(it) } ?: "")
-        order = listOfNotNull(FuelMath.Field.PRICE.takeIf { p0 != null }, FuelMath.Field.QTY.takeIf { q0 != null })
-        if (ch == null && q0 != null && p0 != null && !two) recompute()
-
-        val monthB = ui.pill(monthName(month), false, 14f) {}
-        monthB.setOnClickListener {
-            pickMonth(a, OseliStore.today().toString().substring(0, 7)) { m ->
-                month = m; monthB.text = monthName(m); prev = prevOf()
-                // Whatever the person has not typed follows the new month: price (tariff of that month), night price, sum by residents, shared quantity.
-                val p = OPrefill.of(store.load(), t, m, store.tariffPrice(t, m))
-                if (FuelMath.Field.PRICE !in typed) { setText(price, p.priceKop?.let { MoneyInput.plain(it) } ?: ""); if (p.priceKop != null) order = FuelMath.touch(order, FuelMath.Field.PRICE) }
-                if (!nightTyped) setText(priceN, p.priceNightKop?.let { MoneyInput.plain(it) } ?: "")
-                if (t.basis == Basis.PER_PERSON && FuelMath.Field.SUM !in typed) setText(sum, p.kop?.let { MoneyInput.plain(it) } ?: "")
-                if (t.sameQtyAs != null && FuelMath.Field.QTY !in typed) setText(qty, qtyText(p.qty))
-                perPerson?.text = "${OPeople.at(home, m)} мешк. × ставка" + (t.rateKop?.let { " ${MoneyInput.plain(it)} ₴" } ?: " — задай у ⚙")
-                tariffNote?.text = "Обсяг і ціна за ${t.unit.ifEmpty { "одиницю" }}" + if (store.tariffPrice(t, m) != null) " · ціна з «Тарифів»" else ""
-                fromReadings(); recompute()
-            }
-        }
-        val head = LinearLayout(a).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isBaselineAligned = false
-            setPadding(ui.dp(20), ui.dp(18), ui.dp(16), ui.dp(4))
-            addView(LinearLayout(a).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(ui.label(t.name, 20f, ui.text)); addView(ui.label(home.name, 12.5f, ui.muted))
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(monthB)
-        }
-        val b = dlg(a).setCustomTitle(head).setView(android.widget.ScrollView(a).apply { addView(box) })
-            .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати") { _, _ -> done(false) }
-        if (ch != null) b.setNeutralButton("Видалити") { _, _ ->
-            val before = store.load(); store.update { OOps.removeCharge(it, ch.id) }; done(true)
-            Undo.offerSnapshot(a, ui, "Нарахування видалено", before, { store.load() }, { store.save(it) }) { done(true) }
-        }
-        val d = b.showStyled().let { if (ch == null && !metered) it.keyboard(sum) else it }
+        val d = b.showStyled().let { if (ch == null) it.keyboard(sum) else it }
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val kop = MoneyInput.moneyOrZero(sum.text.toString())  // 0 ₴ is a sum: a free service
-            if (kop == null) { sum.apply { error = "впиши суму (0 — безкоштовно)" + if (metered) " — або обсяг і ціну" else ""; requestFocus() }; return@setOnClickListener }
-            if (newMeter.isChecked && !dayTouched) { warn.text = "новий лічильник — постав його показник на колесах"; warn.visibility = View.VISIBLE; return@setOnClickListener }
-            val rDay = dayWheels?.second()?.takeIf { dayTouched }?.toDouble()
-            val rNight = nightWheels?.second()?.takeIf { rDay != null && nightTouched }?.toDouble()
-            val c = Charge(ch?.id ?: id(), t.id, month, kop, MoneyInput.money(usd.text.toString()),
-                num(qty.text.toString())?.takeIf { it > 0 }, if (two) num(qtyN.text.toString())?.takeIf { it > 0 } else null,
-                MoneyInput.money(price.text.toString()), if (two) MoneyInput.money(priceN.text.toString()) else null,
-                rDay, rNight, newMeter.isChecked && rDay != null, note.text.toString().trim())
+            val kop = if (linked) ch!!.kop else MoneyInput.moneyOrZero(sum.text.toString()) ?: run { sum.error = "впиши суму"; return@setOnClickListener }
+            val c = (ch ?: Charge(id(), t.id, date.take(7), kop)).copy(month = date.take(7), kop = kop, date = date,
+                pay = if (linked) ch!!.pay else payRow!!.value().first, note = note.text.toString().trim())
             if (!store.update { OOps.saveCharge(it, c) }) { android.widget.Toast.makeText(a, "Не збережено: файл даних пошкоджено", android.widget.Toast.LENGTH_LONG).show(); return@setOnClickListener }
             d.dismiss(); done(true)
         }
-        d.setOnCancelListener { done(false) }
     }
 
-    /** A new home: name and kind; its first types come from the kind's set. */
     fun newHome(a: Activity, ui: Ui, store: OseliStore, done: (String) -> Unit) {
         val box = box(a, ui)
         val name = field(a, box, "Назва (Квартира, Дача…)", null)
@@ -320,55 +216,54 @@ object OForms {
     private val months = listOf("січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень")
 
     /** A type: name, way of counting, unit, zones, «Тарифи» point, rate, pay and reading days, irregular, hidden. */
+    /** «з Кошелів · картка», «готівка», «історія (нарахування)». */
+    fun factLabel(c: Charge): String = when {
+        !c.isFact -> "історія · нарахування з рахунку"
+        c.opId != null -> "з «Кошелів»"
+        c.pay == ua.wristhub.core.money.Pay.CASH -> "готівка"
+        c.pay == ua.wristhub.core.money.Pay.CARD -> "картка · без операції в банку"
+        else -> "внесено вручну"
+    }
+
+    val expectName = mapOf(ua.wristhub.core.oseli.Expect.PLAN to "Запланувати — сума й день", ua.wristhub.core.oseli.Expect.EXTRAPOLATE to "Екстраполювати — з оплат",
+        ua.wristhub.core.oseli.Expect.NONE to "Не очікувати")
+
+    /** A type: name, expense or income, how it is expected — «Запланувати» (sum, day, monthly or once a year), «Екстраполювати» (from payments), none. */
     fun type(a: Activity, ui: Ui, store: OseliStore, t: CType, isNew: Boolean, done: () -> Unit) {
+        val o = store.load()
         val box = box(a, ui)
         val name = field(a, box, "Назва", t.name)
-        var basis = t.basis; var zones = t.zones; var point = t.tariffPoint; var sign = t.sign
-        val basisB = BuildsForms.wide(ui, box); val signB = BuildsForms.wide(ui, box)
-        val unit = field(a, box, "Одиниця (кВт·год, м³…)", t.unit)
-        val zonesB = BuildsForms.wide(ui, box); val pointB = BuildsForms.wide(ui, box)
+        var sign = t.sign
+        var expect = ua.wristhub.core.oseli.OForecast.mode(o, t)
         var yearMonth = t.yearMonth
+        val signB = BuildsForms.wide(ui, box); val expectB = BuildsForms.wide(ui, box)
+        val rate = field(a, box, "Сума, ₴", t.rateKop?.let { MoneyInput.plain(it) }, money)
+        val perPerson = CheckBox(a).apply { text = "на кожного мешканця"; isChecked = t.basis == Basis.PER_PERSON; setTextColor(ui.text) }.also { box.addView(it) }
         val yearB = BuildsForms.wide(ui, box)
-        val rate = field(a, box, "Ставка на людину, ₴", t.rateKop?.let { MoneyInput.plain(it) }, money)
-        val readFrom = field(a, box, "Показники з числа", t.readFrom?.toString(), int)
-        val readTo = field(a, box, "Показники до числа", t.readTo?.toString(), int)
-        val payDay = field(a, box, "Сплатити до числа (порожньо — загальний день із ⚙)", t.payDay?.toString(), int)
-        val irregular = CheckBox(a).apply { text = "нерегулярна (ремонт, разові)"; isChecked = t.irregular; setTextColor(ui.text) }.also { box.addView(it) }
+        val payDay = field(a, box, "День оплати (порожньо — загальний із ⚙)", t.payDay?.toString(), int)
         val hidden = CheckBox(a).apply { text = "приховати"; isChecked = t.hidden; setTextColor(ui.text) }.also { box.addView(it) }
-        val points = TarifyStore(a).meters
         fun show() {
-            basisB.text = "Як рахувати: " + basisName.getValue(basis)
             signB.text = if (sign == Sign.INCOME) "Це дохід (з плюсом)" else "Це витрата"
-            val m = basis == Basis.METERED
-            listOf(unit, zonesB, pointB, readFrom, readTo).forEach { it.visibility = if (m) View.VISIBLE else View.GONE }
-            rate.visibility = if (basis == Basis.PER_PERSON || basis == Basis.FIXED) View.VISIBLE else View.GONE
-            rate.hint = if (basis == Basis.PER_PERSON) "Ставка на людину, ₴" else "Очікувана сума, ₴ — поки немає нарахувань"
+            expectB.text = "Очікування: " + expectName.getValue(expect)
+            val plan = expect == ua.wristhub.core.oseli.Expect.PLAN
+            rate.visibility = if (plan) View.VISIBLE else View.GONE; perPerson.visibility = rate.visibility
             yearB.text = "Як часто: " + (yearMonth?.let { "раз на рік, ${months[it - 1]}" } ?: "щомісяця")
-            yearB.visibility = if (basis == Basis.FIXED) View.VISIBLE else View.GONE
-            zonesB.text = "Зони: " + if (zones == 2) "день / ніч" else "одна"
-            pointB.text = "Ціна з «Тарифів»: " + (points.firstOrNull { it.id == point }?.let { "${it.icon} ${it.name}".trim() } ?: "—")
-            pointB.visibility = if (m && points.isNotEmpty()) View.VISIBLE else View.GONE
+            yearB.visibility = if (expect == ua.wristhub.core.oseli.Expect.NONE) View.GONE else View.VISIBLE
+            payDay.visibility = yearB.visibility
         }
-        basisB.setOnClickListener { pick(a, "Як рахувати", Basis.values().map { it.name to basisName.getValue(it) }) { basis = Basis.valueOf(it!!); show() } }
         signB.setOnClickListener { sign = if (sign == Sign.INCOME) Sign.EXPENSE else Sign.INCOME; show() }
+        expectB.setOnClickListener { pick(a, "Очікування", ua.wristhub.core.oseli.Expect.values().map { it.name to expectName.getValue(it) }) { expect = ua.wristhub.core.oseli.Expect.valueOf(it!!); show() } }
         yearB.setOnClickListener { pick(a, "Як часто", listOf(null to "щомісяця") + months.mapIndexed { i, n -> (i + 1).toString() to "раз на рік, $n" }) { v -> yearMonth = v?.toInt(); show() } }
-        zonesB.setOnClickListener { zones = if (zones == 2) 1 else 2; show() }
-        pointB.setOnClickListener {
-            pick(a, "Точка обліку в «Тарифах»", listOf(null to "—") + points.map { it.id to "${it.icon} ${it.name}".trim() }) { id ->
-                point = id; points.firstOrNull { it.id == id }?.let { p -> if (p.zoning == ua.wristhub.core.tarify.Zoning.TWO_ZONE) zones = 2 }; show()
-            }
-        }
         show()
         fun day(e: EditText) = e.text.toString().toIntOrNull()?.coerceIn(1, 31)
         val b = dlg(a).setTitle(if (isNew) "Новий тип" else "Тип").setView(android.widget.ScrollView(a).apply { addView(box) })
             .setPositiveButton("Зберегти") { _, _ ->
-                val m = basis == Basis.METERED
-                val next = t.copy(name = name.text.toString().trim().ifEmpty { t.name }, basis = basis, sign = sign,
-                    unit = if (m) unit.text.toString().trim() else "", zones = if (m) zones else 1, tariffPoint = if (m) point else null,
-                    rateKop = if (basis == Basis.PER_PERSON || basis == Basis.FIXED) MoneyInput.moneyOrZero(rate.text.toString()) else t.rateKop,
-                    yearMonth = if (basis == Basis.FIXED) yearMonth else null,
-                    readFrom = if (m) day(readFrom) else null, readTo = if (m) day(readTo) else null, payDay = day(payDay),
-                    irregular = irregular.isChecked, hidden = hidden.isChecked)
+                val plan = expect == ua.wristhub.core.oseli.Expect.PLAN
+                val next = t.copy(name = name.text.toString().trim().ifEmpty { t.name }, sign = sign, expect = expect,
+                    basis = if (plan && perPerson.isChecked) Basis.PER_PERSON else Basis.FIXED,
+                    rateKop = if (plan) MoneyInput.moneyOrZero(rate.text.toString()) else t.rateKop,
+                    yearMonth = if (expect == ua.wristhub.core.oseli.Expect.NONE) null else yearMonth, payDay = day(payDay),
+                    irregular = expect == ua.wristhub.core.oseli.Expect.NONE, hidden = hidden.isChecked)
                 store.update { if (isNew) OOps.addType(it, next) else OOps.saveType(it, next) }
                 done()
             }.setNegativeButton("Скасувати", null)

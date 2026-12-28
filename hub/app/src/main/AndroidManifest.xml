@@ -91,6 +91,7 @@
         </activity>
         <activity android:name=".OseliTypeActivity" android:label="Оселі" android:exported="false" />
         <activity android:name=".OseliListActivity" android:label="Оселі" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".OseliInboxActivity" android:label="Оселі" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".OseliSettingsActivity" android:label="Оселі" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".KoshelActivity" android:label="Кошелі" android:icon="@mipmap/ic_koshel" android:taskAffinity="ua.wristhub.koshel" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter><action android:name="ua.wristhub.KOSHEL" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
