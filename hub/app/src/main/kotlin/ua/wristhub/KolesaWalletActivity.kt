@@ -43,7 +43,8 @@ class KolesaWalletActivity : Activity() {
         body.removeAllViews()
         val k = store.load()
         val w = k.wallets.firstOrNull { it.id == wid } ?: run { finish(); return }
-        body.addView(ui.settingsHeader(this, w.name + if (w.hidden) " · прихований" else ""))
+        body.addView(ui.settingsHeader(this, "Колеса"))
+        body.addView(ui.label("Гаманець · " + w.name + if (w.hidden) " · прихований" else "", 20f, bold = true).apply { setPadding(ui.dp(4), ui.dp(8), 0, 0) })
         val bal = KWallets.balance(k, wid)
         body.addView(ui.cardBox().apply {
             addView(ui.label("Баланс", 13f, ui.muted))
