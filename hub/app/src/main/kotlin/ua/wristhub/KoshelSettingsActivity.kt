@@ -74,16 +74,29 @@ class KoshelSettingsActivity : Activity() {
                 startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), "Виписка Привату (Excel)"), REQ_PRIVAT)
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
         }
-        section("Джерела доходу").apply {
-            addView(ui.label("Роботодавець чи замовник: виписка дає дохід (нараховано), податки, донати й компенсації; його надходження на картки — «виплата джерела», не дохід удруге. Формат файлу — у довідці «?».", 12.5f, ui.muted))
+        if (ua.wristhub.core.koshel.KIncome.ensureBuiltins(k) !== k) { store.update { ua.wristhub.core.koshel.KIncome.ensureBuiltins(it) }; show(); return }
+        section("Доходи").apply {
+            addView(ui.label("Джерела — головне: їх заводиш сам, а банки й файли лише розкладають надходження по них за правилами (слова в описі, IBAN). «За нарахуваннями» (роботодавець, замовник) — дохід це нарахування, а надходження лише реалізують його; «за надходженнями» (держава, оренда) — дохід самі надходження. Готівковий і натуральний — завжди.", 12.5f, ui.muted))
             k.sources.forEach { src ->
                 val n = k.statements.count { it.sourceId == src.id }
-                addView(ui.pill("${src.name} · ${src.currency} · виписок $n" + (if (src.hidden) " · сховане" else ""), false, 13.5f) { editSource(src.id) },
+                val how = when (src.kind) { ua.wristhub.core.koshel.SourceKind.CASH -> "готівка → кишеня"; ua.wristhub.core.koshel.SourceKind.KIND -> "речі, з оцінкою"
+                    else -> if (ua.wristhub.core.koshel.KIncome.mode(k, src) == ua.wristhub.core.koshel.SourceMode.ACCRUALS) "за нарахуваннями · $n" else "за надходженнями" }
+                addView(ui.pill("${src.name} · ${src.currency} · $how" + (if (src.hidden) " · сховане" else ""), false, 13.5f) { editSource(src.id) },
                     LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
             }
-            addView(ui.pill("Імпорт виписок…", k.sources.isEmpty(), 14f) {
-                startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-                    .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), "Виписки джерела (JSON)"), REQ_INCOME)
+            addView(LinearLayout(this@KoshelSettingsActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; setPadding(0, ui.dp(6), 0, 0)
+                addView(ui.pill("+ джерело", true, 13.5f) { newSource() }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(6) })
+                addView(ui.pill("+ нарахування", false, 13.5f) { KoshForms.accrual(this@KoshelSettingsActivity, ui, store, null) { show() } }, LinearLayout.LayoutParams(0, -2, 1f))
+            })
+            addView(ui.pill("Імпорт нарахувань у джерело…", false, 13.5f) {
+                val own = k.sources.filter { it.kind == ua.wristhub.core.koshel.SourceKind.OWN }
+                if (own.isEmpty()) { android.widget.Toast.makeText(this@KoshelSettingsActivity, "Спершу «+ джерело»", android.widget.Toast.LENGTH_LONG).show(); return@pill }
+                AlertDialog.Builder(this@KoshelSettingsActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("У яке джерело").setItems(own.map { it.name }.toTypedArray()) { _, i ->
+                    importTarget = own[i].id
+                    startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), "Нарахування (JSON)"), REQ_INCOME)
+                }.showStyled()
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
         }
         section("Мої рахунки").apply {
@@ -163,9 +176,10 @@ class KoshelSettingsActivity : Activity() {
                     val text = contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
                     val f = ua.wristhub.core.koshel.KIncome.parse(text).getOrElse { return@map "$file: ${it.message}" }
                     var sum: ua.wristhub.core.koshel.ImportSummary? = null
-                    store.update { k -> ua.wristhub.core.koshel.KIncome.merge(k, f) { java.util.UUID.randomUUID().toString().take(8) }.also { sum = it.second }.first }
+                    val target = importTarget ?: return@map "$file: не вибрано джерело"
+                    store.update { k -> ua.wristhub.core.koshel.KIncome.mergeInto(k, f, target).also { sum = it.second }.first }
                     val r = sum!!
-                    "$file: ${f.sourceName} — нових ${r.added}, замінено ${r.replaced}" + (if (r.sourceCreated) " · нове джерело" else "") +
+                    "$file → ${store.load().sources.firstOrNull { it.id == target }?.name ?: ""}: нових ${r.added}, замінено ${r.replaced}" +
                         r.warnings.joinToString("") { "\n   · $it" }
                 } catch (e: Exception) { "$file: не вдалося прочитати (${e.message ?: e.javaClass.simpleName})" }
             }
@@ -183,8 +197,13 @@ class KoshelSettingsActivity : Activity() {
         fun upd(change: (ua.wristhub.core.koshel.IncomeSource) -> ua.wristhub.core.koshel.IncomeSource) {
             store.update { k -> k.copy(sources = k.sources.map { if (it.id == id) change(it) else it }) }; show()
         }
-        val items = arrayOf("Назва: ${src.name}", "Валюта: ${src.currency}", "Платники: ${src.payers.joinToString(", ").ifEmpty { "—" }}",
-            if (src.hidden) "Показувати в списках" else "Сховати зі списків", "Видалити джерело з виписками")
+        val k0 = store.load()
+        val builtIn = src.kind != ua.wristhub.core.koshel.SourceKind.OWN
+        val mode = ua.wristhub.core.koshel.KIncome.mode(k0, src)
+        val items = arrayOf("Назва: ${src.name}", "Валюта: ${src.currency}", "Правила — слова: ${src.payers.joinToString(", ").ifEmpty { "—" }}",
+            if (src.hidden) "Показувати в списках" else "Сховати зі списків", if (builtIn) "Вбудоване — не видаляється" else "Видалити джерело з нарахуваннями",
+            "Облік: " + if (mode == ua.wristhub.core.koshel.SourceMode.ACCRUALS) "за нарахуваннями → змінити" else "за надходженнями → змінити",
+            "Правила — IBAN: ${src.ibans.joinToString(", ").ifEmpty { "—" }}")
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(src.name).setItems(items) { _, w ->
             when (w) {
                 0 -> { val f = EditText(this).apply { setText(src.name); setTextColor(ui.text) }
@@ -197,7 +216,9 @@ class KoshelSettingsActivity : Activity() {
                         .setItems(cs) { _, i -> upd { it.copy(currency = cs[i]) } }.showStyled() }
                 2 -> list("Платники (через кому): слова з опису надходження", src.payers) { v -> upd { it.copy(payers = v) } }
                 3 -> upd { it.copy(hidden = !it.hidden) }
-                4 -> AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setMessage("Видалити «${src.name}» і всі його виписки? Операції банку лишаться.")
+                5 -> if (!builtIn) upd { it.copy(mode = if (mode == ua.wristhub.core.koshel.SourceMode.ACCRUALS) ua.wristhub.core.koshel.SourceMode.RECEIPTS else ua.wristhub.core.koshel.SourceMode.ACCRUALS) }
+                6 -> list("IBAN рахунків, з яких приходить (через кому)", src.ibans) { v -> upd { it.copy(ibans = v) } }
+                4 -> if (!builtIn) AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setMessage("Видалити «${src.name}» і всі його нарахування? Операції банку лишаться.")
                     .setPositiveButton("Видалити") { _, _ -> store.update { k -> k.copy(sources = k.sources.filter { it.id != id }, statements = k.statements.filter { it.sourceId != id }) }; show() }
                     .setNegativeButton("Скасувати", null).showStyled()
             }
@@ -208,8 +229,10 @@ class KoshelSettingsActivity : Activity() {
         Thread {
             val msg = try {
                 val bytes = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-                val r = PrivatParse.ops(Xlsx.rows(bytes))
-                if (r.ops.isEmpty()) "Не знайшов операцій у файлі — це Excel-виписка з Приват24?"
+                // A binary .xls is a business (FOP) account statement; .xlsx — a card statement.
+                val xls = bytes.size > 8 && bytes[0] == 0xD0.toByte() && bytes[1] == 0xCF.toByte()
+                val r = if (xls) ua.wristhub.core.koshel.PrivatBizParse.ops(ua.wristhub.core.koshel.Xls.rows(bytes)) else PrivatParse.ops(Xlsx.rows(bytes))
+                if (r.ops.isEmpty()) "Не знайшов операцій у файлі — це виписка з Приват24 (картки — .xlsx, рахунок ФОП — .xls)?"
                 else {
                     val before = store.load().ops.size
                     store.update { k -> KMerge.ops(k.copy(accounts = k.accounts + r.accounts.filter { a -> k.accounts.none { it.id == a.id } }), r.ops) }
@@ -236,6 +259,27 @@ class KoshelSettingsActivity : Activity() {
             importIncome(uris); return
         }
         backup?.onResult(requestCode, resultCode, data)?.let { if (it) show() }
+    }
+
+    /** The source «Імпорт нарахувань» puts a file's statements into (chosen before the file). */
+    private var importTarget: String? = null
+
+    private fun newSource() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(ui.dp(20), ui.dp(8), ui.dp(20), 0) }
+        val name = EditText(this).apply { hint = "Назва (RG, Держава, Оренда…)"; setTextColor(ui.text) }.also { box.addView(it) }
+        val words = EditText(this).apply { hint = "Слова надходжень, через кому (необов'язково)"; setTextColor(ui.text) }.also { box.addView(it) }
+        var usd = false; var accruals = false
+        val curB = BuildsForms.wide(ui, box); val modeB = BuildsForms.wide(ui, box)
+        fun paint() { curB.text = "Валюта: " + if (usd) "USD" else "UAH"; modeB.text = "Облік: " + if (accruals) "за нарахуваннями (роботодавець, замовник)" else "за надходженнями (держава, оренда)" }
+        curB.setOnClickListener { usd = !usd; paint() }; modeB.setOnClickListener { accruals = !accruals; paint() }; paint()
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Нове джерело доходу").setView(box)
+            .setPositiveButton("Додати") { _, _ ->
+                val n = name.text.toString().trim(); if (n.isEmpty()) return@setPositiveButton
+                val src = ua.wristhub.core.koshel.IncomeSource(java.util.UUID.randomUUID().toString().take(8), n, if (usd) "USD" else "UAH",
+                    words.text.toString().split(',').map { it.trim() }.filter { it.isNotEmpty() },
+                    mode = if (accruals) ua.wristhub.core.koshel.SourceMode.ACCRUALS else ua.wristhub.core.koshel.SourceMode.RECEIPTS)
+                store.update { it.copy(sources = it.sources + src) }; show()
+            }.setNegativeButton("Скасувати", null).showStyled()
     }
 
     companion object { private const val REQ_CAL = 73; private const val REQ_PRIVAT = 74; private const val REQ_INCOME = 75 }

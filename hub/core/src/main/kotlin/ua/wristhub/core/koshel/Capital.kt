@@ -6,7 +6,7 @@ package ua.wristhub.core.koshel
  * its record is no longer capital; the owner's own marks are never touched.
  */
 object KCapital {
-    private fun empty(m: OpMark) = m.category == null && m.transfer == null && m.capital == null && !m.ignored && m.pocket == null && !m.transit && m.transitFor == null
+    private fun empty(m: OpMark) = m.category == null && m.transfer == null && m.capital == null && !m.ignored && m.pocket == null && !m.transit && m.transitFor == null && m.source == null
 
     fun sync(k: Koshel, pairing: Pairing, on: Set<String>? = null): Koshel {
         val marks = k.marks.associateBy { it.opId }

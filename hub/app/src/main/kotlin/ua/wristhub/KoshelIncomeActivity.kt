@@ -44,31 +44,62 @@ class KoshelIncomeActivity : Activity() {
         body.addView(KoshPeriod.bar(this, ui, store, KLife.years(entries), entries.map { it.month }) { show() })
         val byMonth = KIncome.byMonthBySource(entries, win)
         val cur = KIncome.byMonthBySource(entries, listOf(t.take(7)))[t.take(7)]?.values?.sum() ?: 0L
-        card("Дохід") {
-            addView(ui.label("${KoshPeriod.label(period)} · середнє за ${s.months} повних міс", 12.5f, ui.muted))
-            addView(ui.label(Fmt.uah(s.incomeAvg) + " на місяць", 22f, ui.ok, bold = true))
-            if (KoshPeriod.hasNow(period, t)) addView(ui.label("Цей місяць досі: ${Fmt.uah(cur)}", 14f))
-        }
-        val years = KIncome.byYear(entries, null, t)
-        if (years.size >= 2) card("За роками") {
-            years.forEach { y -> addView(ui.label("${y.year}  ${Fmt.uah(y.total)}  ·  ≈ ${Fmt.uah(y.avg)}/міс · ${y.months} міс", 14.5f).apply { setPadding(0, ui.dp(4), 0, ui.dp(4)) }) }
-        }
         val ids = (k.sources.filter { !it.hidden }.map { it.id } + "bank").filter { id -> byMonth.values.any { (it[id] ?: 0) > 0 } }
         val color = ids.mapIndexed { i, id -> id to if (id == "bank") Color.parseColor("#8D99AE") else Color.parseColor(PALETTE[i % PALETTE.size]) }.toMap()
-        val name = { id: String -> if (id == "bank") "Інші доходи (банк)" else k.sources.firstOrNull { it.id == id }?.name ?: id }
+        val name = { id: String -> if (id == "bank") "Без джерела" else k.sources.firstOrNull { it.id == id }?.name ?: id }
+        // The panel: the period's income, per month, this month so far, what accruals still expect, what sits on the FOP account.
+        val periodTotal = byMonth.values.sumOf { it.values.sum() }
+        val nbu = ua.wristhub.core.money.RateBook(KursyStore(this).read()).today(ua.wristhub.core.money.RateSource.NBU, t)
+        val pending = k.sources.filter { ua.wristhub.core.koshel.KIncome.mode(k, it) == ua.wristhub.core.koshel.SourceMode.ACCRUALS }.sumOf { src ->
+            val r = ua.wristhub.core.koshel.KAccruals.realize(k, src.id) { d, kop -> ua.wristhub.core.money.RateBook(KursyStore(this).read()).on(d, ua.wristhub.core.money.RateSource.NBU)?.first?.let { ua.wristhub.core.money.RateBook.cents(kop, it) } }
+            if (src.currency == "USD") nbu?.let { ua.wristhub.core.money.RateBook.kop(r.pending, it) } ?: 0L else r.pending
+        }
+        val fop = k.accounts.filter { it.fop }.sumOf { a -> k.ops.filter { it.accountId == a.id }.let { ops ->
+            if (a.currency == 840) nbu?.let { ua.wristhub.core.money.RateBook.kop(ops.sumOf { it.origAmount ?: 0 }, it) } ?: 0L else ops.sumOf { it.kop } } }
+        card("Панель") {
+            addView(ui.label("${KoshPeriod.label(period)} · ${s.months} повних міс", 12.5f, ui.muted))
+            fun tile(row: LinearLayout, title: String, big: String, color: Int = ui.text) = row.addView(LinearLayout(this@KoshelIncomeActivity).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(0, ui.dp(6), 0, ui.dp(6))
+                addView(ui.label(title, 12.5f, ui.muted)); addView(ui.label(big, 18f, color, bold = true)) }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(LinearLayout(this@KoshelIncomeActivity).apply { orientation = LinearLayout.HORIZONTAL
+                tile(this, "Дохід за період", Fmt.uah(periodTotal), ui.ok); tile(this, "На місяць", Fmt.uah(s.incomeAvg)) })
+            addView(LinearLayout(this@KoshelIncomeActivity).apply { orientation = LinearLayout.HORIZONTAL
+                tile(this, if (KoshPeriod.hasNow(period, t)) "Цей місяць досі" else "Очікується", if (KoshPeriod.hasNow(period, t)) Fmt.uah(cur) else Fmt.uah(pending))
+                tile(this, if (KoshPeriod.hasNow(period, t)) "Очікується (в дорозі)" else "На ФОП", if (KoshPeriod.hasNow(period, t)) Fmt.uah(pending) else Fmt.uah(fop)) })
+            if (KoshPeriod.hasNow(period, t) && k.accounts.any { it.fop }) addView(ui.label("На ФОП: ${Fmt.uah(fop)}", 14f))
+        }
+        // Who it came from in the period: a donut with shares and the actual sums.
+        val bySrc = ids.associateWith { id -> byMonth.values.sumOf { it[id] ?: 0L } }.filterValues { it > 0 }
+        if (bySrc.isNotEmpty()) card("Джерела за період") {
+            val tot = bySrc.values.sum().toFloat()
+            val slices = bySrc.entries.sortedByDescending { it.value }.map { (id, v) -> PieView.Slice(name(id), v / 100f, color.getValue(id)) }
+            addView(LinearLayout(this@KoshelIncomeActivity).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(8), 0, 0)
+                addView(PieView(this@KoshelIncomeActivity).apply { this.slices = slices; center = MoneyFmt.big(tot / 100f) }, LinearLayout.LayoutParams(ui.dp(130), ui.dp(130)).apply { rightMargin = ui.dp(14) })
+                addView(LinearLayout(this@KoshelIncomeActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    bySrc.entries.sortedByDescending { it.value }.forEach { (id, v) -> addView(LinearLayout(this@KoshelIncomeActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(2), 0, ui.dp(2))
+                        addView(android.view.View(this@KoshelIncomeActivity).apply { background = ui.round(color.getValue(id)) }, LinearLayout.LayoutParams(ui.dp(10), ui.dp(10)).apply { rightMargin = ui.dp(6) })
+                        addView(LinearLayout(this@KoshelIncomeActivity).apply { orientation = LinearLayout.VERTICAL
+                            addView(ui.label(name(id), 12.5f).apply { maxLines = 1 }); addView(ui.label("${Fmt.uah(v)} · ${Math.round(v * 100.0 / tot)}%", 12f, ui.muted)) }, LinearLayout.LayoutParams(0, -2, 1f))
+                    }) }
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            })
+        }
         val months = win.filter { byMonth.containsKey(it) }
         if (months.size >= 2) card("По місяцях") {
             addView(MonthBarsView(this@KoshelIncomeActivity).apply {
                 money = true
                 bars = months.map { m -> MonthBarsView.Bar(m, ids.mapNotNull { id -> byMonth[m]?.get(id)?.let { color.getValue(id) to it / 100f } }) }
             }, LinearLayout.LayoutParams(-1, ui.dp(170)))
-            addView(ui.legend(this@KoshelIncomeActivity, ids.map { LegendItem(color.getValue(it), name(it)) }, columns = 1, notes = listOf("₴; дохід джерела — нарахування з виписки")))
+            addView(ui.legend(this@KoshelIncomeActivity, ids.map { LegendItem(color.getValue(it), name(it)) }, columns = 1, notes = listOf("₴; у джерела «за нарахуваннями» дохід — нарахування")))
         }
         val n = entries.filter { it.month in win && it.kind != ua.wristhub.core.koshel.EntryKind.NO_RATE }.map { it.month }.distinct().size.coerceAtLeast(1)
         val totals = ids.associateWith { id -> byMonth.values.sumOf { it[id] ?: 0L } / n }
         val all = totals.values.sum().coerceAtLeast(1)
         card("Джерела · на місяць") {
-            if (k.sources.isEmpty()) addView(ui.label("Джерел ще немає. ⚙ → «Джерела доходу» → «Імпорт виписок…» — нарахування з податками й донатами, а їхні надходження на картки перестануть рахуватися доходом удруге.", 13.5f, ui.muted))
+            if (k.sources.none { it.kind == ua.wristhub.core.koshel.SourceKind.OWN }) addView(ui.label("Своїх джерел ще немає. ⚙ → «Доходи» → «+ джерело»: роботодавець, держава, оренда — з правилами, за якими надходження йдуть до них.", 13.5f, ui.muted))
             ids.sortedByDescending { totals[it] }.forEach { id ->
                 val line = "${name(id)}  ${Fmt.uah(totals.getValue(id))}  ${Math.round(totals.getValue(id) * 100.0 / all)} %"
                 if (id == "bank") addView(ui.label(line, 14.5f).apply { setPadding(0, ui.dp(6), 0, ui.dp(6)) })

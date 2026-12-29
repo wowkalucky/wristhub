@@ -62,6 +62,19 @@ object KoshForms {
         val transfer = CheckBox(a).apply { text = "переказ між своїми (не витрата)"; isChecked = mark.transfer ?: auto; setTextColor(ui.text) }.also { box.addView(it) }
         val capital = CheckBox(a).apply { text = "капітальне (окремо від ціни життя)"; isChecked = mark.capital ?: (linked?.capital ?: false); setTextColor(ui.text) }.also { box.addView(it) }
         val ignore = CheckBox(a).apply { text = "не враховувати"; isChecked = mark.ignored; setTextColor(ui.text) }.also { box.addView(it) }
+        // An inflow's income source: by the sources' rules, or put by hand (beats the rules); «жодне» — plain income.
+        var source = mark.source
+        val srcList = k.sources.filter { !it.hidden && it.kind == ua.wristhub.core.koshel.SourceKind.OWN }
+        val srcB = BuildsForms.wide(ui, box).apply { visibility = if (op.kop > 0 && srcList.isNotEmpty()) View.VISIBLE else View.GONE }
+        fun showSrc() {
+            val auto = ua.wristhub.core.koshel.KIncome.sourceOf(k, op, mark.copy(source = null))?.name
+            srcB.text = "Джерело доходу: " + when (source) { null -> (auto?.let { "$it (за правилом)" } ?: "без джерела"); "" -> "жодне"; else -> srcList.firstOrNull { it.id == source }?.name ?: "—" } + " ▾"
+        }
+        srcB.setOnClickListener {
+            val items = listOf<Pair<String?, String>>(null to "за правилами", "" to "жодне — звичайний дохід") + srcList.map { it.id to it.name }
+            dlg(a).setTitle("Джерело доходу").setItems(items.map { it.second }.toTypedArray()) { _, i -> source = items[i].first; showSrc() }.showStyled()
+        }
+        showSrc()
         // Transit: money that only passed through — the inflow is marked, the outflows that paid it on point to it.
         val transit = CheckBox(a).apply { text = "транзит — пройшли через мене (не дохід)"; isChecked = mark.transit; setTextColor(ui.text); visibility = if (op.kop > 0) View.VISIBLE else View.GONE }.also { box.addView(it) }
         var transitFor = mark.transitFor
@@ -123,7 +136,8 @@ object KoshForms {
                         capital = if (capital.isChecked || mark.capital != null || linked?.capital == true) capital.isChecked else null,
                         // Unchanged — an automatic mark stays automatic; changed — it is the owner's word now.
                         capitalRef = mark.capitalRef?.takeIf { capital.isChecked == (mark.capital ?: false) },
-                        ignored = ignore.isChecked, pocket = pocket, transit = op.kop > 0 && transit.isChecked, transitFor = if (op.kop < 0) transitFor else null)
+                        ignored = ignore.isChecked, pocket = pocket, transit = op.kop > 0 && transit.isChecked, transitFor = if (op.kop < 0) transitFor else null,
+                        source = if (op.kop > 0) source else null)
                     newPocket?.takeIf { np -> pocket == np.id && x.assets.none { it.id == np.id } }?.let { np -> x = x.copy(assets = x.assets + np) }
                     x.copy(marks = x.marks.filter { it.opId != op.id } + m,
                         splits = x.splits.filter { it.opId != op.id } + listOfNotNull(ua.wristhub.core.koshel.Split(op.id, parts).takeIf { parts.isNotEmpty() }))
@@ -183,11 +197,27 @@ object KoshForms {
         var cat = m?.category ?: "food.groceries"
         var date = m?.date ?: KoshelStore.today().toString()
         val kindB = BuildsForms.wide(ui, box); val catB = BuildsForms.wide(ui, box); val dateB = BuildsForms.wide(ui, box)
+        // Income comes from a source: cash (into a pocket), in kind (valued), or one of the owner's.
+        val k0 = ua.wristhub.core.koshel.KIncome.ensureBuiltins(store.load())
+        val sources = k0.sources.filter { !it.hidden }
+        var sourceId = m?.sourceId
+        var pocket = m?.pocket
+        val srcB = BuildsForms.wide(ui, box); val pocketB = BuildsForms.wide(ui, box)
         val capital = CheckBox(a).apply { text = "капітальне"; isChecked = m?.capital == true; setTextColor(ui.text) }.also { box.addView(it) }
         val note = field(a, box, "Примітка", m?.note)
         fun show() {
             kindB.text = if (income) "Надходження (дохід)" else "Витрата"
             catB.text = "Категорія: " + catName(cat); dateB.text = "Дата: " + Fmt.dmy(date)
+            srcB.visibility = if (income) View.VISIBLE else View.GONE
+            srcB.text = "Джерело: " + (sources.firstOrNull { it.id == sourceId }?.name ?: "—") + " ▾"
+            val cash = sources.firstOrNull { it.id == sourceId }?.kind == ua.wristhub.core.koshel.SourceKind.CASH
+            pocketB.visibility = if (income && cash) View.VISIBLE else View.GONE
+            pocketB.text = "У кишеню: " + (k0.assets.firstOrNull { it.id == pocket }?.name ?: "—") + " ▾"
+        }
+        srcB.setOnClickListener { dlg(a).setTitle("Джерело доходу").setItems((listOf("—") + sources.map { it.name }).toTypedArray()) { _, i -> sourceId = if (i == 0) null else sources[i - 1].id; show() }.showStyled() }
+        pocketB.setOnClickListener {
+            val ps = k0.assets.filter { !it.hidden && it.kind == ua.wristhub.core.koshel.AssetKind.CASH }
+            dlg(a).setTitle("Готівкова кишеня").setItems((listOf("—") + ps.map { "${it.name} (${if (it.currency == "USD") "$" else "₴"})" }).toTypedArray()) { _, i -> pocket = if (i == 0) null else ps[i - 1].id; show() }.showStyled()
         }
         kindB.setOnClickListener { income = !income; if (income && !cat.startsWith("income.")) cat = "income.other"; if (!income && cat.startsWith("income.")) cat = "other.other"; show() }
         catB.setOnClickListener { pickCategory(a) { c -> cat = c; show() } }
@@ -202,8 +232,45 @@ object KoshForms {
         val d = b.showStyled().let { if (m == null) it.keyboard(sum) else it }
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val k = MoneyInput.money(sum.text.toString()) ?: run { sum.error = "сума"; return@setOnClickListener }
-            val rec = Manual(m?.id ?: id(), date, if (income) k else -k, cat, note.text.toString().trim(), capital.isChecked)
-            store.update { it.copy(manual = it.manual.filter { x -> x.id != rec.id } + rec) }
+            val rec = Manual(m?.id ?: id(), date, if (income) k else -k, cat, note.text.toString().trim(), capital.isChecked,
+                sourceId = sourceId.takeIf { income }, pocket = pocket.takeIf { income && sources.firstOrNull { s -> s.id == sourceId }?.kind == ua.wristhub.core.koshel.SourceKind.CASH })
+            store.update { ua.wristhub.core.koshel.KIncome.ensureBuiltins(it).let { x -> x.copy(manual = x.manual.filter { y -> y.id != rec.id } + rec) } }
+            d.dismiss(); done()
+        }
+    }
+
+    /**
+     * An accrual of an accrual source — planned income like an expense deal: the month, gross, what is withheld at once
+     * (tax, donations) and notes of the accrual (hours, rate…). Inflows the source's rules take then realize it.
+     */
+    fun accrual(a: Activity, ui: Ui, store: KoshelStore, sourceId: String?, done: () -> Unit) {
+        val k = store.load()
+        val srcs = k.sources.filter { it.kind == ua.wristhub.core.koshel.SourceKind.OWN && !it.hidden }
+        if (srcs.isEmpty()) { android.widget.Toast.makeText(a, "Спершу «+ джерело»", android.widget.Toast.LENGTH_LONG).show(); return }
+        var src = srcs.firstOrNull { it.id == sourceId } ?: srcs.firstOrNull { ua.wristhub.core.koshel.KIncome.mode(k, it) == ua.wristhub.core.koshel.SourceMode.ACCRUALS } ?: srcs.first()
+        var date = KoshelStore.today().toString()
+        val box = box(a, ui)
+        val srcB = BuildsForms.wide(ui, box); val dateB = BuildsForms.wide(ui, box)
+        val gross = field(a, box, "Брутто", null, money).apply { textSize = 22f }
+        val tax = field(a, box, "Утримано податків (необов'язково)", null, money)
+        val army = field(a, box, "Донати армії з нарахування (необов'язково)", null, money)
+        val hours = field(a, box, "Години (необов'язково)", null, money)
+        val rate = field(a, box, "Ставка за годину (необов'язково)", null, money)
+        val note = field(a, box, "Примітка", null)
+        fun show() { srcB.text = "Джерело: ${src.name} (${src.currency}) ▾"; dateB.text = "Дата нарахування: " + Fmt.dmy(date) }
+        srcB.setOnClickListener { dlg(a).setTitle("Джерело").setItems(srcs.map { it.name }.toTypedArray()) { _, i -> src = srcs[i]; show() }.showStyled() }
+        dateB.setOnClickListener { val x = LocalDate.parse(date); android.app.DatePickerDialog(a, { _, y, mo, d -> date = LocalDate.of(y, mo + 1, d).toString(); show() }, x.year, x.monthValue - 1, x.dayOfMonth).show() }
+        show()
+        val d = dlg(a).setTitle("Нарахування").setView(android.widget.ScrollView(a).apply { addView(box) })
+            .setPositiveButton("Зберегти", null).setNegativeButton("Скасувати", null).showStyled().keyboard(gross)
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val g = MoneyInput.money(gross.text.toString()) ?: run { gross.error = "брутто"; return@setOnClickListener }
+            val lines = listOfNotNull(MoneyInput.money(tax.text.toString())?.takeIf { it > 0 }?.let { ua.wristhub.core.koshel.StatementLine(ua.wristhub.core.koshel.LineKind.TAX, "податки", it) },
+                MoneyInput.money(army.text.toString())?.takeIf { it > 0 }?.let { ua.wristhub.core.koshel.StatementLine(ua.wristhub.core.koshel.LineKind.ARMY, "донати", it) })
+            val details = listOfNotNull(hours.text.toString().replace(',', '.').toDoubleOrNull()?.let { ua.wristhub.core.koshel.Detail("hours", "Години", it, "год") },
+                rate.text.toString().replace(',', '.').toDoubleOrNull()?.let { ua.wristhub.core.koshel.Detail("rate", "Ставка", it, src.currency) })
+            val st = ua.wristhub.core.koshel.Statement(id(), src.id, date, date.take(7), src.currency, g, lines, details, note.text.toString().trim())
+            store.update { it.copy(statements = (it.statements + st).sortedBy { s -> s.date }) }
             d.dismiss(); done()
         }
     }
