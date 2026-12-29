@@ -58,7 +58,9 @@ enum class PlanKind { MONTHLY, EVERY_N, ONCE }
 data class Account(val id: String, val bank: Bank, val name: String, val currency: Int = 980, val own: Boolean = true,
                    val mask: String? = null, val sync: Boolean = true, val syncedTo: Long? = null,
                    /** Monobank: balance and credit limit in the account's minor units, when fetched ([balanceAt], epoch s); [reserve] — counts in reserves. */
-                   val balance: Long? = null, val creditLimit: Long? = null, val balanceAt: Long? = null, val reserve: Boolean = true)
+                   val balance: Long? = null, val creditLimit: Long? = null, val balanceAt: Long? = null, val reserve: Boolean = true,
+                   /** A FOP (business) account: income comes in, taxes go out, the rest moves to own cards. */
+                   val fop: Boolean = false)
 
 /** A Monobank jar: its balance (minor units of [currency]) as of [at]; [reserve] — counts in reserves. */
 @Serializable

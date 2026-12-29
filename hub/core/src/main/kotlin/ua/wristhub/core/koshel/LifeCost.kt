@@ -50,7 +50,8 @@ object KLife {
             // The owner's mark is last: a jar top-up taken as own can still be said not to be.
             val transfer = mark?.transfer ?: (op.id in transfers || cat.startsWith("transfer.own"))
             // Money of an income source reaching a card: its income is the statement, this is only the way it came.
-            val payer = if (op.kop > 0 && mark?.transfer == null && mark?.category == null) KIncome.payer(k, op) else null
+            // Not when it is one's own money moving (from the FOP account to a card): that is no second payout.
+            val payer = if (op.kop > 0 && !transfer && mark?.transfer == null && mark?.category == null) KIncome.payer(k, op) else null
             val pocket = op.kop < 0 && mark?.pocket != null
             // Money that only passed through, and what paid it on: out of income and spending, still visible.
             val transit = (op.kop > 0 && mark?.transit == true) || (op.kop < 0 && mark?.transitFor?.let { marks[it]?.transit == true && it in opIds } == true)
