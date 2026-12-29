@@ -138,7 +138,9 @@ object KIncome {
     fun source(k: Koshel, entries: List<Entry>, sourceId: String, months: List<String>): SourceStats {
         val mine = entries.filter { it.sourceId == sourceId && it.month in months && !it.ignored }
         val st = mine.filter { it.id.startsWith("st:") && it.kind != EntryKind.NO_RATE }
-        val gross = st.filter { it.category == "income.source" }.groupBy { it.month }.mapValues { (_, l) -> l.sumOf { it.kop } }
+        // Receipts sources: their income is the inflows; accrual sources: their statements.
+        val receipts = k.sources.firstOrNull { it.id == sourceId }?.let { KIncome.mode(k, it) == SourceMode.RECEIPTS } == true
+        val gross = (if (receipts) mine.filter { KLife.isIncome(it) } else st.filter { it.category == "income.source" }).groupBy { it.month }.mapValues { (_, l) -> l.sumOf { it.kop } }
         val ded = st.filter { it.kind == EntryKind.NORMAL && it.kop < 0 }.groupBy {
             when (it.category) { "tax.all" -> LineKind.TAX; "army.help" -> LineKind.ARMY; "good.deeds" -> LineKind.GOOD; else -> LineKind.OTHER_DEDUCTION }
         }.mapValues { (_, l) -> -l.sumOf { it.kop } }

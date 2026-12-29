@@ -28,7 +28,7 @@ data class Wealth(val liquid: List<WealthLine>, val illiquid: List<WealthLine>) 
 
 object KWealth {
     /** 2 — debts of «Колеса» subtracted, switched-off sources left out (0.26). */
-    const val BASIS = 2
+    const val BASIS = 3
     const val HAND_STALE_DAYS = 90L
     const val ESTIMATE_STALE_DAYS = 182L
 
@@ -50,11 +50,14 @@ object KWealth {
         }
         // A FOP account (from its business statements): its balance is the sum of its operations, in its own currency.
         k.accounts.filter { it.fop && it.own }.forEach { a ->
-            val mine = k.ops.filter { it.accountId == a.id }
-            val native = if (a.currency == 840) mine.sumOf { it.origAmount ?: 0 } else mine.sumOf { it.kop }
+            // The statement's closing balance and what moved after its day; without one — not counted (a partial history).
+            val mine = k.ops.filter { it.accountId == a.id && (a.balanceDate == null || it.date > a.balanceDate) }
+            val moved = if (a.currency == 840) mine.sumOf { it.origAmount ?: 0 } else mine.sumOf { it.kop }
+            val native = (a.balance ?: 0) + moved
             val kop = if (a.currency == 840) usdKop(native) else native
-            liquid += WealthLine("fop:${a.id}", a.name, "fop", kop, money(native, if (a.currency == 840) "USD" else "UAH"), mine.maxOfOrNull { it.date }, false,
-                kop != null, true, if (kop == null) "без курсу" else "", a.reserve, native.takeIf { a.currency == 840 })
+            val known = a.balance != null
+            liquid += WealthLine("fop:${a.id}", a.name, "fop", kop, money(native, if (a.currency == 840) "USD" else "UAH"), a.balanceDate ?: mine.maxOfOrNull { it.date }, false,
+                kop != null && known, true, if (!known) "залишку немає — імпортуй заключну виписку" else if (kop == null) "без курсу" else "за випискою", a.reserve, native.takeIf { a.currency == 840 })
         }
         k.jars.forEach { j ->
             val kop = when (j.currency) { 980 -> j.balance; 840 -> usdKop(j.balance); else -> null }

@@ -12,6 +12,8 @@ object KTransfers {
         Regex("^(з|на) (чорн|біл|залізн|платинов|жовт|фоп)\\p{L}* картк"))
     private val SENDER = Regex("фоп|\\bfop\\b|^від:|^зарплата")
     private val CASH = setOf(6010, 6011)
+    private val FOP_WORD = Regex("фоп|\\bfop\\b")
+    private val TAXISH = Regex("^\\*;1\\d\\d;|податок|єсв|єдиний внесок")
     private val FOP_OWN = Regex("продаж usd|продаж валют|купівл[яі] валют|від продажу|обмін валют|поповнення карт|пополнение карт|переказ власних")
 
     fun ids(k: Koshel): Set<String> {
@@ -26,8 +28,12 @@ object KTransfers {
         val incoming = ops.filter { it.kop > 0 }.groupBy { it.kop }
         for (a in ops) {
             if (a.id in used || a.kop >= 0) continue
+            // The FOP account pairs only its moves to a card that names the FOP (never a client's payment into it, never a tax out).
+            val fromFop = a.accountId in fop
+            if (fromFop && TAXISH.containsMatchIn(a.description.lowercase())) continue
             val b = incoming[-a.kop]?.filter { b -> b.id !in used && b.accountId != a.accountId && Math.abs(b.time - a.time) <= DAY &&
-                (a.accountId in fop || !SENDER.containsMatchIn(b.description.lowercase())) &&
+                (b.accountId !in fop || a.accountId in fop) &&
+                (if (fromFop) SENDER.containsMatchIn(b.description.lowercase()) || (b.counterIban != null && b.counterIban in k.settings.myIbans) else !SENDER.containsMatchIn(b.description.lowercase())) &&
                 (own.isEmpty() || (a.accountId in own && b.accountId in own)) }?.minByOrNull { Math.abs(it.time - a.time) }
             if (b != null) { used += a.id; used += b.id; out += a.id; out += b.id }
         }
@@ -36,6 +42,12 @@ object KTransfers {
         val ownCats = setOf("переказ на свою картку", "зарахування зі своєї картки", "заощадження")
         // Cash taken out of a dollar (or any foreign) card is the owner's cash savings, not spending.
         val foreign = k.accounts.filter { it.currency != 980 }.map { it.id }.toSet()
+        // With one's own FOP account: a card inflow from «<own name> ФОП» is one's own money even when no outflow pairs it.
+        val surnames = k.settings.myNames.mapNotNull { it.trim().split(' ').firstOrNull()?.lowercase()?.takeIf { s -> s.length >= 3 } }
+        if (fop.isNotEmpty() && surnames.isNotEmpty()) for (o in ops) {
+            val d = (o.description + " " + (o.counter ?: "")).lowercase()
+            if (o.kop > 0 && o.accountId !in fop && FOP_WORD.containsMatchIn(d) && surnames.any { it in d }) out += o.id
+        }
         for (o in ops) {
             // Inside the FOP account: currency sold or bought, money sent to one's own cards.
             if (o.accountId in fop && FOP_OWN.containsMatchIn((o.description + " " + (o.counter ?: "")).lowercase())) out += o.id

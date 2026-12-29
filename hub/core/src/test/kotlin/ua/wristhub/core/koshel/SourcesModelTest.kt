@@ -60,4 +60,22 @@ class SourcesModelTest {
         assertEquals(listOf("rg"), k2.sources.map { it.id }); assertEquals("rg", k2.statements.single().sourceId); assertEquals(1, sum.added)
         assertTrue("Тест-платник" in k2.sources.single().payers)
     }
+
+    @Test fun aReceiptsSourcesAccrualsAreNotIncomeToo() {
+        val k = Koshel(sources = listOf(rg.copy(mode = SourceMode.RECEIPTS)), statements = listOf(st))
+        assertTrue(KLife.entries(k, emptyList(), today).none { KLife.isIncome(it) })
+    }
+
+    @Test fun rulesDoNotBeatTheOwnersSpendingCategory() {
+        val o = op("o", "2026-12-03", 3_000_00, "Повернення Тест-Зарплата")
+        val k = Koshel(ops = listOf(o), sources = listOf(rg), statements = listOf(st), marks = listOf(OpMark("o", category = "food.groceries")))
+        val e = KLife.entries(k, emptyList(), today).single { it.id == "o" }
+        assertEquals(EntryKind.REDUCTION, e.kind); assertNull(e.sourceId)
+    }
+
+    @Test fun aReceiptsSourcePageShowsItsReceipts() {
+        val state = IncomeSource("st", "Держава", "UAH", payers = listOf("Цільове зарахування"), mode = SourceMode.RECEIPTS)
+        val k = Koshel(ops = listOf(op("o", "2026-11-03", 860_00, "Цільове зарахування")), sources = listOf(state))
+        assertEquals(mapOf("2026-11" to 860_00L), KIncome.source(k, KLife.entries(k, emptyList(), today), "st", listOf("2026-11")).grossByMonth)
+    }
 }

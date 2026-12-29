@@ -25,21 +25,25 @@ object Xls {
     // --- OLE2 compound file ---
 
     private fun workbook(b: ByteArray): ByteArray {
+        require(b.size >= 512) { "не файл Excel (.xls)" }
         val h = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
         require(h.getLong(0) == -0x1ee54e5e1fee3030L) { "не файл Excel (.xls)" }
         val sectorSize = 1 shl h.getShort(30).toInt()
+        require(sectorSize == 512 || sectorSize == 4096) { "пошкоджений файл Excel" }
+        val sectors = b.size / sectorSize
         val miniSize = 1 shl h.getShort(32).toInt()
         val firstDir = h.getInt(48); val cutoff = h.getInt(56)
         val firstMiniFat = h.getInt(60); var difatNext = h.getInt(68); val difatCount = h.getInt(72)
         fun offset(s: Int) = (s + 1) * sectorSize
         val fatSectors = ArrayList<Int>()
         for (i in 0 until 109) h.getInt(76 + i * 4).takeIf { it >= 0 }?.let { fatSectors += it }
-        repeat(difatCount) {
+        repeat(minOf(difatCount, sectors)) {
             if (difatNext < 0) return@repeat
             val o = offset(difatNext)
             for (i in 0 until sectorSize / 4 - 1) h.getInt(o + i * 4).takeIf { it >= 0 }?.let { fatSectors += it }
             difatNext = h.getInt(o + sectorSize - 4)
         }
+        require(fatSectors.size <= sectors && fatSectors.all { (it + 1) * sectorSize < b.size }) { "пошкоджений файл Excel" }
         val fat = IntArray(fatSectors.size * sectorSize / 4)
         fatSectors.forEachIndexed { i, s -> for (j in 0 until sectorSize / 4) fat[i * sectorSize / 4 + j] = h.getInt(offset(s) + j * 4) }
         fun chain(start: Int): List<Int> {
@@ -123,6 +127,7 @@ object Xls {
         while (j < recs.size && recs[j].type == 0x003C) { parts += recs[j].data; j++ }
         val r = Parts(parts)
         r.i32(); val unique = r.i32()
+        require(unique in 0..(parts.sumOf { it.size } / 3)) { "пошкоджений файл Excel" }
         return List(unique) { r.string() }
     }
 

@@ -48,7 +48,12 @@ object PrivatBizParse {
             ops += BankOp("pb:$ref", "fop:$iban", time, day.toString(), kop, 980, if (cur == 980) null else minor, if (cur == 980) null else cur, desc,
                 text(at(cName)).ifEmpty { null }, text(at(cAcc)).ifEmpty { null }, null, false, Bank.PRIVAT)
         }
-        val acc = Account("fop:$iban", Bank.PRIVAT, "ФОП ••${iban.takeLast(4)}" + if (currency == 840) " USD" else "", currency, own = true, sync = false, fop = true)
+        // The closing balance and the period's last day from the title lines: the account's balance on that day.
+        val title = rows.take(h).flatten().map { text(it) }
+        val closing = title.firstOrNull { it.startsWith("Вихідний залишок") }?.substringAfter(':')?.let { num(it.replace(Regex("[^0-9,.\\-]"), "")) }?.let { (it * 100).roundToLong() }
+        val end = title.firstNotNullOfOrNull { Regex("по (\\d\\d\\.\\d\\d\\.\\d{4})").find(it)?.groupValues?.get(1) }?.let { runCatching { LocalDate.parse(it, DATE).toString() }.getOrNull() }
+        val acc = Account("fop:$iban", Bank.PRIVAT, "ФОП ••${iban.takeLast(4)}" + if (currency == 840) " USD" else "", currency, own = true, sync = false, fop = true,
+            balance = closing, balanceDate = end)
         return PrivatParse.Result(ops, if (ops.isEmpty()) emptyList() else listOf(acc), errors)
     }
 }

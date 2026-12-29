@@ -18,4 +18,10 @@ class XlsTest {
         val rows = Xls.rows(bytes("fop-uah.xls"))
         assertEquals("Призначення платежу", rows[12][5]); assertEquals(-2500.25, rows[15][3]); assertEquals("*;101;1234567890;Єдиний податок", rows[15][5])
     }
+
+    @Test fun aBrokenFileIsAnErrorNotACrash() {
+        val b = bytes("fop-usd.xls").copyOf(); for (i in 76 until 512) b[i] = 0x7F
+        kotlin.test.assertFailsWith<IllegalArgumentException> { Xls.rows(b) }
+        kotlin.test.assertFailsWith<IllegalArgumentException> { Xls.rows(ByteArray(100)) }
+    }
 }

@@ -90,8 +90,8 @@ class KoshelSettingsActivity : Activity() {
                 addView(ui.pill("+ нарахування", false, 13.5f) { KoshForms.accrual(this@KoshelSettingsActivity, ui, store, null) { show() } }, LinearLayout.LayoutParams(0, -2, 1f))
             })
             addView(ui.pill("Імпорт нарахувань у джерело…", false, 13.5f) {
-                val own = k.sources.filter { it.kind == ua.wristhub.core.koshel.SourceKind.OWN }
-                if (own.isEmpty()) { android.widget.Toast.makeText(this@KoshelSettingsActivity, "Спершу «+ джерело»", android.widget.Toast.LENGTH_LONG).show(); return@pill }
+                val own = k.sources.filter { it.kind == ua.wristhub.core.koshel.SourceKind.OWN && ua.wristhub.core.koshel.KIncome.mode(k, it) == ua.wristhub.core.koshel.SourceMode.ACCRUALS }
+                if (own.isEmpty()) { android.widget.Toast.makeText(this@KoshelSettingsActivity, "Немає джерела «за нарахуваннями» — «+ джерело»", android.widget.Toast.LENGTH_LONG).show(); return@pill }
                 AlertDialog.Builder(this@KoshelSettingsActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("У яке джерело").setItems(own.map { it.name }.toTypedArray()) { _, i ->
                     importTarget = own[i].id
                     startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
@@ -181,7 +181,7 @@ class KoshelSettingsActivity : Activity() {
                     val r = sum!!
                     "$file → ${store.load().sources.firstOrNull { it.id == target }?.name ?: ""}: нових ${r.added}, замінено ${r.replaced}" +
                         r.warnings.joinToString("") { "\n   · $it" }
-                } catch (e: Exception) { "$file: не вдалося прочитати (${e.message ?: e.javaClass.simpleName})" }
+                } catch (e: Throwable) { "$file: не вдалося прочитати (${e.message ?: e.javaClass.simpleName})" }
             }
             runOnUiThread {
                 if (isDestroyed) return@runOnUiThread
@@ -216,7 +216,10 @@ class KoshelSettingsActivity : Activity() {
                         .setItems(cs) { _, i -> upd { it.copy(currency = cs[i]) } }.showStyled() }
                 2 -> list("Платники (через кому): слова з опису надходження", src.payers) { v -> upd { it.copy(payers = v) } }
                 3 -> upd { it.copy(hidden = !it.hidden) }
-                5 -> if (!builtIn) upd { it.copy(mode = if (mode == ua.wristhub.core.koshel.SourceMode.ACCRUALS) ua.wristhub.core.koshel.SourceMode.RECEIPTS else ua.wristhub.core.koshel.SourceMode.ACCRUALS) }
+                5 -> if (!builtIn) {
+                    if (mode == ua.wristhub.core.koshel.SourceMode.ACCRUALS && k0.statements.any { it.sourceId == id })
+                        android.widget.Toast.makeText(this, "Нарахування цього джерела більше не рахуватимуться доходом — дохід дадуть надходження", android.widget.Toast.LENGTH_LONG).show()
+                    upd { it.copy(mode = if (mode == ua.wristhub.core.koshel.SourceMode.ACCRUALS) ua.wristhub.core.koshel.SourceMode.RECEIPTS else ua.wristhub.core.koshel.SourceMode.ACCRUALS) } }
                 6 -> list("IBAN рахунків, з яких приходить (через кому)", src.ibans) { v -> upd { it.copy(ibans = v) } }
                 4 -> if (!builtIn) AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setMessage("Видалити «${src.name}» і всі його нарахування? Операції банку лишаться.")
                     .setPositiveButton("Видалити") { _, _ -> store.update { k -> k.copy(sources = k.sources.filter { it.id != id }, statements = k.statements.filter { it.sourceId != id }) }; show() }
@@ -235,11 +238,13 @@ class KoshelSettingsActivity : Activity() {
                 if (r.ops.isEmpty()) "Не знайшов операцій у файлі — це виписка з Приват24 (картки — .xlsx, рахунок ФОП — .xls)?"
                 else {
                     val before = store.load().ops.size
-                    store.update { k -> KMerge.ops(k.copy(accounts = k.accounts + r.accounts.filter { a -> k.accounts.none { it.id == a.id } }), r.ops) }
+                    // A FOP account takes the closing balance of the newest statement.
+                    store.update { k -> KMerge.ops(k.copy(accounts = k.accounts.map { a -> r.accounts.firstOrNull { it.id == a.id && it.balanceDate != null && (a.balanceDate == null || it.balanceDate!! > a.balanceDate!!) }
+                        ?.let { n -> a.copy(balance = n.balance, balanceDate = n.balanceDate) } ?: a } + r.accounts.filter { a -> k.accounts.none { it.id == a.id } }), r.ops) }
                     val added = store.load().ops.size - before
                     "Імпортовано: нових $added з ${r.ops.size}" + if (r.errors > 0) " · не прочитано рядків: ${r.errors}" else ""
                 }
-            } catch (e: Exception) { "Не вдалося прочитати файл: ${e.message ?: e.javaClass.simpleName}" }
+            } catch (e: Throwable) { "Не вдалося прочитати файл: ${e.message ?: e.javaClass.simpleName}" }
             runOnUiThread { if (!isDestroyed) { android.widget.Toast.makeText(this, msg, android.widget.Toast.LENGTH_LONG).show(); show() } }
         }.start()
     }

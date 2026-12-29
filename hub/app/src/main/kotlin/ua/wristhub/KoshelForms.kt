@@ -216,7 +216,8 @@ object KoshForms {
         }
         srcB.setOnClickListener { dlg(a).setTitle("Джерело доходу").setItems((listOf("—") + sources.map { it.name }).toTypedArray()) { _, i -> sourceId = if (i == 0) null else sources[i - 1].id; show() }.showStyled() }
         pocketB.setOnClickListener {
-            val ps = k0.assets.filter { !it.hidden && it.kind == ua.wristhub.core.koshel.AssetKind.CASH }
+            // Hryvnia pockets: a hand income is typed in hryvnias.
+            val ps = k0.assets.filter { !it.hidden && it.kind == ua.wristhub.core.koshel.AssetKind.CASH && it.currency == "UAH" }
             dlg(a).setTitle("Готівкова кишеня").setItems((listOf("—") + ps.map { "${it.name} (${if (it.currency == "USD") "$" else "₴"})" }).toTypedArray()) { _, i -> pocket = if (i == 0) null else ps[i - 1].id; show() }.showStyled()
         }
         kindB.setOnClickListener { income = !income; if (income && !cat.startsWith("income.")) cat = "income.other"; if (!income && cat.startsWith("income.")) cat = "other.other"; show() }
@@ -245,9 +246,10 @@ object KoshForms {
      */
     fun accrual(a: Activity, ui: Ui, store: KoshelStore, sourceId: String?, done: () -> Unit) {
         val k = store.load()
-        val srcs = k.sources.filter { it.kind == ua.wristhub.core.koshel.SourceKind.OWN && !it.hidden }
-        if (srcs.isEmpty()) { android.widget.Toast.makeText(a, "Спершу «+ джерело»", android.widget.Toast.LENGTH_LONG).show(); return }
-        var src = srcs.firstOrNull { it.id == sourceId } ?: srcs.firstOrNull { ua.wristhub.core.koshel.KIncome.mode(k, it) == ua.wristhub.core.koshel.SourceMode.ACCRUALS } ?: srcs.first()
+        // Only sources counted by accruals: a receipts source's income is its inflows, an accrual there would count twice.
+        val srcs = k.sources.filter { it.kind == ua.wristhub.core.koshel.SourceKind.OWN && !it.hidden && ua.wristhub.core.koshel.KIncome.mode(k, it) == ua.wristhub.core.koshel.SourceMode.ACCRUALS }
+        if (srcs.isEmpty()) { android.widget.Toast.makeText(a, "Немає джерела «за нарахуваннями» — ⚙ → «Доходи» → «+ джерело»", android.widget.Toast.LENGTH_LONG).show(); return }
+        var src = srcs.firstOrNull { it.id == sourceId } ?: srcs.first()
         var date = KoshelStore.today().toString()
         val box = box(a, ui)
         val srcB = BuildsForms.wide(ui, box); val dateB = BuildsForms.wide(ui, box)

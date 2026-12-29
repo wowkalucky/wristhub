@@ -32,4 +32,23 @@ class FopTest {
     @Test fun taxPaidFromTheFopIsSpending() {
         val t = en.getValue("pb:R5"); assertEquals("tax.all", t.category); assertTrue(!t.transfer)
     }
+
+    @Test fun aClientsPaymentNeverPairsWithAnEqualCardSpending() {
+        val pay = usd.ops.first { it.id == "pb:R1" }
+        val spend = BankOp("sp", "c", pay.time + 3600, pay.date, -pay.kop, description = "Тест-Будівельник", source = Bank.PRIVAT)
+        val k2 = k.copy(ops = k.ops + spend)
+        assertTrue(!KLife.entries(k2, emptyList(), today).single { it.id == "sp" }.transfer)
+    }
+
+    @Test fun aCardInflowNamingTheOwnFopIsOwnEvenWithoutAPair() {
+        val late = BankOp("late", "c", 0, "2026-12-20", 1_234_00, description = "Зарахування, Тест Т.Т. ФОП", source = Bank.PRIVAT)
+        val k2 = k.copy(ops = k.ops + late, settings = k.settings.copy(myNames = listOf("Тест Тест")))
+        val e = KLife.entries(k2, emptyList(), today).single { it.id == "late" }
+        assertTrue(e.transfer); assertEquals(EntryKind.NORMAL, e.kind)
+    }
+
+    @Test fun theStatementsClosingBalanceIsTheAccounts() {
+        val a = PrivatBizParse.ops(Xls.rows(javaClass.getResource("/fop-uah.xls")!!.readBytes())).accounts.single()
+        assertEquals(0L, a.balance); assertEquals("2026-12-31", a.balanceDate)
+    }
 }

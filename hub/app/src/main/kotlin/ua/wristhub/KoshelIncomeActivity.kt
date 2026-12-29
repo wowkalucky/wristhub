@@ -49,13 +49,14 @@ class KoshelIncomeActivity : Activity() {
         val name = { id: String -> if (id == "bank") "Без джерела" else k.sources.firstOrNull { it.id == id }?.name ?: id }
         // The panel: the period's income, per month, this month so far, what accruals still expect, what sits on the FOP account.
         val periodTotal = byMonth.values.sumOf { it.values.sum() }
-        val nbu = ua.wristhub.core.money.RateBook(KursyStore(this).read()).today(ua.wristhub.core.money.RateSource.NBU, t)
+        val book = ua.wristhub.core.money.RateBook(KursyStore(this).read())
+        val nbu = book.today(ua.wristhub.core.money.RateSource.NBU, t)
         val pending = k.sources.filter { ua.wristhub.core.koshel.KIncome.mode(k, it) == ua.wristhub.core.koshel.SourceMode.ACCRUALS }.sumOf { src ->
-            val r = ua.wristhub.core.koshel.KAccruals.realize(k, src.id) { d, kop -> ua.wristhub.core.money.RateBook(KursyStore(this).read()).on(d, ua.wristhub.core.money.RateSource.NBU)?.first?.let { ua.wristhub.core.money.RateBook.cents(kop, it) } }
+            val r = ua.wristhub.core.koshel.KAccruals.realize(k, src.id) { d, kop -> book.on(d, ua.wristhub.core.money.RateSource.NBU)?.first?.let { ua.wristhub.core.money.RateBook.cents(kop, it) } }
             if (src.currency == "USD") nbu?.let { ua.wristhub.core.money.RateBook.kop(r.pending, it) } ?: 0L else r.pending
         }
-        val fop = k.accounts.filter { it.fop }.sumOf { a -> k.ops.filter { it.accountId == a.id }.let { ops ->
-            if (a.currency == 840) nbu?.let { ua.wristhub.core.money.RateBook.kop(ops.sumOf { it.origAmount ?: 0 }, it) } ?: 0L else ops.sumOf { it.kop } } }
+        // The FOP accounts as «Статки» value them (the statement's closing balance and what moved since).
+        val fop = store.wealth(k).liquid.filter { it.app == "fop" && it.counted }.sumOf { it.kop ?: 0 }
         card("Панель") {
             addView(ui.label("${KoshPeriod.label(period)} · ${s.months} повних міс", 12.5f, ui.muted))
             fun tile(row: LinearLayout, title: String, big: String, color: Int = ui.text) = row.addView(LinearLayout(this@KoshelIncomeActivity).apply {
