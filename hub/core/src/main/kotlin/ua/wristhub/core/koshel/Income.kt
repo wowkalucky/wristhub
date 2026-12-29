@@ -116,10 +116,24 @@ object KIncome {
         return k.copy(sources = sources, statements = statements.sortedBy { it.date }) to ImportSummary(added, replaced, existing == null, f.warnings)
     }
 
+    /** Statements of a file go into the chosen existing source (channels never make sources); its payer words join the rules. */
+    fun mergeInto(k: Koshel, f: ImportFile, sourceId: String): Pair<Koshel, ImportSummary> {
+        val src = k.sources.firstOrNull { it.id == sourceId } ?: return k to ImportSummary(0, 0, false, listOf("джерела немає"))
+        val withPayers = src.copy(payers = src.payers + f.payers.filter { p -> src.payers.none { it.equals(p, ignoreCase = true) } })
+        var added = 0; var replaced = 0
+        val statements = k.statements.toMutableList()
+        for (s in f.statements.map { it.copy(sourceId = src.id) }) {
+            val i = statements.indexOfFirst { it.sourceId == s.sourceId && it.id == s.id }
+            if (i >= 0) { statements[i] = s; replaced++ } else { statements += s; added++ }
+        }
+        return k.copy(sources = k.sources.map { if (it.id == src.id) withPayers else it }, statements = statements.sortedBy { it.date }) to
+            ImportSummary(added, replaced, false, f.warnings + listOfNotNull("валюта файлу ${f.currency}, джерела ${src.currency}".takeIf { f.currency != src.currency }))
+    }
+
     /** month → source id («bank» for income not from a source) → kopiyky. */
     fun byMonthBySource(entries: List<Entry>, months: List<String>): Map<String, Map<String, Long>> =
         entries.filter { it.month in months && it.kind == EntryKind.NORMAL && it.kop > 0 && !it.transfer && !it.capital && !it.ignored }
-            .groupBy { it.month }.mapValues { (_, l) -> l.groupBy { if (it.category == "income.source") it.sourceId ?: "bank" else "bank" }.mapValues { (_, g) -> g.sumOf { it.kop } } }
+            .groupBy { it.month }.mapValues { (_, l) -> l.groupBy { it.sourceId ?: "bank" }.mapValues { (_, g) -> g.sumOf { it.kop } } }
 
     fun source(k: Koshel, entries: List<Entry>, sourceId: String, months: List<String>): SourceStats {
         val mine = entries.filter { it.sourceId == sourceId && it.month in months && !it.ignored }

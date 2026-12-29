@@ -48,6 +48,14 @@ object KWealth {
                 a.balanceAt?.let { java.time.Instant.ofEpochSecond(it).atZone(ua.wristhub.core.svitlo.OutageCalendar.KYIV).toLocalDate().toString() },
                 false, kop != null, true, if (kop == null) "без курсу" else if (own < 0) "борг" else "", a.reserve, own.takeIf { a.currency == 840 })
         }
+        // A FOP account (from its business statements): its balance is the sum of its operations, in its own currency.
+        k.accounts.filter { it.fop && it.own }.forEach { a ->
+            val mine = k.ops.filter { it.accountId == a.id }
+            val native = if (a.currency == 840) mine.sumOf { it.origAmount ?: 0 } else mine.sumOf { it.kop }
+            val kop = if (a.currency == 840) usdKop(native) else native
+            liquid += WealthLine("fop:${a.id}", a.name, "fop", kop, money(native, if (a.currency == 840) "USD" else "UAH"), mine.maxOfOrNull { it.date }, false,
+                kop != null, true, if (kop == null) "без курсу" else "", a.reserve, native.takeIf { a.currency == 840 })
+        }
         k.jars.forEach { j ->
             val kop = when (j.currency) { 980 -> j.balance; 840 -> usdKop(j.balance); else -> null }
             liquid += WealthLine("jar:${j.id}", j.title, "jar", kop, money(j.balance, if (j.currency == 840) "USD" else "UAH"),

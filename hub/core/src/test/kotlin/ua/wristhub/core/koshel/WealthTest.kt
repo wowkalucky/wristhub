@@ -166,4 +166,12 @@ class WealthTest {
             WealthSnap("2026-12", 4_300_00, 0, basis = KWealth.BASIS, usdCents = 100_00, rate = 42.0)))
         assertEquals(300_00L to 200_00L, KWealth.changeSplit(k, today))
     }
+
+    @Test fun aFopAccountsBalanceComesFromItsOperations() {
+        val acc = Account("fop:UA1", Bank.PRIVAT, "ФОП ••0001 USD", 840, fop = true)
+        val ops = listOf(BankOp("a", "fop:UA1", 0, "2026-12-01", 40_000_00, origAmount = 1_000_00, origCurrency = 840, description = "x", source = Bank.PRIVAT),
+            BankOp("b", "fop:UA1", 0, "2026-12-02", -16_000_00, origAmount = -400_00, origCurrency = 840, description = "y", source = Bank.PRIVAT))
+        val line = w(Koshel(accounts = listOf(acc), ops = ops)).liquid.single()
+        assertEquals(600_00L * 40, line.kop); assertEquals(600_00L, line.usdCents)
+    }
 }

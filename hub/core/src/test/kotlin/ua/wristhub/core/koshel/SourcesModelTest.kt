@@ -47,4 +47,17 @@ class SourcesModelTest {
     @Test fun modeFollowsTheData() {
         assertEquals(SourceMode.ACCRUALS, KIncome.mode(Koshel(statements = listOf(st)), rg)); assertEquals(SourceMode.RECEIPTS, KIncome.mode(Koshel(), rg))
     }
+
+    @Test fun receiptsAreGroupedUnderTheirSource() {
+        val state = IncomeSource("st", "Держава", "UAH", payers = listOf("Цільове зарахування"), mode = SourceMode.RECEIPTS)
+        val k = Koshel(ops = listOf(op("o", "2026-11-03", 860_00, "Цільове зарахування"), op("x", "2026-11-04", 100_00, "Тест Особа")), sources = listOf(state))
+        assertEquals(mapOf("st" to 860_00L, "bank" to 100_00L), KIncome.byMonthBySource(KLife.entries(k, emptyList(), today), listOf("2026-11"))["2026-11"])
+    }
+
+    @Test fun importGoesIntoTheChosenSourceNeverANewOne() {
+        val f = ImportFile("Інша назва", "USD", listOf("Тест-платник"), listOf(Statement("s1", "", "2026-11-30", currency = "USD", gross = 100_00)), emptyList())
+        val (k2, sum) = KIncome.mergeInto(Koshel(sources = listOf(rg)), f, "rg")
+        assertEquals(listOf("rg"), k2.sources.map { it.id }); assertEquals("rg", k2.statements.single().sourceId); assertEquals(1, sum.added)
+        assertTrue("Тест-платник" in k2.sources.single().payers)
+    }
 }
