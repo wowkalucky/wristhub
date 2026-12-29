@@ -141,7 +141,8 @@ object KPocket {
             val amt = if (a.currency == "UAH") -op.kop else if (a.currency == "USD" && op.origCurrency == 840) op.origAmount?.let { Math.abs(it) } else null
             amt?.let { op.date to it }
         }
-        val outs = spent.filter { it.date > after }.map { it.date to it.kop }
+        val handIns = k.manual.filter { it.pocket == a.id && it.kop > 0 && it.date > after }.map { it.date to it.kop }
+        val outs = spent.filter { it.date > after }.map { it.date to it.kop } + handIns
         if (base == null && ins.isEmpty() && outs.isEmpty()) return null
         val sum = (base?.amount ?: 0) + ins.sumOf { it.second } + outs.sumOf { it.second }
         val on = (listOfNotNull(base?.date) + ins.map { it.first } + outs.map { it.first }).max()

@@ -71,13 +71,36 @@ object KIncome {
     }
 
     /** The source whose payer words are in the operation's description or counterparty (case aside); the first that fits. */
-    fun payer(k: Koshel, op: BankOp): IncomeSource? {
+    const val CASH = "cash"
+    const val KIND = "kind"
+
+    /** The built-in sources, once each. */
+    fun ensureBuiltins(k: Koshel): Koshel {
+        val add = listOfNotNull(
+            IncomeSource(CASH, "Готівковий", "UAH", kind = SourceKind.CASH, mode = SourceMode.RECEIPTS).takeIf { k.sources.none { s -> s.kind == SourceKind.CASH } },
+            IncomeSource(KIND, "Натуральний", "UAH", kind = SourceKind.KIND, mode = SourceMode.RECEIPTS).takeIf { k.sources.none { s -> s.kind == SourceKind.KIND } })
+        return if (add.isEmpty()) k else k.copy(sources = k.sources + add)
+    }
+
+    fun mode(k: Koshel, s: IncomeSource): SourceMode = s.mode ?: if (k.statements.any { it.sourceId == s.id }) SourceMode.ACCRUALS else SourceMode.RECEIPTS
+
+    /**
+     * The source an inflow belongs to: the owner's word first ([OpMark.source], "" — none), then the sources' rules
+     * (words, counterparty accounts). An accrual source takes money only from its first accrual on: earlier money has
+     * no accrual to realize, so it stays plain income.
+     */
+    fun sourceOf(k: Koshel, op: BankOp, mark: OpMark?): IncomeSource? {
+        mark?.source?.let { id -> return if (id.isEmpty()) null else k.sources.firstOrNull { it.id == id } }
         if (k.sources.isEmpty()) return null
         val t = (op.description + " " + (op.counter ?: "")).lowercase()
-        // Only from the source's first statement on: earlier money has no statement, so it stays income.
-        return k.sources.firstOrNull { s -> s.payers.any { it.isNotBlank() && it.lowercase() in t } &&
-            k.statements.filter { it.sourceId == s.id }.minOfOrNull { it.date.take(7) }?.let { op.date.take(7) >= it } == true }
+        return k.sources.firstOrNull { s ->
+            s.kind == SourceKind.OWN && (s.payers.any { it.isNotBlank() && it.lowercase() in t } || (op.counterIban != null && op.counterIban in s.ibans)) &&
+                (mode(k, s) == SourceMode.RECEIPTS || k.statements.filter { it.sourceId == s.id }.minOfOrNull { it.date.take(7) }?.let { op.date.take(7) >= it } == true)
+        }
     }
+
+    /** An inflow realizing an accrual source (not income again); null — none. */
+    fun payer(k: Koshel, op: BankOp, mark: OpMark? = null): IncomeSource? = sourceOf(k, op, mark)?.takeIf { mode(k, it) == SourceMode.ACCRUALS }
 
     fun merge(k: Koshel, f: ImportFile, newId: () -> String): Pair<Koshel, ImportSummary> {
         val existing = k.sources.firstOrNull { it.name.equals(f.sourceName, ignoreCase = true) }

@@ -51,7 +51,10 @@ object KLife {
             val transfer = mark?.transfer ?: (op.id in transfers || cat.startsWith("transfer.own"))
             // Money of an income source reaching a card: its income is the statement, this is only the way it came.
             // Not when it is one's own money moving (from the FOP account to a card): that is no second payout.
-            val payer = if (op.kop > 0 && !transfer && mark?.transfer == null && mark?.category == null) KIncome.payer(k, op) else null
+            // A source's rules beat an income category on the operation; the owner's own source or transfer mark beats both.
+            val src = if (op.kop > 0 && !transfer && mark?.transfer == null) KIncome.sourceOf(k, op, mark) else null
+            val payer = src?.takeIf { KIncome.mode(k, it) == SourceMode.ACCRUALS }
+            val receipt = src?.takeIf { payer == null }
             val pocket = op.kop < 0 && mark?.pocket != null
             // Money that only passed through, and what paid it on: out of income and spending, still visible.
             val transit = (op.kop > 0 && mark?.transit == true) || (op.kop < 0 && mark?.transitFor?.let { marks[it]?.transit == true && it in opIds } == true)
@@ -59,10 +62,10 @@ object KLife {
             // An inflow in a spending category is a refund: it lowers that category, it is not income.
             // Only on evidence — the shop's own code or bank category, or the owner's word; a sale (capital) never.
             val capital = mark?.capital ?: (linked?.capital ?: false)
-            val refund = op.kop > 0 && !transit && !transfer && payer == null && !capital && shown.substringBefore('.') !in NOT_REFUND && (mark?.category != null || shopEvidence(op))
+            val refund = op.kop > 0 && !transit && !transfer && src == null && !capital && shown.substringBefore('.') !in NOT_REFUND && (mark?.category != null || shopEvidence(op))
             Entry(op.id, op.date.take(7), op.date, op.kop, shown, shown.substringBefore('.'), op.source.name.lowercase(),
                 capital, transfer || payer != null || pocket || transit, linked?.title ?: (op.counter?.takeIf { it.isNotBlank() } ?: op.description),
-                mark?.ignored == true, if (KFx.need(op)) EntryKind.NO_RATE else if (payer != null) EntryKind.PAYOUT else if (refund) EntryKind.REDUCTION else EntryKind.NORMAL, payer?.id)
+                mark?.ignored == true, if (KFx.need(op)) EntryKind.NO_RATE else if (payer != null) EntryKind.PAYOUT else if (refund) EntryKind.REDUCTION else EntryKind.NORMAL, (payer ?: receipt)?.id)
         }
         // A fund split: parts become entries of their own (capped at the operation), the operation keeps the rest.
         val splits = k.splits.associateBy { it.opId }
@@ -81,7 +84,8 @@ object KLife {
         val apps = pairing.unpaired.map { r ->
             Entry(r.ref, r.date.take(7), r.date, -r.kop, r.category, r.category.substringBefore('.'), r.app, r.capital, false, r.title)
         }
-        val manual = k.manual.map { m -> Entry("manual:${m.id}", m.date.take(7), m.date, m.kop, m.category, m.category.substringBefore('.'), "manual", m.capital, false, m.note.ifEmpty { KCats.byId(m.category)?.name ?: m.category }) }
+        val manual = k.manual.map { m -> Entry("manual:${m.id}", m.date.take(7), m.date, m.kop, m.category, m.category.substringBefore('.'), "manual", m.capital, false,
+            m.note.ifEmpty { KCats.byId(m.category)?.name ?: m.category }, sourceId = m.sourceId) }
         val cash = KCash.refine(split, pairing.cash)
         return Life(cash.entries + apps + manual + statements(k, fx), pairing, cash.fromPocket)
     }

@@ -47,7 +47,17 @@ enum class Bank { MONO, PRIVAT, CASH }
 @Serializable data class Detail(val key: String, val label: String, val value: Double, val unit: String = "")
 
 /** An income source; [payers] — words that mark its payouts in a bank statement (they are not income: the statement is). */
-@Serializable data class IncomeSource(val id: String, val name: String, val currency: String = "UAH", val payers: List<String> = emptyList(), val hidden: Boolean = false)
+/** How a source's income is counted: by its accruals (inflows only realize them) or by the inflows themselves. */
+@Serializable enum class SourceMode { ACCRUALS, RECEIPTS }
+/** Built-in sources are always there: cash income and income in kind (valued, adds no money). */
+@Serializable enum class SourceKind { OWN, CASH, KIND }
+
+/**
+ * An income source. [payers] — words of an inflow's description or counterparty, [ibans] — counterparty accounts: the
+ * rules that put an inflow to it. [mode] null — by the data (accruals once it has any).
+ */
+@Serializable data class IncomeSource(val id: String, val name: String, val currency: String = "UAH", val payers: List<String> = emptyList(), val hidden: Boolean = false,
+                                      val mode: SourceMode? = null, val kind: SourceKind = SourceKind.OWN, val ibans: List<String> = emptyList())
 
 /** One accrual of a source: [date] — its month in «Кошелі»; [period] — the month it is for; [gross] in minor units of [currency]. */
 @Serializable data class Statement(val id: String, val sourceId: String, val date: String, val period: String? = null, val currency: String,
@@ -97,7 +107,9 @@ data class BankOp(
 )
 
 @Serializable
-data class Manual(val id: String, val date: String, val kop: Long, val category: String, val note: String = "", val capital: Boolean = false)
+data class Manual(val id: String, val date: String, val kop: Long, val category: String, val note: String = "", val capital: Boolean = false,
+                  /** Income: the source it is from; cash income — the pocket it went into. */
+                  val sourceId: String? = null, val pocket: String? = null)
 
 /** A regular or planned payment; [match] — text in a bank operation's description that pays it. */
 @Serializable
@@ -129,7 +141,9 @@ data class OpMark(val opId: String, val category: String? = null, val transfer: 
                   /** An inflow that only passes through: neither income nor spending. */
                   val transit: Boolean = false,
                   /** An outflow that paid on the transit inflow with this id: out of spending too. */
-                  val transitFor: String? = null)
+                  val transitFor: String? = null,
+                  /** An inflow put to this income source by hand; "" — to none (beats the sources' rules). */
+                  val source: String? = null)
 
 @Serializable
 data class KSettings(
