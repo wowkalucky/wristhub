@@ -16,10 +16,10 @@ import ua.wristhub.core.HttpReq
 
 private val json = Json { ignoreUnknownKeys = true }
 
-/** НБУ official ₴ per $ for a date. */
+/** НБУ official ₴ per $ (or per [code]) for a date. */
 object NbuRate {
     const val HOST = "bank.gov.ua"
-    fun url(d: LocalDate) = "https://$HOST/NBUStatService/v1/statdirectory/exchange?valcode=USD&date=%04d%02d%02d&json".format(d.year, d.monthValue, d.dayOfMonth)
+    fun url(d: LocalDate, code: String = "USD") = "https://$HOST/NBUStatService/v1/statdirectory/exchange?valcode=$code&date=%04d%02d%02d&json".format(d.year, d.monthValue, d.dayOfMonth)
     fun parse(body: String): Double? = try {
         json.parseToJsonElement(body).jsonArray.firstOrNull()?.jsonObject?.get("rate")?.let { (it as JsonPrimitive).doubleOrNull }
     } catch (e: Exception) { null }
@@ -120,6 +120,7 @@ class RatesFetch(private val relay: HttpRelay, private val app: String) {
     private fun get(url: String): String? = relay.execute(app, hosts, HttpReq("GET", url)).takeIf { it.code == 200 && !it.fromCache }?.body
 
     fun nbu(d: LocalDate): DayRate? = get(NbuRate.url(d))?.let(NbuRate::parse)?.let { DayRate(d.toString(), RateSource.NBU, it) }
+    fun nbuEur(d: LocalDate): DayRate? = get(NbuRate.url(d, "EUR"))?.let(NbuRate::parse)?.let { DayRate(d.toString(), RateSource.NBU_EUR, it) }
     fun ivanoFrankivsk(today: LocalDate): DayRate? = city(RateSource.IF, today)
     /** A city's day rate: the middle of buy and sell, both kept. */
     fun city(s: RateSource, today: LocalDate): DayRate? = MinfinIfRate.urlOf(s)?.let(::get)?.let(MinfinIfRate::quote)?.dayRate(today.toString(), s)

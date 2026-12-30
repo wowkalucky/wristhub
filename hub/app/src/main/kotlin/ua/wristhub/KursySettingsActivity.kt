@@ -29,7 +29,7 @@ class KursySettingsActivity : Activity() {
     private fun show() {
         body.removeAllViews()
         body.addView(ui.settingsCard("Що показувати").apply {
-            Kursy.ALL.filter { it != RateSource.NBU }.forEach { s ->
+            Kursy.ALL.filter { it !in KursyStore.OFFICIAL }.forEach { s ->
                 addView(LinearLayout(this@KursySettingsActivity).apply {
                     orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(6), 0, ui.dp(2))
                     addView(ui.label(KursyActivity.name(s), 15f), LinearLayout.LayoutParams(0, -2, 1f))

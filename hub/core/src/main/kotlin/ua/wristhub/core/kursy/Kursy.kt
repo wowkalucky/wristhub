@@ -16,8 +16,8 @@ data class Day(val date: String, val rate: Double, val change: Double?, val manu
 
 /** «Курси»: every source's day rates kept in one place, read by every app that counts in dollars. */
 object Kursy {
-    /** The screen's order: НБУ, then the cities. */
-    val ALL = listOf(RateSource.NBU, RateSource.IF, RateSource.POLTAVA, RateSource.KHARKIV, RateSource.KOLOMYIA)
+    /** The screen's order: НБУ, НБУ за євро, then the cities. */
+    val ALL = listOf(RateSource.NBU, RateSource.NBU_EUR, RateSource.IF, RateSource.POLTAVA, RateSource.KHARKIV, RateSource.KOLOMYIA)
 
     private fun of(rates: List<DayRate>, s: RateSource, upTo: String) = rates.filter { it.source == s && it.date <= upTo }.sortedBy { it.date }
 
@@ -42,9 +42,9 @@ object Kursy {
         return file.filter { (it.date to it.source) !in keys }
     }
 
-    /** What an app works with: «Курси» first, its file's old rates only for days and sources «Курси» lack. */
+    /** What an app works with: «Курси» first, its file's old rates only for days and sources «Курси» lack; dollar rates only. */
     fun model(shared: List<DayRate>, file: List<DayRate>): List<DayRate> =
-        (shared + missing(file, shared)).sortedWith(compareBy({ it.date }, { it.source }))
+        (shared + missing(file, shared)).filter { it.source.currency == "USD" }.sortedWith(compareBy({ it.date }, { it.source }))
 
     /** Rates an edit added or changed — what goes on to «Курси». */
     fun changed(before: List<DayRate>, after: List<DayRate>): List<DayRate> { val b = before.toSet(); return after.filter { it !in b } }

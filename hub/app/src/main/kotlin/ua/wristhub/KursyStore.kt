@@ -60,7 +60,7 @@ class KursyStore(ctx: Context) {
     /** The cities shown on «Курси» (all by default). */
     var shown: List<RateSource>
         get() = p.getString("shown", null)?.split(',')?.mapNotNull { n -> RateSource.values().firstOrNull { it.name == n } }
-            ?.let { (listOf(RateSource.NBU) + it).distinct() } ?: Kursy.ALL
+            ?.let { saved -> Kursy.ALL.filter { it in OFFICIAL || it in saved } } ?: Kursy.ALL
         set(v) = p.edit().putString("shown", v.joinToString(",") { it.name }).apply()
 
     fun failedOn(s: RateSource): String? = p.getString("failed.${s.name}", null)
@@ -68,8 +68,10 @@ class KursyStore(ctx: Context) {
 
     companion object {
         fun today(): LocalDate = BuildsStore.today()
-        /** Cities fetched every day (Коломия is typed by hand). */
-        val AUTO = Kursy.ALL.filter { it == RateSource.NBU || MinfinIfRate.urlOf(it) != null }
+        /** НБУ rates: always shown, not switchable. */
+        val OFFICIAL = setOf(RateSource.NBU, RateSource.NBU_EUR)
+        /** Sources fetched every day: НБУ for $ and €, the cities (Коломия is typed by hand). */
+        val AUTO = Kursy.ALL.filter { it in OFFICIAL || MinfinIfRate.urlOf(it) != null }
     }
 }
 
@@ -103,13 +105,21 @@ object KursyJob {
         val got = mutableListOf<DayRate>()
         var nbuOk = true
         days.forEach { d -> try { fetch.nbu(d)?.let { got += it } ?: run { if (d == today) nbuOk = false } } catch (e: Exception) { if (d == today) nbuOk = false } }
-        val cities = KursyStore.AUTO.filter { it != RateSource.NBU }.associateWith { s -> try { fetch.city(s, today) } catch (e: Exception) { null } }
+        // НБУ for euro: missed days (a month at most) and the days euro-card operations of «Кошелі» lack.
+        val lastEur = have.filter { it.source == RateSource.NBU_EUR }.maxOfOrNull { it.date }?.let(LocalDate::parse)
+        val eurFrom = listOfNotNull(lastEur?.plusDays(1), today.minusDays(31)).maxOrNull() ?: today
+        val eurWanted = (koshel?.let { ua.wristhub.core.koshel.KFx.dates(it, 978) } ?: emptyList()).filter { d -> have.none { it.source == RateSource.NBU_EUR && it.date == d } }
+        var eurOk = true
+        (generateSequence(eurFrom) { it.plusDays(1) }.takeWhile { it <= today }.toList() + eurWanted.take(60).map(LocalDate::parse)).distinct().forEach { d ->
+            try { fetch.nbuEur(d)?.let { got += it } ?: run { if (d == today) eurOk = false } } catch (e: Exception) { if (d == today) eurOk = false } }
+        val cities = KursyStore.AUTO.filter { it !in KursyStore.OFFICIAL }.associateWith { s -> try { fetch.city(s, today) } catch (e: Exception) { null } }
         cities.values.filterNotNull().forEach { got += it }
         val stored = store.add(got)
         if (!stored) nbuOk = false // a broken file: say «не вдалося» and wait for tomorrow rather than fetching on every opening
         store.setFailed(RateSource.NBU, if (nbuOk) null else today.toString())
+        store.setFailed(RateSource.NBU_EUR, if (eurOk && stored) null else today.toString())
         cities.forEach { (s, v) -> store.setFailed(s, if (v != null && stored) null else today.toString()) }
-        HubLog.add("курси: НБУ ${if (nbuOk) "ok" else "не вдалося"}, " + cities.entries.joinToString(", ") { (s, v) -> "${RFmt.sourceName.getValue(s)} ${v?.rate ?: "не вдалося"}" })
+        HubLog.add("курси: НБУ ${if (nbuOk) "ok" else "не вдалося"}, € ${if (eurOk) "ok" else "не вдалося"}, " + cities.entries.joinToString(", ") { (s, v) -> "${RFmt.sourceName.getValue(s)} ${v?.rate ?: "не вдалося"}" })
         nbuOk
     }
 
@@ -118,7 +128,7 @@ object KursyJob {
         if (!wanted(ctx)) return false
         val st = KursyStore(ctx); val t = KursyStore.today().toString(); val have = st.read()
         // A city's today without buy/sell is from before 0.11.1 (the sell price alone): fetch it again for the middle.
-        return KursyStore.AUTO.any { s -> have.none { it.date == t && it.source == s && (s == RateSource.NBU || it.sell != null) } && st.failedOn(s) != t }
+        return KursyStore.AUTO.any { s -> have.none { it.date == t && it.source == s && (s in KursyStore.OFFICIAL || it.sell != null) } && st.failedOn(s) != t }
     }
 
     fun schedule(ctx: Context) {

@@ -12,6 +12,7 @@ class RatesTest {
     @Test fun parsesNbu() {
         assertEquals(45.2542, NbuRate.parse(res("nbu-usd-2026-12-19.json")))
         assertEquals("https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD&date=20261219&json", NbuRate.url(LocalDate.of(2026, 12, 19)))
+        assertEquals("https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=EUR&date=20261219&json", NbuRate.url(LocalDate.of(2026, 12, 19), "EUR"))
     }
 
     @Test fun parsesMinfinSell() {
