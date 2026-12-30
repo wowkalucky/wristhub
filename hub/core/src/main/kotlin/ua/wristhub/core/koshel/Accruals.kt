@@ -12,7 +12,8 @@ object KAccruals {
     data class Result(val rows: List<Row>, val surplus: Long) { val pending: Long get() = rows.sumOf { it.pending } }
 
     /** [toSource]: hryvnias on a day → the source's currency (dollars at that day's rate); null — no rate. */
-    fun realize(k: Koshel, sourceId: String, toSource: (String, Long) -> Long?): Result {
+    fun realize(all: Koshel, sourceId: String, toSource: (String, Long) -> Long?): Result {
+        val k = KSince.cut(all)
         val src = k.sources.firstOrNull { it.id == sourceId } ?: return Result(emptyList(), 0)
         val marks = k.marks.associateBy { it.opId }
         val own = KTransfers.ids(k)

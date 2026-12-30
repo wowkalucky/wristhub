@@ -38,7 +38,8 @@ object KLife {
     fun entries(k: Koshel, records: List<AppRecord>, today: String, fx: Fx = UAH_ONLY): List<Entry> = analyse(k, records, today, fx).entries
 
     /** Entries and the pairing they came from, in one pass (screens need both; each is not cheap over thousands of operations). */
-    fun analyse(k: Koshel, records: List<AppRecord>, today: String, fx: Fx = UAH_ONLY): Life {
+    fun analyse(all: Koshel, records: List<AppRecord>, today: String, fx: Fx = UAH_ONLY): Life {
+        val k = KSince.cut(all)
         val transfers = KTransfers.ids(k)
         val pairing = KPairs.pair(k, records, today, transfers)
         val marks = k.marks.associateBy { it.opId }

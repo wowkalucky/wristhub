@@ -154,6 +154,8 @@ data class KSettings(
     val myNames: List<String> = emptyList(), val myIbans: List<String> = emptyList(),
     /** Spending groups the owner counts as cuttable in hard times; null — the defaults ([KReserve.DEFAULT_CUTTABLE]). */
     val cuttable: Set<String>? = null,
+    /** «Вести облік з»: nothing dated before it counts anywhere (it stays in the data); null — the whole history. */
+    val since: String? = null,
 )
 
 object KoshelCodec {

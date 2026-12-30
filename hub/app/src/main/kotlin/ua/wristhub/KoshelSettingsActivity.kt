@@ -99,6 +99,17 @@ class KoshelSettingsActivity : Activity() {
                 }.showStyled()
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
         }
+        section("Історія").apply {
+            addView(ui.label("З якого року вести облік: раніше — лишається у файлі, але ніде не рахується (ціна життя, доходи, реалізація нарахувань).", 12.5f, ui.muted))
+            val first = k.ops.minOfOrNull { it.date.take(4).toInt() } ?: KoshelStore.today().year
+            val years = (first..KoshelStore.today().year).toList()
+            addView(ui.pill("Вести облік з: " + (k.settings.since?.take(4) ?: "уся історія") + " ▾", false, 13.5f) {
+                val items = listOf("уся історія") + years.map { "$it" }
+                AlertDialog.Builder(this@KoshelSettingsActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle("Вести облік з").setItems(items.toTypedArray()) { _, i ->
+                    store.update { it.copy(settings = it.settings.copy(since = if (i == 0) null else "${years[i - 1]}-01-01")) }; show()
+                }.showStyled()
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(6) })
+        }
         section("Мої рахунки").apply {
             addView(ui.label("Перекази на ці імена й IBAN — між своїми, не витрата. Ім'я з Монобанку додається само.", 12.5f, ui.muted))
             addView(ui.pill("Імена: " + (k.settings.myNames.joinToString(", ").ifEmpty { "—" }), false, 13f) { list("Імена (через кому)", k.settings.myNames) { v -> store.update { x -> x.copy(settings = x.settings.copy(myNames = v)) }; show() } },
