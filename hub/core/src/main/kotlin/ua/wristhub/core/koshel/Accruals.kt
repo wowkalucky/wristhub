@@ -22,8 +22,9 @@ object KAccruals {
             .mapNotNull { op -> if (src.currency == "UAH") op.kop else if (op.origCurrency == 840 && src.currency == "USD") Math.abs(op.origAmount!!) else toSource(op.date, op.kop) }
         var pool = paid.sum()
         val rows = k.statements.filter { it.sourceId == sourceId && it.currency == src.currency }.sortedBy { it.date }.map { s ->
-            val withheld = s.lines.filter { it.kind != LineKind.COMPENSATION }.sumOf { it.amount }
-            val expected = (s.gross - withheld).coerceAtLeast(0)
+            // Withheld by the source at once; lines the owner pays himself (a FOP's taxes) are not; compensations are paid on.
+            val withheld = s.lines.filter { it.kind != LineKind.COMPENSATION && it.kind !in src.selfPaid }.sumOf { it.amount }
+            val expected = (s.gross - withheld + s.lines.filter { it.kind == LineKind.COMPENSATION }.sumOf { it.amount }).coerceAtLeast(0)
             val r = minOf(expected, pool); pool -= r
             Row(s.id, s.date, s.gross, withheld, expected, r)
         }

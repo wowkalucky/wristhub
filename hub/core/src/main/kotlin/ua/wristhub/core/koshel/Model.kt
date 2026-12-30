@@ -57,7 +57,9 @@ enum class Bank { MONO, PRIVAT, CASH }
  * rules that put an inflow to it. [mode] null — by the data (accruals once it has any).
  */
 @Serializable data class IncomeSource(val id: String, val name: String, val currency: String = "UAH", val payers: List<String> = emptyList(), val hidden: Boolean = false,
-                                      val mode: SourceMode? = null, val kind: SourceKind = SourceKind.OWN, val ibans: List<String> = emptyList())
+                                      val mode: SourceMode? = null, val kind: SourceKind = SourceKind.OWN, val ibans: List<String> = emptyList(),
+                                      /** Kinds of statement lines the owner pays himself (a FOP's taxes): not withheld, not spending of the statement. */
+                                      val selfPaid: Set<LineKind> = emptySet())
 
 /** One accrual of a source: [date] — its month in «Кошелі»; [period] — the month it is for; [gross] in minor units of [currency]. */
 @Serializable data class Statement(val id: String, val sourceId: String, val date: String, val period: String? = null, val currency: String,

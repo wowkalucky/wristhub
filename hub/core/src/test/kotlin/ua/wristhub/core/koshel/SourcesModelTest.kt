@@ -78,4 +78,13 @@ class SourcesModelTest {
         val k = Koshel(ops = listOf(op("o", "2026-11-03", 860_00, "Цільове зарахування")), sources = listOf(state))
         assertEquals(mapOf("2026-11" to 860_00L), KIncome.source(k, KLife.entries(k, emptyList(), today), "st", listOf("2026-11")).grossByMonth)
     }
+
+    @Test fun theMoreExactRuleWinsBetweenSources() {
+        val salary = IncomeSource("pr", "Тест-зарплата", "UAH", payers = listOf("Тест-Компанія. Коментар: Заробiтна"), mode = SourceMode.RECEIPTS)
+        val gen = rg.copy(payers = listOf("Тест-Компанія"))
+        val k = Koshel(sources = listOf(gen, salary), statements = listOf(st),
+            ops = listOf(op("inv", "2026-12-03", 40_000_00, "Оплата згiдно Договору, Тест-Компанія"), op("sal", "2026-12-04", 16_000_00, "Зарахування, Тест-Компанія. Коментар: Заробiтна плата")))
+        val e = KLife.entries(k, emptyList(), today).associateBy { it.id }
+        assertEquals(EntryKind.PAYOUT, e.getValue("inv").kind); assertEquals("pr", e.getValue("sal").sourceId); assertEquals(EntryKind.NORMAL, e.getValue("sal").kind)
+    }
 }

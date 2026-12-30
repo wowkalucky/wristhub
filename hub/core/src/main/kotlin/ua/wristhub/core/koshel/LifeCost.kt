@@ -98,14 +98,18 @@ object KLife {
         val names = k.sources.associate { it.id to it.name }
         // A source counted by its receipts has no accrual income: its inflows are its income.
         val receipts = k.sources.filter { KIncome.mode(k, it) == SourceMode.RECEIPTS }.map { it.id }.toSet()
+        val selfPaid = k.sources.associate { it.id to it.selfPaid }
         return k.statements.filter { it.sourceId !in receipts }.flatMap { st ->
+            val mine = selfPaid[st.sourceId].orEmpty()
             val name = names[st.sourceId] ?: "Джерело"
             val conv = (listOf(st.gross) + st.lines.map { it.amount }).map { fx(st.currency, st.date, it) }
             val noRate = conv.any { it == null }
             fun entry(i: String, kop: Long?, cat: String, title: String, kind: EntryKind) = Entry("st:${st.sourceId}:${st.id}$i", st.date.take(7), st.date,
                 if (noRate) 0 else kop!!, cat, cat.substringBefore('.'), "income", false, false, title, false, if (noRate) EntryKind.NO_RATE else kind, st.sourceId)
-            listOf(entry("", conv[0], "income.source", name, EntryKind.NORMAL)) + st.lines.mapIndexed { i, l ->
+            // A line the owner pays himself (a FOP's taxes) is no spending here: its payment from the account is.
+            listOf(entry("", conv[0], "income.source", name, EntryKind.NORMAL)) + st.lines.mapIndexedNotNull { i, l ->
                 val kop = conv[i + 1]
+                if (l.kind in mine) return@mapIndexedNotNull null
                 when (l.kind) {
                     LineKind.COMPENSATION -> entry("~$i", kop, l.category ?: "health.sport", "$name · ${l.label}", EntryKind.REDUCTION)
                     else -> entry("~$i", kop?.let { -it }, when (l.kind) {

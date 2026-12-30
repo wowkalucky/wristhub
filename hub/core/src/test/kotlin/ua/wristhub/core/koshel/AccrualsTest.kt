@@ -34,4 +34,19 @@ class AccrualsTest {
         assertEquals(0L, KAccruals.realize(k, "rg", toUsd).rows.single().realized)
         assertEquals(EntryKind.NORMAL, KLife.entries(k, emptyList(), today).single { it.id == "p1" }.kind)
     }
+
+    @Test fun taxesPaidByOneselfAreNotWithheldAndCompensationsArePaidOn() {
+        val self = src.copy(selfPaid = setOf(LineKind.TAX))
+        val s = Statement("a", "rg", "2026-10-31", currency = "USD", gross = 1_000_00, lines = listOf(StatementLine(LineKind.TAX, "5%", 50_00),
+            StatementLine(LineKind.TAX, "ЄСВ", 40_00), StatementLine(LineKind.COMPENSATION, "Компенсація ЄСВ", 40_00), StatementLine(LineKind.ARMY, "фонд", 20_00)))
+        val r = KAccruals.realize(Koshel(sources = listOf(self), statements = listOf(s)), "rg", toUsd)
+        assertEquals(1_000_00L - 20_00L + 40_00L, r.rows.single().expected)
+    }
+
+    @Test fun taxesPaidByOneselfAreNoSpendingOfTheStatement() {
+        val self = src.copy(currency = "UAH", selfPaid = setOf(LineKind.TAX))
+        val s = Statement("a", "rg", "2026-10-31", currency = "UAH", gross = 1_000_00, lines = listOf(StatementLine(LineKind.TAX, "5%", 50_00), StatementLine(LineKind.ARMY, "фонд", 20_00)))
+        val en = KLife.entries(Koshel(sources = listOf(self), statements = listOf(s)), emptyList(), today)
+        assertEquals(listOf("income.source", "army.help"), en.map { it.category })
+    }
 }

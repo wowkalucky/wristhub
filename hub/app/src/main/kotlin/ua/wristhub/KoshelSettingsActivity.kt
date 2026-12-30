@@ -214,7 +214,8 @@ class KoshelSettingsActivity : Activity() {
         val items = arrayOf("Назва: ${src.name}", "Валюта: ${src.currency}", "Правила — слова: ${src.payers.joinToString(", ").ifEmpty { "—" }}",
             if (src.hidden) "Показувати в списках" else "Сховати зі списків", if (builtIn) "Вбудоване — не видаляється" else "Видалити джерело з нарахуваннями",
             "Облік: " + if (mode == ua.wristhub.core.koshel.SourceMode.ACCRUALS) "за нарахуваннями → змінити" else "за надходженнями → змінити",
-            "Правила — IBAN: ${src.ibans.joinToString(", ").ifEmpty { "—" }}")
+            "Правила — IBAN: ${src.ibans.joinToString(", ").ifEmpty { "—" }}",
+            "Податки з нарахувань: " + if (ua.wristhub.core.koshel.LineKind.TAX in src.selfPaid) "сплачую сам із ФОП → змінити" else "утримує джерело → змінити")
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(src.name).setItems(items) { _, w ->
             when (w) {
                 0 -> { val f = EditText(this).apply { setText(src.name); setTextColor(ui.text) }
@@ -232,6 +233,8 @@ class KoshelSettingsActivity : Activity() {
                         android.widget.Toast.makeText(this, "Нарахування цього джерела більше не рахуватимуться доходом — дохід дадуть надходження", android.widget.Toast.LENGTH_LONG).show()
                     upd { it.copy(mode = if (mode == ua.wristhub.core.koshel.SourceMode.ACCRUALS) ua.wristhub.core.koshel.SourceMode.RECEIPTS else ua.wristhub.core.koshel.SourceMode.ACCRUALS) } }
                 6 -> list("IBAN рахунків, з яких приходить (через кому)", src.ibans) { v -> upd { it.copy(ibans = v) } }
+                // A FOP pays its taxes itself: the statement's tax lines are then neither withheld nor spending (the payments are).
+                7 -> if (!builtIn) upd { it.copy(selfPaid = if (ua.wristhub.core.koshel.LineKind.TAX in it.selfPaid) it.selfPaid - ua.wristhub.core.koshel.LineKind.TAX else it.selfPaid + ua.wristhub.core.koshel.LineKind.TAX) }
                 4 -> if (!builtIn) AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setMessage("Видалити «${src.name}» і всі його нарахування? Операції банку лишаться.")
                     .setPositiveButton("Видалити") { _, _ -> store.update { k -> k.copy(sources = k.sources.filter { it.id != id }, statements = k.statements.filter { it.sourceId != id }) }; show() }
                     .setNegativeButton("Скасувати", null).showStyled()

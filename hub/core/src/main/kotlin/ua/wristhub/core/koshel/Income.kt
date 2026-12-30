@@ -93,10 +93,11 @@ object KIncome {
         mark?.source?.let { id -> return if (id.isEmpty()) null else k.sources.firstOrNull { it.id == id } }
         if (k.sources.isEmpty()) return null
         val t = (op.description + " " + (op.counter ?: "")).lowercase()
-        return k.sources.firstOrNull { s ->
+        // Between sources whose rules both fit, the more exact rule wins (the longest word that fits; an IBAN — exact).
+        return k.sources.filter { s ->
             s.kind == SourceKind.OWN && (s.payers.any { it.isNotBlank() && it.lowercase() in t } || (op.counterIban != null && op.counterIban in s.ibans)) &&
                 (mode(k, s) == SourceMode.RECEIPTS || k.statements.filter { it.sourceId == s.id }.minOfOrNull { it.date.take(7) }?.let { op.date.take(7) >= it } == true)
-        }
+        }.maxByOrNull { s -> if (op.counterIban != null && op.counterIban in s.ibans) Int.MAX_VALUE else s.payers.filter { it.isNotBlank() && it.lowercase() in t }.maxOf { it.length } }
     }
 
     /** An inflow realizing an accrual source (not income again); null — none. */
