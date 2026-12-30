@@ -14,7 +14,9 @@ object KTransfers {
     private val CASH = setOf(6010, 6011)
     private val FOP_WORD = Regex("фоп|\\bfop\\b")
     private val TAXISH = Regex("^\\*;1\\d\\d;|податок|єсв|єдиний внесок")
-    private val FOP_OWN = Regex("продаж usd|продаж валют|купівл[яі] валют|від продажу|обмін валют|поповнення карт|пополнение карт|переказ власних")
+    private val FOP_OWN = Regex("продаж(а)? (usd|uah|eur|валют)|купівл[яі] валют|покупка (usd|uah|валют)|від продажу|от продажи|обмін валют|поповнення карт|пополнение карт|переказ власних|на власний рахунок|власних коштів|власного прибутку")
+    /** Lower case with PrivatBank's Latin «i» read as the Ukrainian «і» («вiд продажу», «клiєнтiв»). */
+    internal fun uk(s: String) = s.lowercase().replace('i', 'і')
 
     fun ids(k: Koshel): Set<String> {
         val out = mutableSetOf<String>()
@@ -50,7 +52,7 @@ object KTransfers {
         }
         for (o in ops) {
             // Inside the FOP account: currency sold or bought, money sent to one's own cards.
-            if (o.accountId in fop && FOP_OWN.containsMatchIn((o.description + " " + (o.counter ?: "")).lowercase())) out += o.id
+            if (o.accountId in fop && FOP_OWN.containsMatchIn(uk(o.description + " " + (o.counter ?: "")))) out += o.id
             if (o.accountId in foreign && (o.kop < 0 || (o.origAmount ?: 0L) < 0) && (o.bankCategory?.trim()?.lowercase() == "зняття готівки" || o.mcc in CASH)) out += o.id
             if (o.bankCategory?.trim()?.lowercase() in ownCats) out += o.id
             val d = o.description.lowercase()

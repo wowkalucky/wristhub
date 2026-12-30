@@ -51,4 +51,23 @@ class FopTest {
         val a = PrivatBizParse.ops(Xls.rows(javaClass.getResource("/fop-uah.xls")!!.readBytes())).accounts.single()
         assertEquals(0L, a.balance); assertEquals("2026-12-31", a.balanceDate)
     }
+
+    private fun fopOp(id: String, kop: Long, desc: String, counter: String) = BankOp(id, uah.accounts.single().id, 0, "2026-12-15", kop, description = desc, counter = counter, source = Bank.PRIVAT)
+
+    @Test fun privatsLatinIAndRussianWordingsAreOwnMoneyToo() {
+        val ops = listOf(fopOp("s1", 10_970_580, "Гривнi вiд продажу 3000.00 USD по курсу 36.5686", "Продаж UAH клiєнтiв"),
+            fopOp("s2", 5_000_00, "Гривни от продажи 100 USD", "Продажа UAH клиента"),
+            fopOp("s3", -5_000_00, "ПЕРЕРАХУВАННЯ КОШТIВ НА ВЛАСНИЙ РАХУНОК. ДЛЯ ПОПОВНЕННЯ КАРТКИ", "ТЕСТ ТЕСТ ТЕСТОВИЧ"),
+            fopOp("s4", -4_280_00, "#4731000000000000 IПН 0000000000 Переказ частини власного прибутку", "ТЕСТ ТЕСТ ТЕСТОВИЧ"))
+        val e = KLife.entries(k.copy(ops = k.ops + ops), emptyList(), today).associateBy { it.id }
+        assertTrue(listOf("s1", "s2", "s3", "s4").all { e.getValue(it).transfer })
+    }
+
+    @Test fun quarterlyTaxesToTheTreasuryAreTaxes() {
+        val ops = listOf(fopOp("t1", -3_000_00, "ЄП за 3 квартал 2024 року", "ОДВ, ГУДКСУ У ТЕСТОВІЙ ОБЛАСТI"),
+            fopOp("t2", -1_000_00, "ВЗ за 3 квартал 2024 року", "ОДВ, ГУДКСУ У ТЕСТОВІЙ ОБЛАСТI"),
+            fopOp("t3", -147_00, "101 ЗЕМЕЛЬНИЙ ПОДАТОК З ФIЗИЧНИХ ОСIБ", "ГОЛОВНЕ УДКСУ"))
+        val e = KLife.entries(k.copy(ops = k.ops + ops), emptyList(), today).associateBy { it.id }
+        assertTrue(listOf("t1", "t2", "t3").all { e.getValue(it).category == "tax.all" })
+    }
 }
