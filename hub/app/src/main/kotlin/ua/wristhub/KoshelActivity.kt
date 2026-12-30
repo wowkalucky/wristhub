@@ -122,12 +122,14 @@ class KoshelActivity : Activity() {
             val per = if (period.kind == ua.wristhub.core.koshel.KPeriod.Kind.CUSTOM) "за період" else "за рік"
             addView(row({ tile(it, "Капітальні $per", Fmt.uah(s.capitalYear - s.capitalIn), if (s.capitalIn > 0) "${Fmt.uah(s.capitalYear)} − повернено ${Fmt.uah(s.capitalIn)}" else "окремо від ціни життя") },
                 { tile(it, "Брутто $per", Fmt.uah(s.grossYear), "ціна життя + капітальні") }))
+            // Income: the average on the left, this month's fact on the right; what is expected lives on the income page.
+            val hide = k.settings.hideIncome
+            val openIncome: (() -> Unit)? = if (hide) null else ({ startActivity(Intent(this@KoshelActivity, KoshelIncomeActivity::class.java)) })
+            val incomeNow = ua.wristhub.core.koshel.KIncome.byMonthBySource(entries, listOf(t.take(7)))[t.take(7)]?.values?.sum() ?: 0L
             addView(row(
-                { tile(it, "Доходи на місяць", if (k.settings.hideIncome) "•••••" else Fmt.uah(s.incomeAvg), if (k.settings.hideIncome) "приховано" else "джерела ›", ui.ok,
-                    if (k.settings.hideIncome) null else ({ startActivity(Intent(this@KoshelActivity, KoshelIncomeActivity::class.java)) })) }))
-            val exp = plans.second + appsExpected.filter { it.month == nextMonth }.sumOf { it.kop ?: 0 }
-            if (KoshPeriod.hasNow(period, t) && (exp > 0 || expected != null)) addView(ui.label("Очікувано: " + listOfNotNull(expected, "${OForms.monthName(nextMonth)} ≈ ${Fmt.uah(exp)}".takeIf { exp > 0 }).joinToString(" · "), 13.5f).apply {
-                setPadding(0, ui.dp(4), 0, 0); setOnClickListener { startActivity(Intent(this@KoshelActivity, KoshelPlansActivity::class.java)) } })
+                { tile(it, "Доходи на місяць", if (hide) "•••••" else Fmt.uah(s.incomeAvg), if (hide) "приховано" else "середнє · джерела ›", ui.ok, openIncome) },
+                { if (KoshPeriod.hasNow(period, t)) tile(it, "Доходи цей місяць", if (hide) "•••••" else Fmt.uah(incomeNow), if (hide) "приховано" else "факт досі", ui.ok, openIncome)
+                  else tile(it, "Доходи за період", if (hide) "•••••" else Fmt.uah(s.incomeAvg * s.months), "за ${s.months} повних міс", ui.ok, openIncome) }))
             KLife.coverage(k).filter { (b, n) -> n in 1 until s.months }.forEach { (b, n) ->
                 addView(ui.label("${if (b == ua.wristhub.core.koshel.Bank.PRIVAT) "Приват" else "Моно"}: дані лише за $n міс — середнє приблизне", 12f, ui.warn))
             }
@@ -155,8 +157,10 @@ class KoshelActivity : Activity() {
         val usd = KoshelUsd.on(k)
         card("Статки", "wealth") {
             addView(row({ tile(it, "Разом", Fmt.uah(w.totalKop), (if (usd) KoshelUsd.of(this@KoshelActivity, w.totalKop) + " · " else "") +
-                    (ua.wristhub.core.koshel.KWealth.change(k, t)?.let { c -> (if (c >= 0) "+" else "−") + Fmt.uah(Math.abs(c)) + " за місяць" } ?: "перший місяць"), ui.accent, open) },
-                { tile(it, "Ліквідні · неліквідні", Fmt.uah(w.liquidKop), Fmt.uah(w.illiquidKop) + " в об'єктах", ui.text, open) }))
+                    (ua.wristhub.core.koshel.KWealth.change(k, t)?.let { c -> (if (c >= 0) "+" else "−") + Fmt.uah(Math.abs(c)) + " за місяць" } ?: "перший місяць"), ui.accent, open) }))
+            // Money apart from things: liquid in white, objects in grey.
+            addView(row({ tile(it, "Ліквідні", Fmt.uah(w.liquidKop), "гроші, запаси, борги", ui.text, open) },
+                { tile(it, "Неліквідні", Fmt.uah(w.illiquidKop), "об'єкти за оцінкою", ui.muted, open) }))
             val stale = (w.liquid + w.illiquid).count { it.stale }; val none = w.illiquid.count { it.note == "без оцінки" }
             listOfNotNull(stale.takeIf { it > 0 }?.let { "застарілих значень: $it" }, none.takeIf { it > 0 }?.let { "без оцінки: $it" },
                 "можливо, двічі: ${w.doubles.joinToString()}".takeIf { w.doubles.isNotEmpty() }).takeIf { it.isNotEmpty() }?.let {
