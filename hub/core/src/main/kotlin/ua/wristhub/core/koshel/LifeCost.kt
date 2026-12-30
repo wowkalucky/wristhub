@@ -52,7 +52,8 @@ object KLife {
             // Money of an income source reaching a card: its income is the statement, this is only the way it came.
             // Not when it is one's own money moving (from the FOP account to a card): that is no second payout.
             // A source's rules beat an income category on the operation; the owner's own source or transfer mark beats both.
-            val src = if (op.kop > 0 && !transfer && mark?.transfer == null && (mark?.category == null || mark.category.startsWith("income.") || mark.source != null))
+            // Money that only passed through realizes no source and is no income of one.
+            val src = if (op.kop > 0 && !transfer && mark?.transfer == null && mark?.transit != true && (mark?.category == null || mark.category.startsWith("income.") || mark.source != null))
                 KIncome.sourceOf(k, op, mark) else null
             val payer = src?.takeIf { KIncome.mode(k, it) == SourceMode.ACCRUALS }
             val receipt = src?.takeIf { payer == null }

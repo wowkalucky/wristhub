@@ -16,7 +16,7 @@ object KAccruals {
         val src = k.sources.firstOrNull { it.id == sourceId } ?: return Result(emptyList(), 0)
         val marks = k.marks.associateBy { it.opId }
         val own = KTransfers.ids(k)
-        val paid = k.ops.filter { it.kop > 0 && it.id !in own && marks[it.id]?.transfer != true && KIncome.payer(k, it, marks[it.id])?.id == sourceId }
+        val paid = k.ops.filter { it.kop > 0 && it.id !in own && marks[it.id]?.transfer != true && marks[it.id]?.transit != true && KIncome.payer(k, it, marks[it.id])?.id == sourceId }
             .sortedBy { it.date }
             .mapNotNull { op -> if (src.currency == "UAH") op.kop else if (op.origCurrency == 840 && src.currency == "USD") Math.abs(op.origAmount!!) else toSource(op.date, op.kop) }
         var pool = paid.sum()

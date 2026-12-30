@@ -27,4 +27,11 @@ class AccrualsTest {
         val r = KAccruals.realize(k, "rg", toUsd)
         assertEquals(0L, r.pending); assertEquals(50_00L, r.surplus)
     }
+
+    @Test fun aTransitInflowRealizesNothing() {
+        val k = Koshel(sources = listOf(src), statements = listOf(st("a", "2026-10-31", 1_000_00, 0)), ops = listOf(usdIn("p1", "2026-11-10", 600_00)),
+            marks = listOf(OpMark("p1", transit = true)))
+        assertEquals(0L, KAccruals.realize(k, "rg", toUsd).rows.single().realized)
+        assertEquals(EntryKind.NORMAL, KLife.entries(k, emptyList(), today).single { it.id == "p1" }.kind)
+    }
 }
