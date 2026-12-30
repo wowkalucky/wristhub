@@ -69,6 +69,20 @@ class KoshelIncomeActivity : Activity() {
                 tile(this, if (KoshPeriod.hasNow(period, t)) "Очікується (в дорозі)" else "На ФОП", if (KoshPeriod.hasNow(period, t)) Fmt.uah(pending) else Fmt.uah(fop)) })
             if (KoshPeriod.hasNow(period, t) && k.accounts.any { it.fop }) addView(ui.label("На ФОП: ${Fmt.uah(fop)}", 14f))
         }
+        // What is expected to go out: plans and the apps' expectations, this month and next (moved here from the home).
+        if (KoshPeriod.hasNow(period, t)) {
+            val now = t.take(7); val next = java.time.YearMonth.parse(now).plusMonths(1).toString()
+            val apps = try { store.expected(k) } catch (e: Exception) { emptyList() }
+            fun sum(m: String) = ua.wristhub.core.koshel.KPlans.expected(k, m) + apps.filter { it.month == m }.sumOf { it.kop ?: 0 }
+            fun split(m: String) = (listOf("плани" to ua.wristhub.core.koshel.KPlans.expected(k, m)) + listOf("oseli" to "Оселі", "kolesa" to "Колеса", "builds" to "Будови")
+                .map { (a, n) -> n to apps.filter { it.month == m && it.app == a }.sumOf { it.kop ?: 0 } }).filter { it.second > 0 }.joinToString(" · ") { "${it.first} ${Fmt.uah(it.second)}" }
+            card("Очікувані витрати") {
+                addView(ui.label("До кінця місяця ≈ ${Fmt.uah(sum(now))}", 15f, bold = true)); split(now).takeIf { it.isNotEmpty() }?.let { addView(ui.label(it, 12.5f, ui.muted)) }
+                addView(ui.label("${OForms.monthName(next)} ≈ ${Fmt.uah(sum(next))}", 15f).apply { setPadding(0, ui.dp(6), 0, 0) }); split(next).takeIf { it.isNotEmpty() }?.let { addView(ui.label(it, 12.5f, ui.muted)) }
+                addView(ui.label("Поруч — очікуваний дохід у панелі вище: «в дорозі». Деталі — «Плани».", 12f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) })
+                setOnClickListener { startActivity(Intent(this@KoshelIncomeActivity, KoshelPlansActivity::class.java)) }
+            }
+        }
         // Who it came from in the period: a donut with shares and the actual sums.
         val bySrc = ids.associateWith { id -> byMonth.values.sumOf { it[id] ?: 0L } }.filterValues { it > 0 }
         if (bySrc.isNotEmpty()) card("Джерела за період") {
