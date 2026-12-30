@@ -55,6 +55,20 @@ class KoshelSourceActivity : Activity() {
             if (months.isNotEmpty()) addView(ui.label("у середньому ${Fmt.uah(year / months.size)} за місяць з випискою · ${months.size} міс", 13f, ui.muted))
             if (st.noRate > 0) addView(ui.label("Без курсу на дату: ${st.noRate} випис. — не в сумах (онови «Курси»)", 12.5f, ui.warn))
         }
+        // Accruals and how they came true: withheld at once, realized (into the FOP account or to a card), still on the way.
+        if (ua.wristhub.core.koshel.KIncome.mode(k, src) == ua.wristhub.core.koshel.SourceMode.ACCRUALS) card("Нарахування й реалізація") {
+            val book = ua.wristhub.core.money.RateBook(KursyStore(this@KoshelSourceActivity).read())
+            val r = ua.wristhub.core.koshel.KAccruals.realize(k, src.id) { d, kop -> book.on(d, ua.wristhub.core.money.RateSource.NBU)?.first?.let { ua.wristhub.core.money.RateBook.cents(kop, it) } }
+            fun m(v: Long) = if (src.currency == "USD") Fmt.usd(v) else Fmt.uah(v)
+            addView(ui.label("Очікувано ${m(r.rows.sumOf { it.expected })} · реалізовано ${m(r.rows.sumOf { it.realized })} · в дорозі ${m(r.pending)}" +
+                (if (r.surplus > 0) " · понад ${m(r.surplus)}" else ""), 13.5f))
+            addView(ui.label("Утримане одразу (податки, донати) не чекає; решту реалізують надходження за правилами джерела — найстаріше нарахування першим.", 12f, ui.muted))
+            r.rows.sortedByDescending { it.date }.take(12).forEach { row ->
+                addView(ui.label("${Fmt.dmy(row.date)} · брутто ${m(row.gross)} · утримано ${m(row.withheld)} · ${if (row.pending == 0L) "✓ реалізовано" else "в дорозі ${m(row.pending)}"}", 13f,
+                    if (row.pending == 0L) ui.muted else ui.text).apply { setPadding(0, ui.dp(4), 0, 0) })
+            }
+            addView(ui.pill("+ нарахування", false, 13f) { KoshForms.accrual(this@KoshelSourceActivity, ui, store, src.id) { show() } }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = ui.dp(8) })
+        }
         if (months.size >= 2) card("По місяцях") {
             addView(MonthBarsView(this@KoshelSourceActivity).apply {
                 money = true

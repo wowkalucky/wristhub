@@ -47,7 +47,19 @@ enum class Bank { MONO, PRIVAT, CASH }
 @Serializable data class Detail(val key: String, val label: String, val value: Double, val unit: String = "")
 
 /** An income source; [payers] — words that mark its payouts in a bank statement (they are not income: the statement is). */
-@Serializable data class IncomeSource(val id: String, val name: String, val currency: String = "UAH", val payers: List<String> = emptyList(), val hidden: Boolean = false)
+/** How a source's income is counted: by its accruals (inflows only realize them) or by the inflows themselves. */
+@Serializable enum class SourceMode { ACCRUALS, RECEIPTS }
+/** Built-in sources are always there: cash income and income in kind (valued, adds no money). */
+@Serializable enum class SourceKind { OWN, CASH, KIND }
+
+/**
+ * An income source. [payers] — words of an inflow's description or counterparty, [ibans] — counterparty accounts: the
+ * rules that put an inflow to it. [mode] null — by the data (accruals once it has any).
+ */
+@Serializable data class IncomeSource(val id: String, val name: String, val currency: String = "UAH", val payers: List<String> = emptyList(), val hidden: Boolean = false,
+                                      val mode: SourceMode? = null, val kind: SourceKind = SourceKind.OWN, val ibans: List<String> = emptyList(),
+                                      /** Kinds of statement lines the owner pays himself (a FOP's taxes): not withheld, not spending of the statement. */
+                                      val selfPaid: Set<LineKind> = emptySet())
 
 /** One accrual of a source: [date] — its month in «Кошелі»; [period] — the month it is for; [gross] in minor units of [currency]. */
 @Serializable data class Statement(val id: String, val sourceId: String, val date: String, val period: String? = null, val currency: String,
@@ -58,7 +70,11 @@ enum class PlanKind { MONTHLY, EVERY_N, ONCE }
 data class Account(val id: String, val bank: Bank, val name: String, val currency: Int = 980, val own: Boolean = true,
                    val mask: String? = null, val sync: Boolean = true, val syncedTo: Long? = null,
                    /** Monobank: balance and credit limit in the account's minor units, when fetched ([balanceAt], epoch s); [reserve] — counts in reserves. */
-                   val balance: Long? = null, val creditLimit: Long? = null, val balanceAt: Long? = null, val reserve: Boolean = true)
+                   val balance: Long? = null, val creditLimit: Long? = null, val balanceAt: Long? = null, val reserve: Boolean = true,
+                   /** A FOP (business) account: income comes in, taxes go out, the rest moves to own cards. */
+                   val fop: Boolean = false,
+                   /** The day [balance] is for, when it comes from a statement (a FOP account's closing balance). */
+                   val balanceDate: String? = null)
 
 /** A Monobank jar: its balance (minor units of [currency]) as of [at]; [reserve] — counts in reserves. */
 @Serializable
@@ -95,7 +111,9 @@ data class BankOp(
 )
 
 @Serializable
-data class Manual(val id: String, val date: String, val kop: Long, val category: String, val note: String = "", val capital: Boolean = false)
+data class Manual(val id: String, val date: String, val kop: Long, val category: String, val note: String = "", val capital: Boolean = false,
+                  /** Income: the source it is from; cash income — the pocket it went into. */
+                  val sourceId: String? = null, val pocket: String? = null)
 
 /** A regular or planned payment; [match] — text in a bank operation's description that pays it. */
 @Serializable
@@ -127,7 +145,9 @@ data class OpMark(val opId: String, val category: String? = null, val transfer: 
                   /** An inflow that only passes through: neither income nor spending. */
                   val transit: Boolean = false,
                   /** An outflow that paid on the transit inflow with this id: out of spending too. */
-                  val transitFor: String? = null)
+                  val transitFor: String? = null,
+                  /** An inflow put to this income source by hand; "" — to none (beats the sources' rules). */
+                  val source: String? = null)
 
 @Serializable
 data class KSettings(
@@ -136,6 +156,8 @@ data class KSettings(
     val myNames: List<String> = emptyList(), val myIbans: List<String> = emptyList(),
     /** Spending groups the owner counts as cuttable in hard times; null — the defaults ([KReserve.DEFAULT_CUTTABLE]). */
     val cuttable: Set<String>? = null,
+    /** «Вести облік з»: nothing dated before it counts anywhere (it stays in the data); null — the whole history. */
+    val since: String? = null,
 )
 
 object KoshelCodec {

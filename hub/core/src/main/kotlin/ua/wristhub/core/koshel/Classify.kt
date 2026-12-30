@@ -31,6 +31,8 @@ object KClassify {
         if (PAYOUT.containsMatchIn(op.description.trim())) return "transfer.own"
         // Topping up one's own jar is saving (between own money); anyone else's jar is a donation.
         jar(op.description)?.let { return if (it in ownJars(k)) "transfer.own" else if (KCats.military(it)) "army.help" else "good.deeds" }
+        // A tax payment by its budget code or name (a FOP pays single tax and the social contribution so).
+        if (op.kop < 0 && (TAX.containsMatchIn(KTransfers.uk(op.description)) || TREASURY.containsMatchIn(KTransfers.uk(op.counter ?: "")))) return "tax.all"
         op.mcc?.let { KCats.fromMcc(it) }?.let { return it }
         KCats.fromBank(op.bankCategory)?.let { c ->
             val text = op.description + " " + (op.counter ?: "")
@@ -44,6 +46,9 @@ object KClassify {
         return if (op.kop > 0) "income.other" else "other.other"
     }
 
+    private val TAX = Regex("^\\*;1\\d\\d;|податок|єдиного податку|(^|[^\\p{L}])єсв([^\\p{L}]|$)|єдиний внесок|військовий збір|^(єп|вз) за \\d квартал")
+    /** The state treasury (ДКСУ and its regional offices) takes only taxes and duties. */
+    private val TREASURY = Regex("(^|[^\\p{L}])(г?у?дксу|казначейств)")
     private val TOP_UP = Regex("^поповнення «(.+)»", RegexOption.IGNORE_CASE)
     private val PAYOUT = Regex("^виплата банки «(.+)»", RegexOption.IGNORE_CASE)
     private fun jar(d: String) = TOP_UP.find(d.trim())?.groupValues?.get(1)?.trim()?.lowercase()

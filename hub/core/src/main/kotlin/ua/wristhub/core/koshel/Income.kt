@@ -71,13 +71,37 @@ object KIncome {
     }
 
     /** The source whose payer words are in the operation's description or counterparty (case aside); the first that fits. */
-    fun payer(k: Koshel, op: BankOp): IncomeSource? {
+    const val CASH = "cash"
+    const val KIND = "kind"
+
+    /** The built-in sources, once each. */
+    fun ensureBuiltins(k: Koshel): Koshel {
+        val add = listOfNotNull(
+            IncomeSource(CASH, "Готівковий", "UAH", kind = SourceKind.CASH, mode = SourceMode.RECEIPTS).takeIf { k.sources.none { s -> s.kind == SourceKind.CASH } },
+            IncomeSource(KIND, "Натуральний", "UAH", kind = SourceKind.KIND, mode = SourceMode.RECEIPTS).takeIf { k.sources.none { s -> s.kind == SourceKind.KIND } })
+        return if (add.isEmpty()) k else k.copy(sources = k.sources + add)
+    }
+
+    fun mode(k: Koshel, s: IncomeSource): SourceMode = s.mode ?: if (k.statements.any { it.sourceId == s.id }) SourceMode.ACCRUALS else SourceMode.RECEIPTS
+
+    /**
+     * The source an inflow belongs to: the owner's word first ([OpMark.source], "" — none), then the sources' rules
+     * (words, counterparty accounts). An accrual source takes money only from its first accrual on: earlier money has
+     * no accrual to realize, so it stays plain income.
+     */
+    fun sourceOf(k: Koshel, op: BankOp, mark: OpMark?): IncomeSource? {
+        mark?.source?.let { id -> return if (id.isEmpty()) null else k.sources.firstOrNull { it.id == id } }
         if (k.sources.isEmpty()) return null
         val t = (op.description + " " + (op.counter ?: "")).lowercase()
-        // Only from the source's first statement on: earlier money has no statement, so it stays income.
-        return k.sources.firstOrNull { s -> s.payers.any { it.isNotBlank() && it.lowercase() in t } &&
-            k.statements.filter { it.sourceId == s.id }.minOfOrNull { it.date.take(7) }?.let { op.date.take(7) >= it } == true }
+        // Between sources whose rules both fit, the more exact rule wins (the longest word that fits; an IBAN — exact).
+        return k.sources.filter { s ->
+            s.kind == SourceKind.OWN && (s.payers.any { it.isNotBlank() && it.lowercase() in t } || (op.counterIban != null && op.counterIban in s.ibans)) &&
+                (mode(k, s) == SourceMode.RECEIPTS || k.statements.filter { it.sourceId == s.id }.minOfOrNull { it.date.take(7) }?.let { op.date.take(7) >= it } == true)
+        }.maxByOrNull { s -> if (op.counterIban != null && op.counterIban in s.ibans) Int.MAX_VALUE else s.payers.filter { it.isNotBlank() && it.lowercase() in t }.maxOf { it.length } }
     }
+
+    /** An inflow realizing an accrual source (not income again); null — none. */
+    fun payer(k: Koshel, op: BankOp, mark: OpMark? = null): IncomeSource? = sourceOf(k, op, mark)?.takeIf { mode(k, it) == SourceMode.ACCRUALS }
 
     fun merge(k: Koshel, f: ImportFile, newId: () -> String): Pair<Koshel, ImportSummary> {
         val existing = k.sources.firstOrNull { it.name.equals(f.sourceName, ignoreCase = true) }
@@ -93,15 +117,31 @@ object KIncome {
         return k.copy(sources = sources, statements = statements.sortedBy { it.date }) to ImportSummary(added, replaced, existing == null, f.warnings)
     }
 
+    /** Statements of a file go into the chosen existing source (channels never make sources); its payer words join the rules. */
+    fun mergeInto(k: Koshel, f: ImportFile, sourceId: String): Pair<Koshel, ImportSummary> {
+        val src = k.sources.firstOrNull { it.id == sourceId } ?: return k to ImportSummary(0, 0, false, listOf("джерела немає"))
+        val withPayers = src.copy(payers = src.payers + f.payers.filter { p -> src.payers.none { it.equals(p, ignoreCase = true) } })
+        var added = 0; var replaced = 0
+        val statements = k.statements.toMutableList()
+        for (s in f.statements.map { it.copy(sourceId = src.id) }) {
+            val i = statements.indexOfFirst { it.sourceId == s.sourceId && it.id == s.id }
+            if (i >= 0) { statements[i] = s; replaced++ } else { statements += s; added++ }
+        }
+        return k.copy(sources = k.sources.map { if (it.id == src.id) withPayers else it }, statements = statements.sortedBy { it.date }) to
+            ImportSummary(added, replaced, false, f.warnings + listOfNotNull("валюта файлу ${f.currency}, джерела ${src.currency}".takeIf { f.currency != src.currency }))
+    }
+
     /** month → source id («bank» for income not from a source) → kopiyky. */
     fun byMonthBySource(entries: List<Entry>, months: List<String>): Map<String, Map<String, Long>> =
         entries.filter { it.month in months && it.kind == EntryKind.NORMAL && it.kop > 0 && !it.transfer && !it.capital && !it.ignored }
-            .groupBy { it.month }.mapValues { (_, l) -> l.groupBy { if (it.category == "income.source") it.sourceId ?: "bank" else "bank" }.mapValues { (_, g) -> g.sumOf { it.kop } } }
+            .groupBy { it.month }.mapValues { (_, l) -> l.groupBy { it.sourceId ?: "bank" }.mapValues { (_, g) -> g.sumOf { it.kop } } }
 
     fun source(k: Koshel, entries: List<Entry>, sourceId: String, months: List<String>): SourceStats {
         val mine = entries.filter { it.sourceId == sourceId && it.month in months && !it.ignored }
         val st = mine.filter { it.id.startsWith("st:") && it.kind != EntryKind.NO_RATE }
-        val gross = st.filter { it.category == "income.source" }.groupBy { it.month }.mapValues { (_, l) -> l.sumOf { it.kop } }
+        // Receipts sources: their income is the inflows; accrual sources: their statements.
+        val receipts = k.sources.firstOrNull { it.id == sourceId }?.let { KIncome.mode(k, it) == SourceMode.RECEIPTS } == true
+        val gross = (if (receipts) mine.filter { KLife.isIncome(it) } else st.filter { it.category == "income.source" }).groupBy { it.month }.mapValues { (_, l) -> l.sumOf { it.kop } }
         val ded = st.filter { it.kind == EntryKind.NORMAL && it.kop < 0 }.groupBy {
             when (it.category) { "tax.all" -> LineKind.TAX; "army.help" -> LineKind.ARMY; "good.deeds" -> LineKind.GOOD; else -> LineKind.OTHER_DEDUCTION }
         }.mapValues { (_, l) -> -l.sumOf { it.kop } }

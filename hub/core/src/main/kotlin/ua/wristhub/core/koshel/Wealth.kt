@@ -28,7 +28,7 @@ data class Wealth(val liquid: List<WealthLine>, val illiquid: List<WealthLine>) 
 
 object KWealth {
     /** 2 — debts of «Колеса» subtracted, switched-off sources left out (0.26). */
-    const val BASIS = 2
+    const val BASIS = 3
     const val HAND_STALE_DAYS = 90L
     const val ESTIMATE_STALE_DAYS = 182L
 
@@ -47,6 +47,17 @@ object KWealth {
             liquid += WealthLine("mono:${a.id}", a.name, "mono", kop, if (a.currency == 840) money(own, "USD") else if (a.currency == 980) money(own, "UAH") else "${own / 100} (${a.currency})",
                 a.balanceAt?.let { java.time.Instant.ofEpochSecond(it).atZone(ua.wristhub.core.svitlo.OutageCalendar.KYIV).toLocalDate().toString() },
                 false, kop != null, true, if (kop == null) "без курсу" else if (own < 0) "борг" else "", a.reserve, own.takeIf { a.currency == 840 })
+        }
+        // A FOP account (from its business statements): its balance is the sum of its operations, in its own currency.
+        k.accounts.filter { it.fop && it.own }.forEach { a ->
+            // The statement's closing balance and what moved after its day; without one — not counted (a partial history).
+            val mine = k.ops.filter { it.accountId == a.id && (a.balanceDate == null || it.date > a.balanceDate) }
+            val moved = if (a.currency == 840) mine.sumOf { it.origAmount ?: 0 } else mine.sumOf { it.kop }
+            val native = (a.balance ?: 0) + moved
+            val kop = if (a.currency == 840) usdKop(native) else native
+            val known = a.balance != null
+            liquid += WealthLine("fop:${a.id}", a.name, "fop", kop, money(native, if (a.currency == 840) "USD" else "UAH"), a.balanceDate ?: mine.maxOfOrNull { it.date }, false,
+                kop != null && known, true, if (!known) "залишку немає — імпортуй заключну виписку" else if (kop == null) "без курсу" else "за випискою", a.reserve, native.takeIf { a.currency == 840 })
         }
         k.jars.forEach { j ->
             val kop = when (j.currency) { 980 -> j.balance; 840 -> usdKop(j.balance); else -> null }
@@ -141,7 +152,8 @@ object KPocket {
             val amt = if (a.currency == "UAH") -op.kop else if (a.currency == "USD" && op.origCurrency == 840) op.origAmount?.let { Math.abs(it) } else null
             amt?.let { op.date to it }
         }
-        val outs = spent.filter { it.date > after }.map { it.date to it.kop }
+        val handIns = k.manual.filter { it.pocket == a.id && it.kop > 0 && it.date > after }.map { it.date to it.kop }
+        val outs = spent.filter { it.date > after }.map { it.date to it.kop } + handIns
         if (base == null && ins.isEmpty() && outs.isEmpty()) return null
         val sum = (base?.amount ?: 0) + ins.sumOf { it.second } + outs.sumOf { it.second }
         val on = (listOfNotNull(base?.date) + ins.map { it.first } + outs.map { it.first }).max()
