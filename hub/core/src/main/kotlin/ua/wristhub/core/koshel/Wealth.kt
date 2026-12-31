@@ -33,18 +33,19 @@ object KWealth {
     const val ESTIMATE_STALE_DAYS = 182L
 
     private fun older(date: String?, today: String, days: Long) = date != null && date < LocalDate.parse(today).minusDays(days).toString()
-    private fun money(minor: Long, cur: String) = ua.wristhub.core.money.MoneyInput.uah(minor).let { if (cur == "USD") "$ $it" else "$it ₴" }
+    private fun money(minor: Long, cur: String) = ua.wristhub.core.money.MoneyInput.uah(minor).let { if (cur == "USD") "$ $it" else if (cur == "EUR") "€ $it" else "$it ₴" }
+    private fun cur(code: Int) = when (code) { 840 -> "USD"; 978 -> "EUR"; else -> "UAH" }
 
-    /** [usdKop]: US cents → ₴ at today's НБУ (null — no rate). */
+    /** [usdKop]: US cents → ₴ at today's НБУ (null — no rate); [eurKop]: euro cents → ₴ the same way. */
     /** [fromPocket]: cash records no withdrawal covered ([Life.fromPocket]) — they come out of the ₴ pocket. */
     fun compute(k: Koshel, kolesa: Kolesa?, builds: Builds?, oseli: Oseli?, today: String, usdKop: (Long) -> Long?,
-                fromPocket: List<Entry> = emptyList()): Wealth {
+                fromPocket: List<Entry> = emptyList(), eurKop: (Long) -> Long? = { null }): Wealth {
         val uahPocket = KPocket.uah(k)?.id
         val liquid = ArrayList<WealthLine>()
         k.accounts.filter { it.bank == Bank.MONO && it.own && it.balance != null }.forEach { a ->
             val own = a.balance!! - (a.creditLimit ?: 0)
-            val kop = when (a.currency) { 980 -> own; 840 -> usdKop(own); else -> null }
-            liquid += WealthLine("mono:${a.id}", a.name, "mono", kop, if (a.currency == 840) money(own, "USD") else if (a.currency == 980) money(own, "UAH") else "${own / 100} (${a.currency})",
+            val kop = when (a.currency) { 980 -> own; 840 -> usdKop(own); 978 -> eurKop(own); else -> null }
+            liquid += WealthLine("mono:${a.id}", a.name, "mono", kop, if (a.currency in setOf(840, 978, 980)) money(own, cur(a.currency)) else "${own / 100} (${a.currency})",
                 a.balanceAt?.let { java.time.Instant.ofEpochSecond(it).atZone(ua.wristhub.core.svitlo.OutageCalendar.KYIV).toLocalDate().toString() },
                 false, kop != null, true, if (kop == null) "без курсу" else if (own < 0) "борг" else "", a.reserve, own.takeIf { a.currency == 840 })
         }
@@ -60,8 +61,8 @@ object KWealth {
                 kop != null && known, true, if (!known) "залишку немає — імпортуй заключну виписку" else if (kop == null) "без курсу" else "за випискою", a.reserve, native.takeIf { a.currency == 840 })
         }
         k.jars.forEach { j ->
-            val kop = when (j.currency) { 980 -> j.balance; 840 -> usdKop(j.balance); else -> null }
-            liquid += WealthLine("jar:${j.id}", j.title, "jar", kop, money(j.balance, if (j.currency == 840) "USD" else "UAH"),
+            val kop = when (j.currency) { 980 -> j.balance; 840 -> usdKop(j.balance); 978 -> eurKop(j.balance); else -> null }
+            liquid += WealthLine("jar:${j.id}", j.title, "jar", kop, money(j.balance, cur(j.currency)),
                 j.at?.let { java.time.Instant.ofEpochSecond(it).atZone(ua.wristhub.core.svitlo.OutageCalendar.KYIV).toLocalDate().toString() }, false, kop != null, true,
                 if (kop == null) "без курсу" else "", j.reserve, j.balance.takeIf { j.currency == 840 })
         }

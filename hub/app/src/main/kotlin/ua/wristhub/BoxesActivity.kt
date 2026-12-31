@@ -435,20 +435,21 @@ class BoxesActivity : Activity() {
 
         // Reading
         val prev = Boxes.lastReading(l, b.id, k).second
-        var none = !s.closed && s.readings.containsKey(b.id) && s.readings[b.id] == null
-        val noneAtStart = none
+        var none = !s.closed && Boxes.startsAsNone(s.readings[b.id])
         var wheels: Pair<View, () -> Int>? = null
         v.addView(section("Показник, кВт·год · попередній $prev (${name(Boxes.lastReading(l, b.id, k).first)})"))
         if (s.closed) {
             v.addView(ui.label(s.readings[b.id]?.let { "$it · +${it - prev} кВт·год" } ?: "не подав", 16f, bold = true))
         } else {
-            val w = readingWheels(s.readings[b.id] ?: prev, prev)
+            lateinit var noneBtn: android.widget.CheckBox
+            // Turning a wheel means a reading: «не подав» goes off by itself.
+            val w = ui.odometerWheels(this, (s.readings[b.id] ?: prev).toLong(), prev.toLong(), "кВт·год", onChange = { noneBtn.isChecked = false }).let { (vw, f) -> vw to { f().toInt() } }
             wheels = w
-            val noneBtn = android.widget.CheckBox(this).apply { text = "не подав"; setTextColor(ui.text); isChecked = none }
+            noneBtn = android.widget.CheckBox(this).apply { text = "не подав"; setTextColor(ui.text); isChecked = none }
             w.first.alpha = if (none) 0.35f else 1f
             noneBtn.setOnCheckedChangeListener { _, c -> none = c; w.first.alpha = if (c) 0.35f else 1f }
             v.addView(w.first); v.addView(noneBtn)
-            v.addView(ui.label("Ціла частина з лічильника +1", 12f, ui.muted))
+            v.addView(ui.label("Ціла частина з лічильника +1. Показник не змінився — зніми «не подав»: збережеться 0 кВт·год.", 12f, ui.muted))
         }
 
         // Payment
@@ -485,10 +486,10 @@ class BoxesActivity : Activity() {
                 } else if (uah != null && d != null) {
                     store.ledger = Boxes.addPayment(store.ledger, ua.wristhub.core.boxes.Payment(b.id, d.toString(), uah.movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).toLong(), note.text.toString().trim()))
                 }
-                // The reading is saved only when touched: a payment alone must not record «спожив 0».
+                // «не подав» ticked with no reading before: a payment alone records no reading; unticked — the wheels' value, 0 kWh included.
                 wheels?.let { w ->
-                    val touched = none != noneAtStart || w.second() != (s.readings[b.id] ?: prev)
-                    if (touched || s.readings.containsKey(b.id)) saveFor(k) { it.copy(readings = it.readings + (b.id to if (none) null else w.second())) }
+                    val (write, r) = Boxes.readingEntry(s.readings.containsKey(b.id), none, w.second())
+                    if (write) saveFor(k) { it.copy(readings = it.readings + (b.id to r)) }
                 }
                 show()
             }

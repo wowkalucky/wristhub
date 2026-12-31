@@ -50,12 +50,13 @@ class KoshelStore(ctx: Context) {
         val k = ua.wristhub.core.koshel.KMigrate.upgrade(file.decoded { KoshelCodec.decode(it) } ?: return Koshel())
         val book by lazy { ua.wristhub.core.money.RateBook(KursyStore(app).read()) }
         // Only the day's own rate: an earlier day's would hide the need to fetch the right one (the operation stays «без курсу»).
-        return ua.wristhub.core.koshel.KFx.uah(k) { date, cents -> book.on(date, ua.wristhub.core.money.RateSource.NBU)?.takeIf { it.second == null }?.first?.let { ua.wristhub.core.money.RateBook.kop(cents, it) } }
+        return ua.wristhub.core.koshel.KFx.uah(k) { cur, date, cents -> book.on(date, if (cur == 978) ua.wristhub.core.money.RateSource.NBU_EUR else ua.wristhub.core.money.RateSource.NBU)?.takeIf { it.second == null }?.first?.let { ua.wristhub.core.money.RateBook.kop(cents, it) } }
     }
 
     /** Whether «Кошелі» need НБУ rates — kept when the data is written, so checking costs no reading of the file. */
     fun needsRates(): Boolean = p.getBoolean("needsRates", File(app.filesDir, "koshel.json").exists())
-    private fun remember(k: Koshel) = p.edit().putBoolean("needsRates", ua.wristhub.core.koshel.KDualK.on(k) || ua.wristhub.core.koshel.KFx.dates(k).isNotEmpty()).apply()
+    private fun remember(k: Koshel) = p.edit().putBoolean("needsRates", ua.wristhub.core.koshel.KDualK.on(k) || ua.wristhub.core.koshel.KFx.dates(k).isNotEmpty() ||
+        ua.wristhub.core.koshel.KFx.dates(k, 978).isNotEmpty() || k.accounts.any { it.currency == 978 } || k.jars.any { it.currency == 978 }).apply()
 
     /** Statement currencies → hryvnias: UAH as is, USD at НБУ of the day; others without a rate. */
     fun fx(): ua.wristhub.core.koshel.Fx {
@@ -130,7 +131,9 @@ class KoshelStore(ctx: Context) {
         val os = try { if (on["oseli"] == true && Lab.on(app, "oseli")) OseliStore(app).load() else null } catch (e: Exception) { null }
         // Cash records no withdrawal covered come out of the ₴ pocket.
         val fromPocket = try { life().second.fromPocket } catch (e: Exception) { emptyList() }
-        return ua.wristhub.core.koshel.KWealth.compute(k, kol, bld, os, t, usdKop = { cents -> rate?.let { RateBook.kop(cents, it) } }, fromPocket = fromPocket)
+        val eur = RateBook(KursyStore(app).read()).today(RateSource.NBU_EUR, t)
+        return ua.wristhub.core.koshel.KWealth.compute(k, kol, bld, os, t, usdKop = { cents -> rate?.let { RateBook.kop(cents, it) } }, fromPocket = fromPocket,
+            eurKop = { cents -> eur?.let { RateBook.kop(cents, it) } })
     }
 
     /**

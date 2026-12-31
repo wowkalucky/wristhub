@@ -155,6 +155,16 @@ object Boxes {
     private val monthsUa = listOf("січень", "лютий", "березень", "квітень", "травень", "червень", "липень", "серпень", "вересень", "жовтень", "листопад", "грудень")
     fun monthName(m: String) = ym(m).let { "${monthsUa[it.monthValue - 1]} ${it.year}" }
 
+    /** The reading form opens with «не подав» ticked while the month has no reading of the box. */
+    fun startsAsNone(stored: Int?): Boolean = stored == null
+
+    /**
+     * What saving the reading form writes: (write?, reading). Unticked «не подав» submits the wheels' value — the same as
+     * before is a real reading of 0 kWh; ticked writes «не подав» over a reading, and nothing when there was none
+     * (a payment alone must not record a reading). [has] — the month already holds an entry for the box.
+     */
+    fun readingEntry(has: Boolean, none: Boolean, value: Int): Pair<Boolean, Int?> = (has || !none) to (if (none) null else value)
+
     /** Last known reading of [boxId] strictly before [before]: from closed months, else the box's start. */
     fun lastReading(l: Ledger, boxId: String, before: String): Pair<String, Int> {
         l.months.filter { it.closed && ym(it.month) < ym(before) }.sortedByDescending { ym(it.month) }.forEach { s ->

@@ -78,7 +78,8 @@ class KursyActivity : Activity() {
                         orientation = LinearLayout.VERTICAL
                         addView(ui.label(name(c.source), 17f, bold = true))
                         addView(ui.label(when {
-                            c.source == RateSource.NBU -> "офіційний"
+                            c.source == RateSource.NBU -> "офіційний, долар"
+                            c.source == RateSource.NBU_EUR -> "офіційний, євро"
                             c.source == RateSource.KOLOMYIA -> "вписується вручну"
                             c.banks -> "середній у банках, Мінфін"
                             else -> "середній готівковий, Мінфін"

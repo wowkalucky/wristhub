@@ -15,7 +15,7 @@ class KursyTest {
     )
 
     @Test fun cardsInOrderTodayOrLatest() {
-        val cs = Kursy.cards(rates, "2027-01-10", Kursy.ALL)
+        val cs = Kursy.cards(rates, "2027-01-10", Kursy.ALL - RateSource.NBU_EUR)
         assertEquals(listOf(RateSource.NBU, RateSource.IF, RateSource.POLTAVA, RateSource.KHARKIV, RateSource.KOLOMYIA), cs.map { it.source })
         assertEquals(40.5, cs[0].rate); assertNull(cs[0].approxFrom); assertEquals(0.5, cs[0].change!!, 1e-9)
         assertEquals("2027-01-09", cs[3].approxFrom); assertNull(cs[3].change)
@@ -48,6 +48,12 @@ class KursyMergeTest {
         val shared = listOf(r("2027-01-10", RateSource.KOLOMYIA, 41.2, true))
         val file = listOf(r("2027-01-10", RateSource.KOLOMYIA, 41.0, true), r("2027-01-09", RateSource.NBU, 40.0))
         assertEquals(listOf(RateSource.NBU), Kursy.missing(file, shared).map { it.source })
+    }
+    @Test fun euroComesRightAfterTheDollarНБУ() = assertEquals(listOf(RateSource.NBU, RateSource.NBU_EUR), Kursy.ALL.take(2))
+    @Test fun euroIsNotADollarRate() { assertEquals("EUR", RateSource.NBU_EUR.currency); assertTrue(Kursy.ALL.filter { it != RateSource.NBU_EUR }.all { it.currency == "USD" }) }
+    @Test fun dollarAppsGetNoEuroRates() {
+        val shared = listOf(r("2027-01-10", RateSource.NBU, 40.0, false), r("2027-01-10", RateSource.NBU_EUR, 47.0, false))
+        assertEquals(listOf(RateSource.NBU), Kursy.model(shared, emptyList()).map { it.source })
     }
     @Test fun modelSharedWins() {
         val shared = listOf(r("2027-01-10", RateSource.KOLOMYIA, 41.2, true))

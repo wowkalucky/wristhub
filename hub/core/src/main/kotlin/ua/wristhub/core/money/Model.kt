@@ -8,7 +8,8 @@ import kotlinx.serialization.Serializable
  */
 
 @Serializable
-enum class RateSource { NBU, IF, KOLOMYIA, POLTAVA, KHARKIV }
+/** [currency] — what the rate is ₴ per: every source counts dollars but [NBU_EUR] (НБУ for euro cards in «Кошелі»). */
+enum class RateSource(val currency: String = "USD") { NBU, IF, KOLOMYIA, POLTAVA, KHARKIV, NBU_EUR("EUR") }
 
 /**
  * A day's rate of a source: [rate] is what the apps count with — for a city since 0.11.1 the middle of [buy] and [sell]

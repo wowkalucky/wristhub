@@ -38,6 +38,12 @@ class WealthTest {
         val r = w(Koshel(accounts = listOf(mono("a", 10_000_00), mono("c", 7_000_00, limit = 10_000_00, reserve = false))))
         assertEquals(7_000_00L, r.reserveKop); assertEquals(7_000_00L, r.liquidKop)
     }
+    @Test fun euroAccountsAndJarsAtTheEuroRate() {
+        val k = Koshel(accounts = listOf(mono("e", 100_00, cur = 978)), jars = listOf(Jar("j", "Євро-банка", 978, balance = 10_00)))
+        val r = KWealth.compute(k, null, null, null, today, usd, eurKop = { c -> c * 50 })
+        assertEquals(listOf(5_000_00L, 500_00L), r.liquid.map { it.kop }); assertEquals(5_500_00L, r.liquidKop)
+        assertEquals(listOf("€ 100", "€ 10"), r.liquid.map { it.native }); assertEquals(0L, r.usdCents)
+    }
     @Test fun eurListedWithoutRate() {
         val l = w(Koshel(accounts = listOf(mono("e", 100_00, cur = 978)))).liquid.single()
         assertNull(l.kop); assertTrue(!l.counted)
