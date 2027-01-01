@@ -45,5 +45,21 @@ object KCharge {
         return (dayKop * (1 - 0.5 * share)).roundToLong()
     }
 
+    /** «Вдома» or «Станція» first: a saved record by its own session; a new one as the vehicle's last charge; none yet — at home. */
+    fun startsAtHome(k: Kolesa, vehicleId: String, rec: Rec?): Boolean {
+        if (rec != null) return rec.session != null
+        val last = k.records.filter { it.vehicleId == vehicleId && it.catId == "charge" }.maxByOrNull { it.date } ?: return true
+        return last.session != null
+    }
+
+    /** What keeps a home charge from being counted; null — it can be. */
+    fun problem(s: ChargeSession?, capacityKwh: Double?): String? = when {
+        capacityKwh == null || capacityKwh <= 0 -> "впиши ємність батареї"
+        s == null || s.fromPct !in 0..100 || s.toPct !in 0..100 -> "впиши відсотки з і по (0–100)"
+        s.toPct <= s.fromPct -> "«по» має бути більше за «з»"
+        nightShare(s) == null -> "кінець має бути пізніше за початок"
+        else -> null
+    }
+
     private fun parse(x: String) = try { LocalDateTime.parse(x) } catch (e: Exception) { null }
 }

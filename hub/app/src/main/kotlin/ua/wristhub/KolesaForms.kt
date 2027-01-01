@@ -169,13 +169,35 @@ object KForms {
         box.addView(fuelRow)
 
         // A home charge counted from battery % and time: kWh with losses, the price weighed by day and night minutes.
-        val socB = BuildsForms.wide(ui, box)
+        // Charging: «Вдома» counts kWh, price and sum from % and time; «Станція» — sum or price with kWh, as typed.
+        var home = KCharge.startsAtHome(k, vehicleId, rec ?: prefill)
+        val modeRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false; setPadding(0, ui.dp(8), 0, 0) }
+        box.addView(modeRow, box.indexOfChild(fuelRow))
         val socBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }.also { box.addView(it) }
         var session: ChargeSession? = start?.session
-        val socRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isBaselineAligned = false }.also { socBox.addView(it) }
-        val fromPct = EditText(a).apply { hint = "з, %"; inputType = InputType.TYPE_CLASS_NUMBER; setText(session?.fromPct?.toString() ?: "") }
-        val toPct = EditText(a).apply { hint = "по, %"; inputType = InputType.TYPE_CLASS_NUMBER; setText(session?.toPct?.toString() ?: "") }
-        socRow.addView(fromPct, LinearLayout.LayoutParams(0, -2, 1f)); socRow.addView(ui.label("→", 16f, ui.muted).apply { setPadding(ui.dp(8), 0, ui.dp(8), 0) }); socRow.addView(toPct, LinearLayout.LayoutParams(0, -2, 1f))
+        // No capacity on the vehicle yet: typed here, kept on the vehicle when the record is saved.
+        val capField = EditText(a).apply { hint = "Ємність батареї, кВт·год"; inputType = money; visibility = if (v.batteryKwh == null) View.VISIBLE else View.GONE }.also { socBox.addView(it) }
+        fun capNow() = v.batteryKwh ?: num(capField.text.toString())?.takeIf { it > 0 }
+        // Battery % on two sliders 0–100; «з» never above «по» (dragging one past the other moves it along).
+        var fromV = session?.fromPct ?: 20; var toV = session?.toPct ?: 80
+        var applySessionRef: () -> Unit = {}
+        fun slider(caption: String, value: Int, set: (Int) -> Unit): android.widget.SeekBar {
+            val lab = ui.label("", 15f, ui.text, bold = true).apply { setPadding(0, ui.dp(8), 0, 0) }
+            socBox.addView(lab)
+            val bar = android.widget.SeekBar(a).apply { max = 100; progress = value; setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10)) }
+            fun paint(x: Int) { lab.text = "$caption $x%" }
+            paint(value)
+            bar.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(b: android.widget.SeekBar, x: Int, user: Boolean) { paint(x); if (user) { set(x); applySessionRef() } }
+                override fun onStartTrackingTouch(b: android.widget.SeekBar) {}
+                override fun onStopTrackingTouch(b: android.widget.SeekBar) {}
+            })
+            socBox.addView(bar, LinearLayout.LayoutParams(-1, -2))
+            return bar
+        }
+        lateinit var toBar: android.widget.SeekBar
+        val fromBar = slider("Заряд з", fromV) { x -> fromV = x; if (toV < x) { toV = x; toBar.progress = x } }
+        toBar = slider("по", toV) { x -> toV = x; if (fromV > x) { fromV = x; fromBar.progress = x } }
         val twoDefault = TarifyStore(a).meters.any { it.category == ua.wristhub.core.tarify.Category.HOUSEHOLD && it.zoning == ua.wristhub.core.tarify.Zoning.TWO_ZONE }
         val d0 = LocalDate.parse(date)
         var tStart = session?.start ?: d0.minusDays(1).atTime(23, 0).toString()
@@ -264,7 +286,7 @@ object KForms {
         val homeKop = TarifyStore(a).data?.household?.kopVat?.toLong()
         fun homeDefaults() {
             if (rec != null || opId != null || cat != "charge") return
-            if (place.text.isBlank()) place.setText("Вдома")
+            if (place.text.isBlank() && home) place.setText("Вдома")
             if (price.text.isBlank() && homeKop != null) {
                 val c = course(k, date)
                 val p = if (usdMode) c?.let { RateBook.cents(homeKop, it) } else homeKop
@@ -273,19 +295,15 @@ object KForms {
         }
         applySession = {
             startB.text = hm(tStart); endB.text = hm(tEnd)
-            val f = fromPct.text.toString().trim().toIntOrNull(); val t = toPct.text.toString().trim().toIntOrNull()
-            val cap = v.batteryKwh
-            session = if (f != null && t != null && f in 0..100 && t in 0..100) ChargeSession(f, t, tStart, tEnd, twoZone.isChecked) else null
+            val cap = capNow()
+            session = ChargeSession(fromV, toV, tStart, tEnd, twoZone.isChecked)
             val s = session
             val kwh = s?.let { KCharge.kwh(it, cap, KCharge.eff(v)) }
             val share = s?.let { KCharge.nightShare(it) }
-            socNote.text = when {
-                cap == null -> "Вкажи ємність батареї: ⚙ → транспорт"
-                s == null -> "Відсотки з і по — цілі числа 0–100"
-                share == null -> "Кінець має бути пізніше за початок"
-                kwh == null -> "«По» має бути більше за «з»"
-                else -> "${MoneyInput.plain(Math.round(kwh * 100))} кВт·год з розетки (ККД ${Math.round(KCharge.eff(v) * 100)}%)" +
-                    (if (s!!.twoZone) " · ніч ${Math.round(share * 100)}%" else "")
+            socNote.text = when (val pr = KCharge.problem(s, cap)) {
+                null -> "${MoneyInput.plain(Math.round((kwh ?: 0.0) * 100))} кВт·год з розетки (ККД ${Math.round(KCharge.eff(v) * 100)}%)" +
+                    (if (s!!.twoZone) " · ніч ${Math.round((share ?: 0.0) * 100)}%" else "") + (if (homeKop == null) " · ціни з «Тарифів» немає — впиши ₴/кВт·год" else "")
+                else -> pr.replaceFirstChar { it.uppercase() }
             }
             if (kwh != null && share != null) {
                 setText(qty, MoneyInput.plain(Math.round(kwh * 100))); order = FuelMath.touch(order, FuelMath.Field.QTY)
@@ -295,7 +313,8 @@ object KForms {
                 recompute()
             }
         }
-        listOf(fromPct, toPct).forEach { it.addTextChangedListener(object : android.text.TextWatcher {
+        applySessionRef = { applySession() }
+        listOf(capField).forEach { it.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(x: CharSequence?, s: Int, c: Int, n: Int) {}
             override fun onTextChanged(x: CharSequence?, s: Int, b: Int, c: Int) {}
             override fun afterTextChanged(x: android.text.Editable?) { applySession() }
@@ -303,13 +322,21 @@ object KForms {
         twoZone.setOnCheckedChangeListener { _, _ -> applySession() }
         fun socShown() {
             val on = cat == "charge"
-            socB.visibility = if (on) View.VISIBLE else View.GONE
-            if (!on) socBox.visibility = View.GONE
-            socB.text = (if (socBox.visibility == View.VISIBLE) "▾ " else "▸ ") + "Рахувати з % і часу"
+            modeRow.visibility = if (on) View.VISIBLE else View.GONE
+            socBox.visibility = if (on && home) View.VISIBLE else View.GONE
+            sum.hint = if (on && home) "Сума — порахується" else "Сума"
+            modeRow.removeAllViews()
+            listOf(true to "Вдома", false to "Станція").forEach { (h, t) ->
+                modeRow.addView(ui.pill(t, h == home, 14f) {
+                    if (h == home) return@pill
+                    home = h
+                    if (rec == null) { if (h && place.text.isBlank()) place.setText("Вдома") else if (!h && place.text.toString() == "Вдома") place.setText("") }
+                    if (h) applySession() else session = null
+                    socShown()
+                }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) })
+            }
         }
-        socB.setOnClickListener { socBox.visibility = if (socBox.visibility == View.VISIBLE) View.GONE else View.VISIBLE; if (socBox.visibility == View.GONE) session = null else applySession(); socShown() }
         startB.text = hm(tStart); endB.text = hm(tEnd)
-        if (start?.session != null && cat == "charge") { socBox.visibility = View.VISIBLE; applySession() }
         fun switchTo(usd: Boolean) {
             if (usd == usdMode) return
             val now = listOf(sum.text.toString(), price.text.toString())
@@ -328,6 +355,8 @@ object KForms {
         dealB.setOnClickListener { pick(a, "За домовленістю", listOf(null to "—") + deals.map { it.id to it.title }) { deal = it; deals.firstOrNull { d -> d.id == it }?.let { d -> cat = d.catId }; refresh() } }
         socShownRef = ::socShown
         fillMoney(); refresh(); homeDefaults()
+        // After the money fields are filled: a home charge shows its kWh, price and sum at once.
+        if (cat == "charge" && home) applySession()
 
         // Title on the left, the date on the right — tap to change it.
         val title = when { opId != null -> "Виконано: " + k.ops.first { it.id == opId }.title; rec == null -> "Новий запис"; else -> "Запис" }
@@ -349,9 +378,17 @@ object KForms {
             Undo.offerSnapshot(a, ui, "Запис видалено", before, { store.load() }, { store.save(it) }) { done() } }
         // A new one starts with the keyboard: fuel and charging at the quantity (the price is usually known), others at the sum.
         // An existing one opens to be read — the keyboard would hide «Видалити».
-        val d = b.showStyled().let { if (rec == null) it.keyboard(if (fuelRow.visibility == View.VISIBLE) qty else sum) else it }
+        // A home charge is set on the sliders: the keyboard only for a missing capacity.
+        val focus: View? = if (cat == "charge" && home) capField.takeIf { it.visibility == View.VISIBLE } else if (fuelRow.visibility == View.VISIBLE) qty else sum
+        val d = b.showStyled().let { if (rec == null && focus != null) it.keyboard(focus) else it }
         var warned = false
         d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val atHome = cat == "charge" && home
+            if (atHome) {
+                applySession()
+                KCharge.problem(session, capNow())?.let { pr -> toast(a, pr.replaceFirstChar { it.uppercase() }); return@setOnClickListener }
+                if (MoneyInput.money(sum.text.toString()) == null) { price.apply { error = "впиши ціну за кВт·год"; requestFocus() }; return@setOnClickListener }
+            }
             val typed = MoneyInput.money(sum.text.toString())
             if (typed == null) { sum.apply { error = "впиши суму" + if (fuelRow.visibility == View.VISIBLE) " — або ціну й кількість" else ""; requestFocus() }; return@setOnClickListener }
             val am = when {
@@ -368,7 +405,9 @@ object KForms {
             val q = num(qty.text.toString())?.takeIf { fuelRow.visibility == View.VISIBLE && it > 0 }
             val (pay, wallet) = payRow.value()
             val nr = Rec(rec?.id ?: newId(), vehicleId, date, am.kop, am.usdCents, cat, kmV, q, place.text.toString().trim(), note.text.toString().trim(), deal, rec?.opId,
-                pay = pay, walletId = wallet, session = session.takeIf { cat == "charge" && socBox.visibility == View.VISIBLE })
+                pay = pay, walletId = wallet, session = session.takeIf { atHome })
+            val newCap = capNow().takeIf { atHome && v.batteryKwh == null }
+            if (newCap != null) store.update { cur -> cur.copy(vehicles = cur.vehicles.map { x -> if (x.id == vehicleId) x.copy(batteryKwh = newCap) else x }) }
             store.update { cur -> (if (opId != null) KOps.done(cur, opId, nr) else KOps.saveRecord(cur, nr.copy(opPrevDate = rec?.opPrevDate, opPrevKm = rec?.opPrevKm)))
                 .let { x -> if (owner != vehicleId) KOps.moveRecordTo(x, nr.id, owner) else x } }
             if (owner != vehicleId) toast(a, "Перенесено на ${owners.firstOrNull { it.id == owner }?.name ?: ""}")
