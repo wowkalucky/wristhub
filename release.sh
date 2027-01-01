@@ -11,7 +11,8 @@ V="${1:?usage: ./release.sh <version>}"
 NOTES="$(awk -v v="$V" '/^## /{p = ($2 == v); next} p' CHANGELOG.md | sed -e '/./,$!d')"
 [[ -n "$NOTES" ]] || { echo "CHANGELOG.md has no '## $V' section"; exit 1; }
 [[ "$V" =~ ^[0-9]+(\.[0-9]+)*$ ]] || { echo "version must look like 0.3.0"; exit 1; }
-[[ "$(git branch --show-current)" == "main" ]] || { echo "release from main only"; exit 1; }
+# The public edition lives on the local branch `public` (remote `public`); development is private (wowkalucky/wowhub).
+[[ "$(git branch --show-current)" == "public" ]] || { echo "release from the public branch only"; exit 1; }
 [[ -z "$(git status --porcelain)" ]] || { echo "working tree not clean"; exit 1; }
 git rev-parse -q --verify "refs/tags/v$V" >/dev/null && { echo "tag v$V exists"; exit 1; }
 [[ -f signing/wristhub.properties ]] || { echo "signing/wristhub.properties missing"; exit 1; }
@@ -29,6 +30,6 @@ cp hub/app/build/outputs/apk/release/app-release.apk "$APK"
 git add hub/version.properties
 git commit -q -m "release v$V"
 git tag -a "v$V" -m "WristHub $V"
-git push -q origin main "v$V"
-gh release create "v$V" "$APK" --title "WristHub $V" --notes "$NOTES"
+git push -q public HEAD:main "v$V"
+gh release create --repo wowkalucky/wristhub "v$V" "$APK" --title "WristHub $V" --notes "$NOTES"
 echo "released v$V (versionCode $CODE): $APK"
