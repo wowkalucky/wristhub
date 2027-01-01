@@ -25,6 +25,8 @@ data class Vehicle(
     val soldOn: String? = null, val soldKop: Long? = null, val soldUsdCents: Long? = null, val soldKm: Long? = null,
     /** The owner's estimated sale price now, set on [estOn] — the capital kilometre of a vehicle still owned. */
     val estKop: Long? = null, val estUsdCents: Long? = null, val estOn: String? = null,
+    /** Usable battery, kWh; [chargeEffPct] — wall-to-battery efficiency of home charging (null — [KCharge.DEFAULT_EFF]). */
+    val batteryKwh: Double? = null, val chargeEffPct: Int? = null,
 ) { val sold: Boolean get() = soldOn != null }
 
 /** [kinds]: the vehicle types that see it (null — all). */
@@ -42,7 +44,13 @@ data class Rec(
     val opPrevDate: String? = null, val opPrevKm: Long? = null,
     /** «Чим оплачено»; [walletId] — the wallet when [pay] is WALLET. */
     val pay: Pay? = null, val walletId: String? = null,
+    /** A home charge counted from battery % and time ([KCharge]); null — kWh as typed. */
+    val session: ChargeSession? = null,
 )
+
+/** A charge known by battery % [fromPct] → [toPct] and wall-clock [start] → [end] ("YYYY-MM-DDTHH:MM"); [twoZone] — night half-price. */
+@Serializable
+data class ChargeSession(val fromPct: Int, val toPct: Int, val start: String, val end: String, val twoZone: Boolean = false)
 
 /** A prepaid wallet (an EV charging network): top-ups are the spending, sessions paid from it are only analytics. */
 @Serializable
