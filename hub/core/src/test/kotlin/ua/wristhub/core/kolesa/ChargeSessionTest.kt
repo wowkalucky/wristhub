@@ -25,4 +25,24 @@ class ChargeSessionTest {
         val k = Kolesa(records = listOf(Rec("r", "v", "2027-01-02", 100_00, catId = "charge", qty = 50.0, session = s(20, 80, "2027-01-01T22:00", "2027-01-02T06:00"))))
         assertEquals(k.records, KolesaCodec.decode(KolesaCodec.encode(k))!!.records)
     }
+
+    private fun charge(id: String, date: String, session: ChargeSession? = null) = Rec(id, "v", date, 100_00, catId = "charge", qty = 10.0, session = session)
+    private val sess = ChargeSession(20, 80, "2027-01-01T22:00", "2027-01-02T06:00")
+
+    @Test fun aNewChargeStartsAtHomeWithNoHistory() = assertEquals(true, KCharge.startsAtHome(Kolesa(), "v", null))
+    @Test fun aNewChargeFollowsTheLastOne() {
+        val k = Kolesa(records = listOf(charge("a", "2027-01-01", sess), charge("b", "2027-01-03")))
+        assertEquals(false, KCharge.startsAtHome(k, "v", null))
+        assertEquals(true, KCharge.startsAtHome(k.copy(records = k.records.reversed().map { if (it.id == "a") it.copy(date = "2027-01-05") else it }), "v", null))
+    }
+    @Test fun aSavedChargeKeepsItsMode() {
+        assertEquals(true, KCharge.startsAtHome(Kolesa(), "v", charge("a", "2027-01-01", sess)))
+        assertEquals(false, KCharge.startsAtHome(Kolesa(), "v", charge("a", "2027-01-01")))
+    }
+
+    @Test fun problemNoCapacity() = assertEquals("впиши ємність батареї", KCharge.problem(sess, null))
+    @Test fun problemNoPercents() = assertEquals("впиши відсотки з і по (0–100)", KCharge.problem(null, 75.0))
+    @Test fun problemNotUp() = assertEquals("«по» має бути більше за «з»", KCharge.problem(sess.copy(toPct = 20), 75.0))
+    @Test fun problemTime() = assertEquals("кінець має бути пізніше за початок", KCharge.problem(sess.copy(end = "2027-01-01T21:00"), 75.0))
+    @Test fun noProblem() = assertNull(KCharge.problem(sess, 75.0))
 }
