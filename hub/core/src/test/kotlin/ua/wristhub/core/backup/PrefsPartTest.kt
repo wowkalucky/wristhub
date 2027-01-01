@@ -8,13 +8,13 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 
 class PrefsPartTest {
-    @Test fun secretsNeverPass() = assertEquals(JsonObject(emptyMap()), PrefsPart.encode("boxes", mapOf("email" to "x", "password" to "y", "consumer" to "z")))
+    @Test fun secretsNeverPass() = assertEquals(JsonObject(emptyMap()), PrefsPart.encode("svitlo", mapOf("email" to "x", "password" to "y", "consumer" to "z")))
 
     @Test fun unknownKeysDropped() =
         assertEquals(setOf("mode"), PrefsPart.encode("svitlo", mapOf("mode" to "q", "days" to "…", "fetchedAt" to 1L)).keys)
 
     @Test fun typedRoundTrip() {
-        val m = mapOf("kolesa" to true, "order" to "a,b")
+        val m = mapOf("kursy" to true, "order" to "a,b")
         assertEquals(m, PrefsPart.decode(PrefsPart.encode("lab", m)))
         val r = PrefsPart.decode(PrefsPart.encode("calendar", mapOf("reminder" to 30, "enabled" to false)))!!
         assertIs<Int>(r["reminder"]); assertEquals(30, r["reminder"]); assertEquals(false, r["enabled"])

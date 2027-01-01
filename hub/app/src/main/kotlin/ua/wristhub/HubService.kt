@@ -12,7 +12,6 @@ import ua.wristhub.core.HttpRelay
 import ua.wristhub.core.HubContext
 import ua.wristhub.core.Router
 import ua.wristhub.core.svitlo.SvitloModule
-import ua.wristhub.core.boxes.BoxesModule
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -31,14 +30,12 @@ class HubService : Service() {
         if (relay == null) {
             val r = HttpRelay(UrlConnectionTransport(), PrefsResponseCache(this)) { System.currentTimeMillis() }
             relay = r
-            router = Router(listOf(SvitloModule(PrefsSettingsStore(this)), BoxesModule(PrefsBoxesSource(this))), HubContext(r))
+            router = Router(listOf(SvitloModule(PrefsSettingsStore(this))), HubContext(r))
             relink()
             if (Lab.on(this, "svitlo")) SvitloJob.schedule(this)
             // The watch comes and goes (Bluetooth, distance): look every 2 minutes, relink when it is back.
             worker.scheduleWithFixedDelay({ tick() }, 2, 2, TimeUnit.MINUTES)
             worker.execute { SvitloJob.run(this) }
-            if (Lab.on(this, "boxes")) BoxesLinkService.start(this)
-            if (Lab.on(this, "remonty")) BuildLinkService.start(this)
             HubLog.add("hub service started")
         } else when (intent?.action) {
             ACTION_SYNC -> {
@@ -58,13 +55,12 @@ class HubService : Service() {
 
     /** Cheap check of the watch; a full relink only when it is connected but the link is not ready. */
     private fun tick() {
-        try { BoxesJob.run(this) } catch (e: Exception) { HubLog.add("бокси: ${e.message}") }
         val l = link ?: return relink()
         try { l.check { connected -> if (connected && !l.ready) worker.execute { relink() } } } catch (e: Exception) { HubLog.add("wear check: ${e.message}") }
     }
 
     private fun relink() {
-        // «Світло» switched off: no watch link for it (the Boxes watch app has its own process).
+        // «Світло» switched off: no watch link for it.
         if (!Lab.on(this, "svitlo")) { link?.stop(); link = null; return }
         val r = router ?: return
         try {

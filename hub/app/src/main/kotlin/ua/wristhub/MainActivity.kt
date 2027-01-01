@@ -13,14 +13,6 @@ import android.widget.TextView
 class MainActivity : Activity() {
     private lateinit var ui: Ui
     private var watchMark: android.widget.ImageView? = null
-    private var boxesWatchMark: android.widget.ImageView? = null
-    private var remontyWatchMark: android.widget.ImageView? = null
-    private var boxesLine: TextView? = null
-    private var remontyLine: TextView? = null
-    private var kolesaLine: TextView? = null
-    private var oseliLine: TextView? = null
-    private var koshelLine: TextView? = null
-    private var koshelStamp = -1L
     private var kursyLine: TextView? = null
     private lateinit var svitloLine: TextView
     private lateinit var tarifyLine: TextView
@@ -87,7 +79,7 @@ class MainActivity : Activity() {
         val apps = ui.cardBox()
         apps.addView(ui.label("Мікро-застосунки", 17f, bold = true))
         val rows = HashMap<String, View>() // added below in the owner's order, only those switched on (⚙)
-        // Watch apps with their own row here; «Бокси» (also on the watch) keeps its Lab row below.
+        // Watch apps with their own row here.
         WatchApps.all.filter { it.app == "svitlo" }.forEach { a ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
@@ -120,91 +112,6 @@ class MainActivity : Activity() {
             addView(col, LinearLayout.LayoutParams(0, -2, 1f))
             addView(ui.label("›", 26f, ui.muted))
             setOnClickListener { startActivity(Intent(this@MainActivity, TarifyActivity::class.java)) }
-        }
-        rows["boxes"] = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
-            isClickable = true; isFocusable = true
-            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
-            addView(android.widget.ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_boxes) }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { rightMargin = ui.dp(12) })
-            val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-            col.addView(ui.label("Бокси", 16f, bold = true))
-            boxesLine = ui.label("", 13f, ui.muted); col.addView(boxesLine)
-            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-            // Lab flask, then the watch part — tinted like Svitlo's.
-            addView(android.widget.ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.ic_flask); contentDescription = "Експериментальний"
-                imageTintList = android.content.res.ColorStateList.valueOf(ui.muted)
-            }, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(8) })
-            boxesWatchMark = android.widget.ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_watch); contentDescription = "Годинник" }
-            addView(boxesWatchMark, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(10) })
-            addView(ui.label("›", 26f, ui.muted))
-            setOnClickListener { startActivity(Intent(this@MainActivity, BoxesActivity::class.java)) }
-        }
-        rows["remonty"] = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
-            isClickable = true; isFocusable = true
-            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
-            addView(android.widget.ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_remonty) }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { rightMargin = ui.dp(12) })
-            val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-            col.addView(ui.label("Будови", 16f, bold = true))
-            remontyLine = ui.label("", 13f, ui.muted); col.addView(remontyLine)
-            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(android.widget.ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.ic_flask); contentDescription = "Експериментальний"
-                imageTintList = android.content.res.ColorStateList.valueOf(ui.muted)
-            }, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(8) })
-            remontyWatchMark = android.widget.ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_watch); contentDescription = "Годинник" }
-            addView(remontyWatchMark, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(10) })
-            addView(ui.label("›", 26f, ui.muted))
-            setOnClickListener { startActivity(Intent(this@MainActivity, BuildsActivity::class.java)) }
-        }
-        rows["kolesa"] = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
-            isClickable = true; isFocusable = true
-            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
-            addView(android.widget.ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_kolesa) }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { rightMargin = ui.dp(12) })
-            val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-            col.addView(ui.label("Колеса", 16f, bold = true))
-            kolesaLine = ui.label("", 13f, ui.muted); col.addView(kolesaLine)
-            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(android.widget.ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.ic_flask); contentDescription = "Експериментальний"
-                imageTintList = android.content.res.ColorStateList.valueOf(ui.muted)
-            }, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(10) })
-            addView(ui.label("›", 26f, ui.muted))
-            setOnClickListener { startActivity(Intent(this@MainActivity, KolesaActivity::class.java)) }
-        }
-        rows["oseli"] = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
-            isClickable = true; isFocusable = true
-            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
-            addView(android.widget.ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_oseli) }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { rightMargin = ui.dp(12) })
-            val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-            col.addView(ui.label("Оселі", 16f, bold = true))
-            oseliLine = ui.label("", 13f, ui.muted); col.addView(oseliLine)
-            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(android.widget.ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.ic_flask); contentDescription = "Експериментальний"
-                imageTintList = android.content.res.ColorStateList.valueOf(ui.muted)
-            }, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(10) })
-            addView(ui.label("›", 26f, ui.muted))
-            setOnClickListener { startActivity(Intent(this@MainActivity, OseliActivity::class.java)) }
-        }
-        rows["koshel"] = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
-            isClickable = true; isFocusable = true
-            background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(ui.field), null, ui.round(ui.card))
-            addView(android.widget.ImageView(this@MainActivity).apply { setImageResource(R.mipmap.ic_koshel) }, LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)).apply { rightMargin = ui.dp(12) })
-            val col = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
-            col.addView(ui.label("Кошелі", 16f, bold = true))
-            koshelLine = ui.label("", 13f, ui.muted); col.addView(koshelLine); koshelStamp = -1L
-            addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(android.widget.ImageView(this@MainActivity).apply {
-                setImageResource(R.drawable.ic_flask); contentDescription = "Експериментальний"
-                imageTintList = android.content.res.ColorStateList.valueOf(ui.muted)
-            }, LinearLayout.LayoutParams(ui.dp(20), ui.dp(20)).apply { rightMargin = ui.dp(10) })
-            addView(ui.label("›", 26f, ui.muted))
-            setOnClickListener { startActivity(Intent(this@MainActivity, KoshelActivity::class.java)) }
         }
         rows["kursy"] = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, ui.dp(12), 0, ui.dp(4))
@@ -245,60 +152,10 @@ class MainActivity : Activity() {
     private fun refreshStatus() {
         val ws = WatchStatus.get(this)
         watchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (ws.problem) ui.accent else ui.muted)
-        boxesWatchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (WatchStatus.boxes(this).problemFor("boxes")) ui.accent else ui.muted)
-        remontyWatchMark?.imageTintList = android.content.res.ColorStateList.valueOf(if (WatchStatus.build(this).problemFor("remonty")) ui.accent else ui.muted)
-        remontyLine?.text = BuildsStore(this).let { st -> st.load().let { r -> st.objOf(r) to r } }.let { (id, r) ->
-            val o = r.objects.firstOrNull { it.id == id } // the object chosen in «Будови»
-            val t = ua.wristhub.core.builds.Forecast.totals(r, o?.id, BuildsStore.today().toString())
-            when {
-                r.stages.none { !it.capital } && r.expenses.isEmpty() -> "почни з плану"
-                t.perM2NowKop != null -> "${o?.name}: ${RFmt.uah(t.perM2NowKop!!)}/м² → ${RFmt.uah(t.perM2ForecastKop!!)}/м²"
-                else -> "${o?.name}: сплачено ${RFmt.uah(t.paidKop)} з ${RFmt.uah(t.forecastKop)}"
-            }
-        }
         kursyLine?.text = KursyStore(this).let { st ->
             val t = KursyStore.today().toString()
             ua.wristhub.core.kursy.Kursy.cards(st.read(), t, listOf(ua.wristhub.core.money.RateSource.NBU) + st.shown.filter { it != ua.wristhub.core.money.RateSource.NBU }.take(1)).joinToString(" · ") { c ->
                 "${KursyActivity.name(c.source)} " + (c.rate?.let { Fmt.dec(it, 2) } ?: "—") + if (c.approxFrom != null) " ≈" else "" }
-        }
-        // Heavy (reads the apps, pairs, transfers): off the main thread, and only when «Кошелі» data changed.
-        koshelLine?.let { line ->
-            val f = java.io.File(filesDir, "koshel.json"); val stamp = f.lastModified()
-            if (stamp != koshelStamp) { koshelStamp = stamp; Thread {
-                val text = KoshelStore(this).let { st -> st.load().let { k ->
-                    if (k.ops.isEmpty() && k.manual.isEmpty()) "підключи банк або внеси витрату"
-                    else {
-                        val t = KoshelStore.today().toString()
-                        val s = ua.wristhub.core.koshel.KLife.summary(st.life().second.entries, ua.wristhub.core.koshel.KLife.window(t), t)
-                        "цей місяць ${Fmt.uah(s.thisMonth)} · середнє ${Fmt.uah(s.avg)}"
-                    }
-                } }
-                runOnUiThread { line.text = text }
-            }.start() }
-        }
-        oseliLine?.text = OseliStore(this).let { st -> st.load().let { o ->
-            val id = st.homeOf(o)
-            val ids = if (id == OseliStore.ALL) o.homes.filter { !it.hidden }.map { it.id }.toSet() else setOf(id)
-            val name = if (id == OseliStore.ALL) "Усі" else o.homes.firstOrNull { it.id == id }?.name
-            val w = ua.wristhub.core.oseli.OAnalysis.window(o, ids)
-            when {
-                o.homes.none { !it.hidden } -> "додай оселю"
-                w.isEmpty() -> "$name · внеси перший місяць"
-                else -> "$name · ≈ " + Fmt.uah(ua.wristhub.core.oseli.OAnalysis.summary(o, ids, w).avgExpense) + "/міс"
-            }
-        } }
-        kolesaLine?.text = KolesaStore(this).let { st -> st.load().let { k ->
-            val id = st.vehicleOf(k); val t = KolesaStore.today().toString()
-            val name = if (id == KolesaStore.ALL) "Усі" else k.vehicles.firstOrNull { it.id == id }?.name
-            when {
-                k.vehicles.isEmpty() -> "додай транспорт"
-                k.vehicles.firstOrNull { it.id == id }?.sold == true -> "$name: продано"
-                else -> "$name · 30 днів ≈ " + KFmt.uah(ua.wristhub.core.kolesa.KForecast.window(k, id.takeIf { it != KolesaStore.ALL }, t, 30))
-            }
-        } }
-        boxesLine?.text = BoxesStore(this).let { st ->
-            ua.wristhub.core.boxes.OpenMonths.list(st.ledger, st.cabinet, java.time.YearMonth.now(ua.wristhub.core.svitlo.OutageCalendar.KYIV))
-                .firstOrNull()?.let { "${ua.wristhub.core.boxes.Boxes.monthName(it.month)}: ${it.status}" } ?: "усе закрито"
         }
         val store = SvitloStore(this)
         svitloLine.text = when {
@@ -342,11 +199,6 @@ class MainActivity : Activity() {
         super.onResume()
         // Start the hub, or relink it if an update left it without the watch (Health refuses a background start).
         startForegroundService(Intent(this, HubService::class.java).setAction(HubService.ACTION_WAKE))
-        if (Lab.on(this, "boxes")) BoxesLinkService.start(this)
-        if (Lab.on(this, "remonty")) BuildLinkService.start(this)
-        if (Lab.on(this, "kolesa")) KolesaJob.schedule(this)
-        if (Lab.on(this, "oseli")) OseliJob.schedule(this)
-        if (Lab.on(this, "koshel")) KoshelSync.schedule(this)
         KursyJob.schedule(this)
         HubLog.listener = { runOnUiThread { refreshStatus() } }
         // Back from «Налаштування»: the apps' order or set may have changed.

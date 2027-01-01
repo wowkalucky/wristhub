@@ -14,7 +14,7 @@ import java.util.concurrent.Executors
 /** Wear Engine glue: auth, device discovery, one P2P client per registered watch app; keeps [WatchStatus] current. */
 /**
  * [apps]: the watch apps this link serves. HiWear's P2pClient is one object per process and hears only the peer set last,
- * so each process links exactly one watch app (Svitlo in the hub service, «Бокси» in [BoxesLinkService]).
+ * so each process links exactly one watch app (Svitlo in the hub service).
  */
 class WearLink(private val ctx: Context, private val apps: List<WatchApp>, private val onMessage: (WatchApp, String, (String) -> Unit) -> Unit) {
     private val io = Executors.newSingleThreadExecutor()
@@ -76,8 +76,8 @@ class WearLink(private val ctx: Context, private val apps: List<WatchApp>, priva
         if (d.isConnected) p2p.isAppInstalled(d, app.pkg)
             .addOnSuccessListener {
                 HubLog.add("${app.pkg} installed on watch: $it")
-                // The status line speaks for Svitlo; another app missing from the watch is not a problem.
-                WatchStatus.update(ctx) { s -> if (app.app == "svitlo") s.copy(appInstalled = it) else s.copy(others = s.others + (app.app to it)) }
+                // The status line speaks for Svitlo.
+                WatchStatus.update(ctx) { s -> if (app.app == "svitlo") s.copy(appInstalled = it) else s }
             }
             .addOnFailureListener { HubLog.add("isAppInstalled error: ${it.message}") }
         val receiver = Receiver { m: Message ->

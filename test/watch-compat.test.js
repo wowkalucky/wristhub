@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 // The watch's lite JS engine has no RegExp: a page that contains one fails to install
 // with DevEco Assistant error 34 «Internal error» (bisected on WATCH FIT 4 Pro, 2026-12-10).
-const ROOTS = ['../watch/entry/src/main/js/', '../watch-boxes/entry/src/main/js/', '../watch-build/entry/src/main/js/'].map((r) => new URL(r, import.meta.url).pathname);
+const ROOTS = ['../watch/entry/src/main/js/'].map((r) => new URL(r, import.meta.url).pathname);
 
 function jsFiles(dir) {
   return readdirSync(dir).flatMap((n) => {

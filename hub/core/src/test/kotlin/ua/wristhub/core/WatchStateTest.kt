@@ -44,11 +44,8 @@ class WatchStateTest {
         assertEquals(WatchState(), WatchState.decode("garbage"))
     }
 
-    @Test fun otherWatchAppsHaveTheirOwnInstalledMark() {
-        val s = WatchState(auth = true, device = "W", connected = true, appInstalled = true, others = mapOf("boxes" to false))
-        assertFalse(s.problem, "Svitlo is fine"); assertTrue(s.problemFor("boxes")); assertFalse(s.problemFor("svitlo"))
-        assertFalse(s.copy(others = mapOf("boxes" to true)).problemFor("boxes"))
-        assertTrue(s.copy(connected = false, others = mapOf("boxes" to true)).problemFor("boxes"), "the watch away is a problem for every app")
-        assertEquals(s, WatchState.decode(s.encode()))
+    @Test fun stateStoredByAnOlderVersionStillDecodes() {
+        val old = """{"auth":true,"device":"W","connected":true,"appInstalled":true,"others":{"boxes":false}}"""
+        assertEquals(WatchState(auth = true, device = "W", connected = true, appInstalled = true), WatchState.decode(old))
     }
 }

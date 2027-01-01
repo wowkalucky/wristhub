@@ -14,15 +14,11 @@ import kotlinx.serialization.json.longOrNull
  */
 object PrefsPart {
     val ALLOW: Map<String, Set<String>> = mapOf(
-        "lab" to setOf("svitlo", "tarify", "boxes", "remonty", "kolesa", "kursy", "order", "log"),
+        "lab" to setOf("svitlo", "tarify", "kursy", "order", "log"),
         "calendar" to setOf("enabled", "reminder"),
         "svitlo" to setOf("mode", "queue", "account", "operator"),
         "tarify" to setOf("meters", "data", "history", "gas"),
-        "remonty" to setOf("obj"),
-        "kolesa" to setOf("vehicle"),
         "kursy" to setOf("shown"),
-        "oseli" to setOf("home"),
-        "koshel" to setOf("tab"),
     )
 
     fun encode(store: String, all: Map<String, Any?>): JsonObject {

@@ -13,19 +13,15 @@ import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 import ua.wristhub.core.HttpRelay
 import ua.wristhub.core.InMemoryResponseCache
-import ua.wristhub.core.kolesa.KRatesNeeded
 import ua.wristhub.core.kursy.Kursy
 import ua.wristhub.core.kursy.KursyCodec
 import ua.wristhub.core.money.DayRate
 import ua.wristhub.core.money.MinfinIfRate
 import ua.wristhub.core.money.RateSource
 import ua.wristhub.core.money.RatesFetch
-import ua.wristhub.core.builds.RatesNeeded
+import ua.wristhub.core.svitlo.OutageCalendar
 
-/**
- * «Курси»: every source's day rates in one file, read by «Будови» and «Колеса» whether the «Курси» screens are on or not
- * (the `kursy` switch shows the app; the store is infrastructure). Adding never drops a typed-in rate.
- */
+/** «Курси»: every source's day rates in one file. Adding never drops a typed-in rate. */
 class KursyStore(ctx: Context) {
     private val app = ctx.applicationContext
     private val file = ua.wristhub.core.SafeJsonFile(File(app.filesDir, "kursy.json")) { KursyCodec.decode(it) != null }
@@ -67,7 +63,8 @@ class KursyStore(ctx: Context) {
     fun setFailed(s: RateSource, day: String?) = p.edit().putString("failed.${s.name}", day).apply()
 
     companion object {
-        fun today(): LocalDate = BuildsStore.today()
+        fun today(): LocalDate = LocalDate.now(OutageCalendar.KYIV)
+        val sourceName = mapOf(RateSource.NBU to "НБУ", RateSource.IF to "Франківськ", RateSource.KOLOMYIA to "Коломия", RateSource.POLTAVA to "Полтава", RateSource.KHARKIV to "Харків", RateSource.NBU_EUR to "НБУ €")
         /** НБУ rates: always shown, not switchable. */
         val OFFICIAL = setOf(RateSource.NBU, RateSource.NBU_EUR)
         /** Sources fetched every day: НБУ for $ and €, the cities (Коломия is typed by hand). */
@@ -75,42 +72,30 @@ class KursyStore(ctx: Context) {
     }
 }
 
-/** One daily job for every rate: НБУ (missed days and dates records lack) and every automatic city. A miss keeps what is stored. */
+/** One daily job for every rate: НБУ $ and € (missed days) and every automatic city. A miss keeps what is stored. */
 object KursyJob {
     private val lock = Any()
 
-    /** Rates are needed while «Курси» are on, or «Будови» / «Колеса» count in dollars too. */
-    fun wanted(ctx: Context) = Lab.on(ctx, "kursy") ||
-        (Lab.on(ctx, "remonty") && ua.wristhub.core.builds.Dual.on(BuildsStore(ctx, readOnly = true).load())) ||
-        (Lab.on(ctx, "kolesa") && ua.wristhub.core.kolesa.KDual.on(KolesaStore(ctx).load())) ||
-        // «Кошелі» need НБУ for dollar operations and statements, and dollars of the apps' records — whatever is switched on.
-        (Lab.on(ctx, "koshel") && KoshelStore(ctx).needsRates())
+    /** Rates are fetched while «Курси» is on. */
+    fun wanted(ctx: Context) = Lab.on(ctx, "kursy")
 
     fun run(ctx: Context): Boolean = synchronized(lock) {
         if (!wanted(ctx)) return false
         val store = KursyStore(ctx)
         val today = KursyStore.today()
-        // The apps first: loading them moves their old rates in, so already-known days are not fetched again.
-        val remonty = if (Lab.on(ctx, "remonty")) BuildsStore(ctx).load() else null
-        val kolesa = if (Lab.on(ctx, "kolesa")) KolesaStore(ctx).load() else null
         val have = store.read()
         val fetch = RatesFetch(HttpRelay(UrlConnectionTransport(), InMemoryResponseCache()) { System.currentTimeMillis() }, "kursy")
         val lastNbu = have.filter { it.source == RateSource.NBU }.maxOfOrNull { it.date }?.let(LocalDate::parse)
         val from = listOfNotNull(lastNbu?.plusDays(1), today.minusDays(31)).maxOrNull() ?: today
-        // Dates that records of «Будови» and «Колеса» lack a НБУ rate for (at most 60 a run).
-        val koshel = if (Lab.on(ctx, "koshel")) try { KoshelStore(ctx).load() } catch (e: Exception) { null } else null
-        val wantedDates = ((remonty?.let { RatesNeeded.nbuDates(it) } ?: emptyList()) + (kolesa?.let { KRatesNeeded.nbuDates(it) } ?: emptyList()) +
-            (koshel?.let { ua.wristhub.core.koshel.KFx.dates(it) } ?: emptyList())).filter { d -> have.none { it.source == RateSource.NBU && it.date == d } }
-        val days = (generateSequence(from) { it.plusDays(1) }.takeWhile { it <= today }.toList() + wantedDates.distinct().take(60).map(LocalDate::parse)).distinct()
+        val days = generateSequence(from) { it.plusDays(1) }.takeWhile { it <= today }.toList()
         val got = mutableListOf<DayRate>()
         var nbuOk = true
         days.forEach { d -> try { fetch.nbu(d)?.let { got += it } ?: run { if (d == today) nbuOk = false } } catch (e: Exception) { if (d == today) nbuOk = false } }
-        // НБУ for euro: missed days (a month at most) and the days euro-card operations of «Кошелі» lack.
+        // НБУ for euro: missed days (a month at most).
         val lastEur = have.filter { it.source == RateSource.NBU_EUR }.maxOfOrNull { it.date }?.let(LocalDate::parse)
         val eurFrom = listOfNotNull(lastEur?.plusDays(1), today.minusDays(31)).maxOrNull() ?: today
-        val eurWanted = (koshel?.let { ua.wristhub.core.koshel.KFx.dates(it, 978) } ?: emptyList()).filter { d -> have.none { it.source == RateSource.NBU_EUR && it.date == d } }
         var eurOk = true
-        (generateSequence(eurFrom) { it.plusDays(1) }.takeWhile { it <= today }.toList() + eurWanted.take(60).map(LocalDate::parse)).distinct().forEach { d ->
+        generateSequence(eurFrom) { it.plusDays(1) }.takeWhile { it <= today }.forEach { d ->
             try { fetch.nbuEur(d)?.let { got += it } ?: run { if (d == today) eurOk = false } } catch (e: Exception) { if (d == today) eurOk = false } }
         val cities = KursyStore.AUTO.filter { it !in KursyStore.OFFICIAL }.associateWith { s -> try { fetch.city(s, today) } catch (e: Exception) { null } }
         cities.values.filterNotNull().forEach { got += it }
@@ -119,7 +104,7 @@ object KursyJob {
         store.setFailed(RateSource.NBU, if (nbuOk) null else today.toString())
         store.setFailed(RateSource.NBU_EUR, if (eurOk && stored) null else today.toString())
         cities.forEach { (s, v) -> store.setFailed(s, if (v != null && stored) null else today.toString()) }
-        HubLog.add("курси: НБУ ${if (nbuOk) "ok" else "не вдалося"}, € ${if (eurOk) "ok" else "не вдалося"}, " + cities.entries.joinToString(", ") { (s, v) -> "${RFmt.sourceName.getValue(s)} ${v?.rate ?: "не вдалося"}" })
+        HubLog.add("курси: НБУ ${if (nbuOk) "ok" else "не вдалося"}, € ${if (eurOk) "ok" else "не вдалося"}, " + cities.entries.joinToString(", ") { (s, v) -> "${KursyStore.sourceName.getValue(s)} ${v?.rate ?: "не вдалося"}" })
         nbuOk
     }
 
@@ -133,7 +118,6 @@ object KursyJob {
 
     fun schedule(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
-        wm.cancelUniqueWork("remonty-rates") // before 0.11.0 «Будови» fetched on their own
         if (!wanted(ctx)) { wm.cancelUniqueWork("kursy-daily"); return }
         val req = PeriodicWorkRequestBuilder<KursyWorker>(1, TimeUnit.DAYS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()

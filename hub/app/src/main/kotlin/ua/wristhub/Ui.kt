@@ -4,6 +4,7 @@ import android.app.Activity
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.util.TypedValue
 import android.view.View
 import android.view.WindowInsets
 import android.widget.Button
@@ -81,3 +82,21 @@ fun android.app.AlertDialog.paintButtons() {
         }
     }
 }
+
+/**
+ * A pill sharing a row by weight: once laid out, its text shrinks (down to 8 sp) until it fits the width it got, instead of
+ * being cut — large system font, «display size», narrow phones. The platform autosize stopped short of fitting here.
+ */
+fun Button.fit(maxSp: Float): Button = apply {
+    setPadding(dp(6), paddingTop, dp(6), paddingBottom)
+    addOnLayoutChangeListener { v, l, _, r, _, ol, _, or_, _ ->
+        if (r - l == or_ - ol) return@addOnLayoutChangeListener
+        val b = v as Button
+        val room = (r - l) - b.paddingLeft - b.paddingRight
+        var sp = maxSp
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+        while (sp > 8f && b.paint.measureText(b.text.toString()) > room) { sp -= 0.5f; b.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp) }
+    }
+}
+
+private fun View.dp(v: Int) = (v * resources.displayMetrics.density).toInt()

@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 
 class FullBackupTest {
     private val body = buildJsonObject { put("x", JsonPrimitive(1)) }
-    private val s = Snapshot("2026-12-23T03:12:00+02:00", "0.13.0", mapOf("hub" to Part(1, body), "kolesa" to Part(1, buildJsonObject { put("v", JsonPrimitive("a")) })))
+    private val s = Snapshot("2026-12-23T03:12:00+02:00", "0.13.0", mapOf("hub" to Part(1, body), "tarify" to Part(1, buildJsonObject { put("v", JsonPrimitive("a")) })))
 
     @Test fun roundTrip() = assertEquals(s, FullBackup.decode(FullBackup.encode(s)))
 
@@ -27,7 +27,7 @@ class FullBackupTest {
     }
 
     @Test fun otherFileIsNull() {
-        assertNull(FullBackup.decode(Backup.wrap("kolesa", 1, body)))
+        assertNull(FullBackup.decode(Backup.wrap("tarify", 1, body)))
         assertNull(FullBackup.decode("not json"))
         assertNull(FullBackup.decode(FullBackup.encode(s).replace("\"version\":1,\"createdAt\"", "\"version\":2,\"createdAt\"")))
     }
@@ -61,6 +61,6 @@ class FullBackupTest {
         assertEquals(LocalDate.of(2026, 12, 23), BackupNames.date("wristhub-2026-12-23.json"))
         assertNull(BackupNames.date("wristhub-2026-12-23 (1).json"))
         assertNull(BackupNames.date("wristhub-2026-13-01.json"))
-        assertNull(BackupNames.date("kolesa-2026-12-23.json"))
+        assertNull(BackupNames.date("tarify-2026-12-23.json"))
     }
 }

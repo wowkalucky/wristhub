@@ -6,11 +6,6 @@ import kotlin.test.assertTrue
 
 class TourTest {
     private val apps = mapOf(
-        "kolesa" to (ua.wristhub.core.kolesa.KolesaGuide.tour to ua.wristhub.core.kolesa.KolesaGuide.help),
-        "koshel" to (ua.wristhub.core.koshel.KoshelGuide.tour to ua.wristhub.core.koshel.KoshelGuide.help),
-        "oseli" to (ua.wristhub.core.oseli.OseliGuide.tour to ua.wristhub.core.oseli.OseliGuide.help),
-        "builds" to (ua.wristhub.core.builds.BuildsGuide.tour to ua.wristhub.core.builds.BuildsGuide.help),
-        "boxes" to (ua.wristhub.core.boxes.BoxesGuide.tour to ua.wristhub.core.boxes.BoxesGuide.help),
         "tarify" to (ua.wristhub.core.tarify.TarifyGuide.tour to ua.wristhub.core.tarify.TarifyGuide.help),
         "kursy" to (ua.wristhub.core.kursy.KursyGuide.tour to ua.wristhub.core.kursy.KursyGuide.help),
     )

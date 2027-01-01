@@ -99,7 +99,7 @@ class KursyActivity : Activity() {
                 })
             })
         }
-        body.addView(ui.label("Міста — середнє між купівлею й продажем (під ним: купівля / продаж); за ним рахують «Будови» й «Колеса». Дотик — історія. ▲ — долар подорожчав за день, ▼ — подешевшав.", 12f, ui.muted).apply { setPadding(ui.dp(4), ui.dp(10), 0, 0) })
+        body.addView(ui.label("Міста — середнє між купівлею й продажем (під ним: купівля / продаж). Дотик — історія. ▲ — долар подорожчав за день, ▼ — подешевшав.", 12f, ui.muted).apply { setPadding(ui.dp(4), ui.dp(10), 0, 0) })
     }
 
     private fun typeRate(s: RateSource) {
@@ -115,7 +115,7 @@ class KursyActivity : Activity() {
     }
 
     companion object {
-        fun name(s: RateSource) = RFmt.sourceName.getValue(s)
+        fun name(s: RateSource) = KursyStore.sourceName.getValue(s)
         fun open(c: Context) = c.startActivity(Intent(c, KursyActivity::class.java))
     }
 }

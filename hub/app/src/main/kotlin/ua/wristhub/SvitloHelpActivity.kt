@@ -29,19 +29,13 @@ class SvitloHelpActivity : Activity() {
         val rows = DayRows(this, ui)
         val cards = mutableMapOf<String, LinearLayout>()
         val sections = when (intent.getStringExtra(EXTRA_TOPIC)) {
-            TOPIC_BOXES -> ua.wristhub.core.boxes.BoxesGuide.help
-            TOPIC_REMONTY -> ua.wristhub.core.builds.BuildsGuide.help
-            TOPIC_KOLESA -> ua.wristhub.core.kolesa.KolesaGuide.help
             TOPIC_TARIFY -> ua.wristhub.core.tarify.TarifyGuide.help
             TOPIC_KURSY -> ua.wristhub.core.kursy.KursyGuide.help
-            TOPIC_OSELI -> ua.wristhub.core.oseli.OseliGuide.help
-            TOPIC_KOSHEL -> ua.wristhub.core.koshel.KoshelGuide.help
             else -> Guide.help
         }
         // Every app's guide over its real screen starts from here.
         val tourApp: Class<*>? = when (intent.getStringExtra(EXTRA_TOPIC)) {
-            TOPIC_KOLESA -> KolesaActivity::class.java; TOPIC_KOSHEL -> KoshelActivity::class.java; TOPIC_OSELI -> OseliActivity::class.java
-            TOPIC_REMONTY -> BuildsActivity::class.java; TOPIC_BOXES -> BoxesActivity::class.java; TOPIC_TARIFY -> TarifyActivity::class.java
+            TOPIC_TARIFY -> TarifyActivity::class.java
             TOPIC_KURSY -> KursyActivity::class.java; else -> null
         }
         if (tourApp != null) root.addView(ui.pill("Показати гід", true, 15f) {
@@ -86,14 +80,9 @@ class SvitloHelpActivity : Activity() {
     companion object {
         private const val EXTRA_SECTION = "section"
         private const val EXTRA_TOPIC = "topic"
-        const val TOPIC_BOXES = "boxes"
-        const val TOPIC_REMONTY = "remonty"
-        const val TOPIC_KOLESA = "kolesa"
-        const val TOPIC_OSELI = "oseli"
-        const val TOPIC_KOSHEL = "koshel"
         const val TOPIC_TARIFY = "tarify"
         const val TOPIC_KURSY = "kursy"
-        /** The instruction screen; [topic] = null for Svitlo, [TOPIC_BOXES] for «Бокси». */
+        /** The instruction screen; [topic] = null for Svitlo, otherwise another app's. */
         fun open(ctx: Context, sectionId: String?, topic: String? = null) =
             ctx.startActivity(Intent(ctx, SvitloHelpActivity::class.java).apply {
                 sectionId?.let { putExtra(EXTRA_SECTION, it) }; topic?.let { putExtra(EXTRA_TOPIC, it) }

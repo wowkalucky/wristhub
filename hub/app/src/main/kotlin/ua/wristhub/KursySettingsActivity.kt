@@ -36,10 +36,10 @@ class KursySettingsActivity : Activity() {
                     addView(ui.switch(s in store.shown) { on -> store.shown = Kursy.ALL.filter { x -> if (x == s) on else x in store.shown } })
                 })
             }
-            addView(ui.label("НБУ показується завжди. Курси міст завантажуються щодня, навіть приховані — для «Будов» і «Коліс».", 12.5f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) })
+            addView(ui.label("НБУ показується завжди. Курси міст завантажуються щодня, навіть приховані.", 12.5f, ui.muted).apply { setPadding(0, ui.dp(6), 0, 0) })
         })
         if (store.broken) body.addView(ui.settingsCard("Файл курсів пошкоджено").apply {
-            addView(ui.label("Застосунки поки рахують за своїми старими курсами. Скинь файл — курси з «Будов» і «Коліс» переїдуть знову, решту докачає щоденне оновлення.", 13f, ui.muted))
+            addView(ui.label("Скинь файл — курси почнуть збиратися заново: НБУ за місяць і міста з сьогодні.", 13f, ui.muted))
             addView(ui.pill("Скинути файл курсів", false, 14f) { store.reset(); show() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = ui.dp(8) })
         })
         Shortcuts.card(this, ui, body, "kursy")
