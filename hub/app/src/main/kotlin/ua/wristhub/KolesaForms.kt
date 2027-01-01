@@ -10,7 +10,9 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import java.time.LocalDate
 import java.util.UUID
+import ua.wristhub.core.kolesa.ChargeSession
 import ua.wristhub.core.kolesa.Fuel
+import ua.wristhub.core.kolesa.KCharge
 import ua.wristhub.core.kolesa.FuelMath
 import ua.wristhub.core.kolesa.KDeal
 import ua.wristhub.core.kolesa.KDefaults
@@ -166,6 +168,32 @@ object KForms {
         fuelRow.addView(qty, LinearLayout.LayoutParams(0, -2, 1f)); fuelRow.addView(qtyUnit)
         box.addView(fuelRow)
 
+        // A home charge counted from battery % and time: kWh with losses, the price weighed by day and night minutes.
+        val socB = BuildsForms.wide(ui, box)
+        val socBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }.also { box.addView(it) }
+        var session: ChargeSession? = start?.session
+        val socRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isBaselineAligned = false }.also { socBox.addView(it) }
+        val fromPct = EditText(a).apply { hint = "з, %"; inputType = InputType.TYPE_CLASS_NUMBER; setText(session?.fromPct?.toString() ?: "") }
+        val toPct = EditText(a).apply { hint = "по, %"; inputType = InputType.TYPE_CLASS_NUMBER; setText(session?.toPct?.toString() ?: "") }
+        socRow.addView(fromPct, LinearLayout.LayoutParams(0, -2, 1f)); socRow.addView(ui.label("→", 16f, ui.muted).apply { setPadding(ui.dp(8), 0, ui.dp(8), 0) }); socRow.addView(toPct, LinearLayout.LayoutParams(0, -2, 1f))
+        val twoDefault = TarifyStore(a).meters.any { it.category == ua.wristhub.core.tarify.Category.HOUSEHOLD && it.zoning == ua.wristhub.core.tarify.Zoning.TWO_ZONE }
+        val d0 = LocalDate.parse(date)
+        var tStart = session?.start ?: d0.minusDays(1).atTime(23, 0).toString()
+        var tEnd = session?.end ?: d0.atTime(7, 0).toString()
+        val timeRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isBaselineAligned = false; setPadding(0, ui.dp(6), 0, 0) }.also { socBox.addView(it) }
+        fun hm(t: String) = java.time.LocalDateTime.parse(t).let { "%02d.%02d %02d:%02d".format(it.dayOfMonth, it.monthValue, it.hour, it.minute) }
+        val startB = ui.pill("", false, 13f) {}; val endB = ui.pill("", false, 13f) {}
+        timeRow.addView(startB, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4) }); timeRow.addView(ui.label("→", 16f, ui.muted).apply { setPadding(ui.dp(4), 0, ui.dp(4), 0) }); timeRow.addView(endB, LinearLayout.LayoutParams(0, -2, 1f))
+        val twoZone = android.widget.CheckBox(a).apply { text = "двозонний (ніч 23–07 — половина ціни)"; setTextColor(ui.text); isChecked = session?.twoZone ?: twoDefault }.also { socBox.addView(it) }
+        val socNote = ui.label("", 12.5f, ui.muted).also { socBox.addView(it) }
+        var applySession: () -> Unit = {}
+        fun pickTime(t: String, set: (String) -> Unit) {
+            val x = java.time.LocalDateTime.parse(t)
+            DatePickerDialog(a, { _, y, m, dd -> android.app.TimePickerDialog(a, { _, h, mi -> set(java.time.LocalDateTime.of(y, m + 1, dd, h, mi).toString()); applySession() }, x.hour, x.minute, true).show() },
+                x.year, x.monthValue - 1, x.dayOfMonth).show()
+        }
+        startB.setOnClickListener { pickTime(tStart) { tStart = it } }; endB.setOnClickListener { pickTime(tEnd) { tEnd = it } }
+
         val (kmBase, kmValue) = kmWheels(a, ui, box, k, vehicleId, start?.km, "Пробіг, км — необов'язково", date, rec?.id)
         // «Де» offers the places typed before: this category's first, then the most used.
         val place = android.widget.AutoCompleteTextView(a).apply {
@@ -187,6 +215,7 @@ object KForms {
         val deals = k.deals.filter { it.vehicleId == vehicleId }
 
         var filling = false
+        var socShownRef: (() -> Unit)? = null
         var order = listOf<FuelMath.Field>()
         fun setText(e: EditText, t: String) { filling = true; e.setText(t); filling = false }
         fun shown(kop: Long?, usd: Long?) = (if (usdMode) usd else kop)?.takeIf { it > 0 }?.let { MoneyInput.plain(it) } ?: ""
@@ -215,6 +244,7 @@ object KForms {
             listOf(curUah to !usdMode, curUsd to usdMode).forEach { (p, on) ->
                 p.background = ui.round(if (on) ui.accent else ui.field, 22); p.setTextColor(if (on) android.graphics.Color.BLACK else ui.text) }
             catB.text = "Категорія: " + (k.categories.firstOrNull { it.id == cat }?.name ?: "—")
+            socShownRef?.invoke()
             dealB.text = "Домовленість: " + (deal?.let { id -> deals.firstOrNull { it.id == id }?.title } ?: "—")
             dealB.visibility = if (deals.isEmpty()) View.GONE else View.VISIBLE
             places()
@@ -241,6 +271,45 @@ object KForms {
                 p?.let { setText(price, MoneyInput.plain(it)); order = FuelMath.touch(order, FuelMath.Field.PRICE) }
             }
         }
+        applySession = {
+            startB.text = hm(tStart); endB.text = hm(tEnd)
+            val f = fromPct.text.toString().trim().toIntOrNull(); val t = toPct.text.toString().trim().toIntOrNull()
+            val cap = v.batteryKwh
+            session = if (f != null && t != null && f in 0..100 && t in 0..100) ChargeSession(f, t, tStart, tEnd, twoZone.isChecked) else null
+            val s = session
+            val kwh = s?.let { KCharge.kwh(it, cap, KCharge.eff(v)) }
+            val share = s?.let { KCharge.nightShare(it) }
+            socNote.text = when {
+                cap == null -> "Вкажи ємність батареї: ⚙ → транспорт"
+                s == null -> "Відсотки з і по — цілі числа 0–100"
+                share == null -> "Кінець має бути пізніше за початок"
+                kwh == null -> "«По» має бути більше за «з»"
+                else -> "${MoneyInput.plain(Math.round(kwh * 100))} кВт·год з розетки (ККД ${Math.round(KCharge.eff(v) * 100)}%)" +
+                    (if (s!!.twoZone) " · ніч ${Math.round(share * 100)}%" else "")
+            }
+            if (kwh != null && share != null) {
+                setText(qty, MoneyInput.plain(Math.round(kwh * 100))); order = FuelMath.touch(order, FuelMath.Field.QTY)
+                homeKop?.let { day -> val pk = KCharge.price(s!!, day)
+                    val p = if (usdMode) course(k, date)?.let { RateBook.cents(pk, it) } else pk
+                    p?.let { setText(price, MoneyInput.plain(it)); order = FuelMath.touch(order, FuelMath.Field.PRICE) } }
+                recompute()
+            }
+        }
+        listOf(fromPct, toPct).forEach { it.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(x: CharSequence?, s: Int, c: Int, n: Int) {}
+            override fun onTextChanged(x: CharSequence?, s: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(x: android.text.Editable?) { applySession() }
+        }) }
+        twoZone.setOnCheckedChangeListener { _, _ -> applySession() }
+        fun socShown() {
+            val on = cat == "charge"
+            socB.visibility = if (on) View.VISIBLE else View.GONE
+            if (!on) socBox.visibility = View.GONE
+            socB.text = (if (socBox.visibility == View.VISIBLE) "▾ " else "▸ ") + "Рахувати з % і часу"
+        }
+        socB.setOnClickListener { socBox.visibility = if (socBox.visibility == View.VISIBLE) View.GONE else View.VISIBLE; if (socBox.visibility == View.GONE) session = null else applySession(); socShown() }
+        startB.text = hm(tStart); endB.text = hm(tEnd)
+        if (start?.session != null && cat == "charge") { socBox.visibility = View.VISIBLE; applySession() }
         fun switchTo(usd: Boolean) {
             if (usd == usdMode) return
             val now = listOf(sum.text.toString(), price.text.toString())
@@ -257,6 +326,7 @@ object KForms {
         curUah.setOnClickListener { switchTo(false) }; curUsd.setOnClickListener { switchTo(true) }
         catB.setOnClickListener { pick(a, "Категорія", KDefaults.visible(k, v).filter { it.id != "sell" }.map { it.id to it.name }) { cat = it!!; refresh(); homeDefaults() } }
         dealB.setOnClickListener { pick(a, "За домовленістю", listOf(null to "—") + deals.map { it.id to it.title }) { deal = it; deals.firstOrNull { d -> d.id == it }?.let { d -> cat = d.catId }; refresh() } }
+        socShownRef = ::socShown
         fillMoney(); refresh(); homeDefaults()
 
         // Title on the left, the date on the right — tap to change it.
@@ -298,7 +368,7 @@ object KForms {
             val q = num(qty.text.toString())?.takeIf { fuelRow.visibility == View.VISIBLE && it > 0 }
             val (pay, wallet) = payRow.value()
             val nr = Rec(rec?.id ?: newId(), vehicleId, date, am.kop, am.usdCents, cat, kmV, q, place.text.toString().trim(), note.text.toString().trim(), deal, rec?.opId,
-                pay = pay, walletId = wallet)
+                pay = pay, walletId = wallet, session = session.takeIf { cat == "charge" && socBox.visibility == View.VISIBLE })
             store.update { cur -> (if (opId != null) KOps.done(cur, opId, nr) else KOps.saveRecord(cur, nr.copy(opPrevDate = rec?.opPrevDate, opPrevKm = rec?.opPrevKm)))
                 .let { x -> if (owner != vehicleId) KOps.moveRecordTo(x, nr.id, owner) else x } }
             if (owner != vehicleId) toast(a, "Перенесено на ${owners.firstOrNull { it.id == owner }?.name ?: ""}")
@@ -450,11 +520,12 @@ object KForms {
         val box = box(a, ui)
         val name = field(a, box, "Назва (авто, бус, мото…)", veh?.name)
         var kind = veh?.kind ?: Kind.ICE; var fuel = veh?.fuel ?: Fuel.PETROL
+        var batShownRef: (() -> Unit)? = null
         val kinds = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }.also { box.addView(it) }
         val fuels = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }.also { box.addView(it) }
         fun paint() {
             kinds.removeAllViews(); fuels.removeAllViews()
-            Kind.values().forEach { x -> kinds.addView(ui.pill(KFmt.kindName.getValue(x), x == kind, 13f) { kind = x; paint() }.fit(13f), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4); topMargin = ui.dp(6) }) }
+            Kind.values().forEach { x -> kinds.addView(ui.pill(KFmt.kindName.getValue(x), x == kind, 13f) { kind = x; paint(); batShownRef?.invoke() }.fit(13f), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4); topMargin = ui.dp(6) }) }
             if (kind == Kind.ICE || kind == Kind.HYBRID) Fuel.values().forEach { x -> fuels.addView(ui.pill(KFmt.fuelName.getValue(x), x == fuel, 13f) { fuel = x; paint() }.fit(13f), LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = ui.dp(4); topMargin = ui.dp(6) }) }
         }
         paint()
@@ -465,6 +536,13 @@ object KForms {
         caption(ui, box, "Пробіг при купівлі, км")
         val (kmView, kmValue) = ui.odometerWheels(a, veh?.buyKm ?: 0L, null, "км") { v -> if (v == 0L) "не вказано" else KFmt.km(v) }
         box.addView(kmView)
+        // Battery (EV, hybrid): home charging counted from % and time needs its capacity; efficiency — wall to battery.
+        val batBox = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }.also { box.addView(it) }
+        caption(ui, batBox, "Батарея — для зарядки з % і часу")
+        val batKwh = field(a, batBox, "Ємність, кВт·год", veh?.batteryKwh?.let { MoneyInput.plain(Math.round(it * 100)) }, money)
+        val batEff = field(a, batBox, "ККД зарядки вдома, % (${Math.round(ua.wristhub.core.kolesa.KCharge.DEFAULT_EFF * 100)}, якщо порожньо)", veh?.chargeEffPct?.toString(), InputType.TYPE_CLASS_NUMBER)
+        fun batShown() { batBox.visibility = if (kind == Kind.EV || kind == Kind.HYBRID) View.VISIBLE else View.GONE }
+        batShown(); batShownRef = ::batShown
         // The estimate: what it would sell for now — the capital kilometre of a vehicle still owned.
         val est = if (veh?.sold == true) null else {
             caption(ui, box, "Орієнтовна ціна продажу зараз" + (veh?.estOn?.let { " · оцінка від ${KFmt.dmy(it)}" } ?: ""))
@@ -492,7 +570,12 @@ object KForms {
             if (price == null) { usd.apply { error = "або гривні, або долари"; requestFocus() }; return@setOnClickListener }
             val estimate = est?.let { (eu, ed) -> MoneyInput.oneCurrency(eu.text.toString(), ed.text.toString()) ?: run { ed.apply { error = "або гривні, або долари"; requestFocus() }; return@setOnClickListener } }
             val f = fuel.takeIf { kind == Kind.ICE || kind == Kind.HYBRID }
+            val ev = kind == Kind.EV || kind == Kind.HYBRID
+            val cap = num(batKwh.text.toString())?.takeIf { it > 0 && ev }
+            val eff = batEff.text.toString().trim().toIntOrNull()
+            if (ev && eff != null && eff !in 50..100) { batEff.apply { error = "50–100"; requestFocus() }; return@setOnClickListener }
             val nv = (veh ?: Vehicle(newId(), n, kind)).copy(name = n, kind = kind, fuel = f, hidden = hidden, boughtOn = bought,
+                batteryKwh = cap, chargeEffPct = eff.takeIf { ev },
                 buyKop = price.kop, buyUsdCents = price.usdCents, buyKm = kmValue().takeIf { it > 0 }).let { x ->
                     if (estimate == null || (estimate.kop == x.estKop && estimate.usdCents == x.estUsdCents)) x
                     else x.copy(estKop = estimate.kop, estUsdCents = estimate.usdCents, estOn = if (estimate.kop == null && estimate.usdCents == null) null else KolesaStore.today().toString()) }
